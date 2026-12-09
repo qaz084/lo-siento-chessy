@@ -447,9 +447,16 @@ const App: React.FC = () => {
     setAnalysisError(null);
 
     // 1) Stockfish
+    let serverMessage: string | null = null; // p.ej. "motor no disponible" (503) o rate limit (429)
     try {
       const res = await post('/analyze', { fen });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        if (typeof body?.error === 'string' && (res.status === 503 || res.status === 429)) {
+          serverMessage = body.error;
+        }
+        throw new Error(`HTTP ${res.status}`);
+      }
       const data = await res.json();
       if (!isCurrent()) return;
       const next: AnalysisResponse = {
@@ -466,7 +473,7 @@ const App: React.FC = () => {
       // No dejar flechas/jugadas de otra posición en pantalla
       setAnalysis(null);
       analysisRef.current = null;
-      setAnalysisError('No se pudo analizar la posición. Revisá la conexión con el servidor.');
+      setAnalysisError(serverMessage ?? 'No se pudo analizar la posición. Revisá la conexión con el servidor.');
       setLoadingAnalysis(false);
       setLoadingCoach(false);
       return;

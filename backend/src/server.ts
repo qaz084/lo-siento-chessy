@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
 import { Chess } from 'chess.js';
-import { StockfishService, type Suggestion } from './services/StockfishService.js';
+import { StockfishService, EngineUnavailableError, type Suggestion } from './services/StockfishService.js';
 
 const app = express();
 
@@ -319,6 +319,7 @@ app.post('/analyze', async (req, res) => {
     res.json(await analyzePosition(fen));
   } catch (error: any) {
     console.error('[/analyze] Error:', error.message);
+    if (error instanceof EngineUnavailableError) return res.status(503).json({ error: error.message });
     res.status(500).json({ error: 'No se pudo analizar la posición' });
   }
 });
@@ -503,6 +504,7 @@ app.post('/move', async (req, res) => {
     res.json({ move });
   } catch (error: any) {
     console.error('[/move] Error:', error.message);
+    if (error instanceof EngineUnavailableError) return res.status(503).json({ error: error.message });
     res.status(500).json({ error: 'No se pudo calcular el movimiento' });
   }
 });

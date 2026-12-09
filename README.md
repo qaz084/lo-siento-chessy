@@ -1,0 +1,105 @@
+# Lo siento, Chessy ♟️
+
+Tablero de ajedrez con un coach que tiene la personalidad de Magnus Carlsen, Hikaru Nakamura o Bobby Fischer.
+**Stockfish** calcula las mejores jugadas y la evaluación. Un LLM vía **Groq** explica las ideas con el estilo del coach y responde preguntas en el chat.
+También podés jugar contra la computadora en 8 niveles.
+
+```
+frontend/  React + Vite + react-chessboard   →  http://localhost:5173
+backend/   Express + TypeScript              →  http://localhost:3000
+           ├─ Stockfish (proceso local, protocolo UCI)
+           └─ Groq (LLM del coach)
+```
+
+## Requisitos
+
+- **Node.js 20+**
+- **Stockfish**: el ejecutable del motor, que se baja aparte.
+- **API key de Groq**: es gratis y se crea en <https://console.groq.com/keys>.
+
+## Puesta en marcha (local)
+
+### 1. Stockfish
+
+1. Bajalo de <https://stockfishchess.org/download/>.
+   Si no sabés qué versión elegir, o tu CPU es vieja, usá la **universal** (x86-64). Las versiones `avx2`/`bmi2` se cierran al arrancar en CPUs que no las soportan.
+2. Descomprimilo donde quieras, por ejemplo en `C:\chess\`.
+3. Anotá la ruta **completa** al `.exe`. La vas a necesitar en el paso siguiente.
+
+### 2. Backend
+
+```bash
+cd backend
+npm install
+cp .env.example .env   # en PowerShell: Copy-Item .env.example .env
+```
+
+Editá `backend/.env` y completá como mínimo:
+
+```env
+GROQ_API_KEY=gsk_...
+STOCKFISH_PATH=C:\chess\stockfish\stockfish-windows-x86-64.exe
+```
+
+Las demás variables son opcionales y están explicadas en [`backend/.env.example`](backend/.env.example).
+
+```bash
+npm run dev      # recarga automática con tsx
+```
+
+Si todo está bien, vas a ver `[Stockfish] usando binario: ...` y `🚀 Backend corriendo en puerto 3000`.
+
+### 3. Frontend
+
+En otra terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Abrí <http://localhost:5173>.
+Si el backend no corre en `localhost:3000`, creá `frontend/.env` a partir de [`frontend/.env.example`](frontend/.env.example).
+
+## API del backend
+
+| Endpoint             | Usa       | Qué hace                                                       |
+|----------------------|-----------|----------------------------------------------------------------|
+| `POST /analyze`      | Stockfish | Mejores 3 jugadas + amenazas del rival. Responde rápido.       |
+| `POST /explain`      | Groq      | Texto del coach sobre la posición (cacheado por FEN + coach).  |
+| `POST /move-comment` | Groq      | Comentario del coach tras una jugada de la computadora.        |
+| `POST /chat`         | Groq      | Pregunta libre al coach.                                       |
+| `POST /move`         | Stockfish | Jugada de la computadora según el nivel (1–8).                 |
+
+- Los puntajes siempre vienen **desde la perspectiva de las blancas**: `1.3`, `-0.8`, `#3` (blancas dan mate), `#-2` (negras dan mate).
+- Los endpoints que usan Groq tienen rate limit: 20 por minuto por IP, configurable.
+- Todos validan el FEN con chess.js.
+
+## Deploy
+
+`backend/build.sh` descarga Stockfish para Linux en `backend/bin/stockfish`, instala dependencias y compila.
+Se arranca con `npm start`.
+En el hosting configurá `GROQ_API_KEY` y `ALLOWED_ORIGINS` con la URL del frontend. `STOCKFISH_PATH` no hace falta.
+El frontend se compila con `npm run build`, pasando `VITE_API_URL` con la URL del backend.
+
+## Problemas comunes
+
+**`[Stockfish] ✖ MOTOR NO DISPONIBLE`**
+- Si dice *"No se encontró el binario"*, revisá `STOCKFISH_PATH` en `backend/.env`. Tiene que ser la ruta completa al ejecutable, no a la carpeta.
+- Si dice *"se cierra al iniciar"*, la versión no es compatible con tu CPU. Bajá la **universal**.
+
+Después de corregirlo, reiniciá el backend.
+
+**El coach dice "no está disponible" pero las flechas funcionan**
+Groq falló: la key es inválida o vencida, se acabó la cuota, o Groq está caído. Revisá `GROQ_API_KEY` y el log del backend (`Groq no disponible: ...`). Stockfish sigue funcionando igual.
+
+**"No se pudo analizar la posición. Revisá la conexión con el servidor."**
+El backend no está corriendo, o `VITE_API_URL`/`ALLOWED_ORIGINS` no coinciden con las URLs reales.
+
+**Git dice `detected dubious ownership in repository`**
+La carpeta figura con otro dueño de Windows, por ejemplo si viene de otro disco o usuario. Corré:
+
+```bash
+git config --global --add safe.directory D:/proyectos-ai/lo-siento-chessy
+```

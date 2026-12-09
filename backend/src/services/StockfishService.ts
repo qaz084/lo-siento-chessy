@@ -1,5 +1,6 @@
 import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
 import { Chess } from 'chess.js';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -16,9 +17,21 @@ interface Job {
   fen: string;
   depth: number;
   resolve: (suggestions: Suggestion[]) => void;
+  reject: (err: Error) => void;
+}
+
+/** El motor no se puede usar (binario ausente, sin permisos o que no arranca). */
+export class EngineUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'EngineUnavailableError';
+  }
 }
 
 const MULTIPV = 3;
+// Si el motor se cierra esta cantidad de veces seguidas sin llegar a estar
+// listo, no tiene sentido seguir reintentando (binario incompatible, etc.).
+const MAX_FAILED_STARTS = 3;
 
 export class StockfishService {
   // Prioridad: variable de entorno STOCKFISH_PATH > ruta por plataforma
@@ -39,18 +52,56 @@ export class StockfishService {
   // Última línea "info ... multipv N ..." por índice de multipv (1..3)
   private currentPV = new Map<number, string>();
 
+  // null = disponible. Si no, el motivo (se loguea y se devuelve en los errores).
+  private unavailableReason: string | null = null;
+  private failedStarts = 0;
+
   constructor() {
     console.log(`[Stockfish] usando binario: ${this.enginePath}`);
+    if (!fs.existsSync(this.enginePath)) {
+      this.markUnavailable(`No se encontró el binario de Stockfish en "${this.enginePath}".`);
+      return;
+    }
     this.start();
+  }
+
+  get available(): boolean {
+    return this.unavailableReason === null;
+  }
+
+  private markUnavailable(reason: string) {
+    if (this.unavailableReason) return;
+    this.unavailableReason = reason;
+    this.ready = false;
+    console.error(
+      `\n[Stockfish] ✖ MOTOR NO DISPONIBLE: ${reason}\n` +
+      '  Cómo arreglarlo:\n' +
+      '   1. Descargá Stockfish desde https://stockfishchess.org/download/\n' +
+      '      (si tu CPU es vieja o no sabés cuál elegir, usá la versión "universal"/"x86-64").\n' +
+      '   2. En backend/.env poné la ruta completa al ejecutable, por ejemplo:\n' +
+      '      STOCKFISH_PATH=C:\\chess\\stockfish\\stockfish-windows-x86-64.exe\n' +
+      '   3. Reiniciá el backend.\n' +
+      '  Mientras tanto, los endpoints que usan el motor responden 503.\n'
+    );
+    const err = new EngineUnavailableError('El motor de ajedrez no está disponible en el servidor.');
+    const pending = [...(this.current ? [this.current] : []), ...this.queue];
+    this.current = null;
+    this.queue = [];
+    for (const job of pending) job.reject(err);
   }
 
   private start() {
     try {
       this.process = spawn(this.enginePath);
-    } catch (e) {
-      console.error('[Stockfish] No se pudo iniciar el motor:', e);
+    } catch (e: any) {
+      this.markUnavailable(`No se pudo ejecutar "${this.enginePath}": ${e?.message ?? e}`);
       return;
     }
+
+    // Escribir en el stdin de un proceso que murió tira EPIPE: que no tumbe el servidor
+    this.process.stdin.on('error', (err) =>
+      console.error('[Stockfish] error escribiendo al motor:', err.message)
+    );
 
     this.stdoutBuffer = '';
     this.process.stdout.on('data', (data: Buffer) => {
@@ -65,12 +116,17 @@ export class StockfishService {
       console.error('[Stockfish stderr]', data.toString())
     );
 
-    this.process.on('error', (err) => {
-      console.error('[Stockfish] error del proceso:', err.message);
+    this.process.on('error', (err: NodeJS.ErrnoException) => {
+      // spawn no tira excepción si falta el binario: emite 'error' (ENOENT)
+      if (err.code === 'ENOENT' || err.code === 'EACCES' || err.code === 'EPERM') {
+        this.markUnavailable(`No se pudo ejecutar "${this.enginePath}" (${err.code}).`);
+      } else {
+        console.error('[Stockfish] error del proceso:', err.message);
+      }
     });
 
     this.process.on('close', (code) => {
-      console.warn(`[Stockfish] cerrado (${code}). Reiniciando en 1s...`);
+      const wasReady = this.ready;
       this.ready = false;
       // El pedido en curso no va a recibir bestmove: lo resolvemos vacío
       // para no dejar la request HTTP colgada. La cola se procesa al reiniciar.
@@ -78,6 +134,18 @@ export class StockfishService {
       this.current = null;
       this.currentPV.clear();
       job?.resolve([]);
+
+      if (this.unavailableReason) return; // no reintentar: no va a funcionar
+
+      this.failedStarts = wasReady ? 0 : this.failedStarts + 1;
+      if (this.failedStarts >= MAX_FAILED_STARTS) {
+        this.markUnavailable(
+          `El binario "${this.enginePath}" se cierra al iniciar (código ${code}). ` +
+          'Puede ser una versión incompatible con tu CPU (p.ej. avx2/bmi2): probá la "universal".'
+        );
+        return;
+      }
+      console.warn(`[Stockfish] cerrado (${code}). Reiniciando en 1s...`);
       setTimeout(() => this.start(), 1000);
     });
 
@@ -145,8 +213,11 @@ export class StockfishService {
     if (/[^\x20-\x7E]/.test(fen) || !Number.isInteger(depth) || depth < 1 || depth > 30) {
       return Promise.reject(new Error('Parámetros de análisis inválidos'));
     }
-    return new Promise((resolve) => {
-      this.queue.push({ fen, depth, resolve });
+    if (this.unavailableReason) {
+      return Promise.reject(new EngineUnavailableError('El motor de ajedrez no está disponible en el servidor.'));
+    }
+    return new Promise((resolve, reject) => {
+      this.queue.push({ fen, depth, resolve, reject });
       this.pump();
     });
   }
