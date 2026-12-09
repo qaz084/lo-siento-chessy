@@ -402,6 +402,8 @@ const App: React.FC = () => {
 
   // Modo vs Computadora
   const [vsComputer, setVsComputer]         = useState(false);
+  const vsComputerRef                       = useRef(false);
+  useEffect(() => { vsComputerRef.current = vsComputer; }, [vsComputer]);
   const [difficulty, setDifficulty]         = useState(4);
   const [isComputerTurn, setIsComputerTurn] = useState(false);
   const [gameOver, setGameOver]             = useState<string | null>(null);
@@ -429,7 +431,7 @@ const App: React.FC = () => {
       const res = await fetch(`${API_URL}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fen, coachId: coach, fenHistory }),
+        body: JSON.stringify({ fen, coachId: coach, fenHistory, vsComputer: vsComputerRef.current }),
         signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -676,6 +678,7 @@ const App: React.FC = () => {
           lastExplanation: computerMoveComment || currentAnalysis?.explanation || '',
           lastSuggestions: currentAnalysis?.suggestions ?? [],
           lastThreatSuggestions: currentAnalysis?.threatSuggestions ?? [],
+          vsComputer: vsComputerRef.current,
         }),
       });
       const data = await res.json().catch(() => null);

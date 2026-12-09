@@ -110,34 +110,53 @@ async function tryCallGroq(
 const COACH_UNAVAILABLE_MSG =
   'El coach no está disponible en este momento. Probá de nuevo en unos segundos.';
 
-// Reconstruye la línea de jugadas en SAN a partir del historial de FENs
-function buildGameSAN(fenHistory: string[]): string {
-  try {
-    const game = new Chess();
-    const sans: string[] = [];
-    for (let i = 1; i < fenHistory.length; i++) {
-      const prev  = new Chess(fenHistory[i - 1]);
-      const curr  = new Chess(fenHistory[i]);
-      const moves = prev.moves({ verbose: true });
-      const found = moves.find(m => {
-        const tmp = new Chess(fenHistory[i - 1]);
-        tmp.move(m);
-        return tmp.fen().split(' ')[0] === curr.fen().split(' ')[0];
-      });
-      if (found) {
-        game.move(found);
-        sans.push(found.san);
-      }
-    }
-    let result = '';
-    for (let i = 0; i < sans.length; i++) {
-      if (i % 2 === 0) result += `${Math.floor(i / 2) + 1}.`;
-      result += sans[i] + (i % 2 === 0 ? ' ' : ' ');
-    }
-    return result.trim() || '(ninguna jugada aún — posición inicial)';
-  } catch {
-    return '(historial no disponible)';
+// Reconstruye las jugadas (SAN + color) a partir del historial de FENs
+function extractMoves(fenHistory: string[]): { san: string; color: 'w' | 'b' }[] {
+  const result: { san: string; color: 'w' | 'b' }[] = [];
+  for (let i = 1; i < fenHistory.length; i++) {
+    const prev  = new Chess(fenHistory[i - 1]);
+    const curr  = new Chess(fenHistory[i]);
+    const found = prev.moves({ verbose: true }).find(m => {
+      const tmp = new Chess(fenHistory[i - 1]);
+      tmp.move(m);
+      return tmp.fen().split(' ')[0] === curr.fen().split(' ')[0];
+    });
+    if (found) result.push({ san: found.san, color: found.color });
   }
+  return result;
+}
+
+const colorName = (c: 'w' | 'b') => (c === 'w' ? 'Blancas' : 'Negras');
+
+// Contexto de la partida para el prompt: jugadas, turno, quién hizo la última
+// jugada y con qué color juega el usuario (sin esto el modelo adivina y se
+// confunde, p.ej. le atribuye al jugador la jugada de la computadora).
+function buildGameContext(fen: string, fenHistory: string[], vsComputer: boolean): string {
+  let moves: { san: string; color: 'w' | 'b' }[] = [];
+  try { moves = extractMoves(fenHistory); } catch { /* historial inválido */ }
+
+  let line = '';
+  moves.forEach((m, i) => {
+    if (m.color === 'w') line += `${Math.floor(i / 2) + 1}.`;
+    else if (i === 0) line += '1...';
+    line += m.san + ' ';
+  });
+
+  const turn = (fen.split(' ')[1] === 'b' ? 'b' : 'w') as 'w' | 'b';
+  const last = moves[moves.length - 1];
+  const who = (c: 'w' | 'b') =>
+    vsComputer ? (c === 'w' ? 'el jugador' : 'la computadora (rival)') : colorName(c);
+
+  const role = vsComputer
+    ? '- El jugador (la persona con la que hablás) juega con BLANCAS. Su rival es la computadora, que juega con NEGRAS. "Tus jugadas"/"mis jugadas" = jugadas de Blancas.'
+    : '- El jugador está analizando la partida y mueve ambos bandos. No le atribuyas un color: hablá de "Blancas" y "Negras".';
+
+  return `CONTEXTO DE LA PARTIDA:
+${role}
+- Jugadas hasta ahora: ${line.trim() || '(ninguna jugada aún — posición inicial)'}
+- Última jugada: ${last ? `${last.san}, jugada por ${who(last.color)}${vsComputer ? ` (${colorName(last.color)})` : ''}` : 'ninguna'}
+- Le toca mover a: ${colorName(turn)}${vsComputer ? (turn === 'w' ? ' (el jugador)' : ' (la computadora)') : ''}
+- Posición actual (FEN): ${fen}`;
 }
 
 // FEN con turno invertido para analizar amenazas del rival
@@ -157,28 +176,33 @@ function getRivalFen(fen: string): string | null {
 }
 
 // System prompt base — mismo para /analyze y /chat (coherencia garantizada)
-function buildCoachSystem(coachId: string, fen: string, gameSAN: string): string {
+function buildCoachSystem(
+  coachId: string,
+  fen: string,
+  fenHistory: string[],
+  vsComputer: boolean,
+): string {
   const coach = personalities[coachId] ?? personalities.magnus;
   return `Sos el coach de ajedrez ${coach.name}. Tu estilo de juego es ${coach.style}.
 Tu tono es ${coach.tone}.
 Tu enfoque al analizar: ${coach.focus}.
 Cuando sugerís jugadas, ${coach.movePreference}.
 
-CONTEXTO DE LA PARTIDA:
-- Jugadas hasta ahora: ${gameSAN}
-- Posición actual (FEN): ${fen}
+${buildGameContext(fen, fenHistory, vsComputer)}
 
 REGLAS ESTRICTAS — NUNCA las rompas:
 1. JAMÁS sugerís jugadas de piezas que no están en la casilla de origen según el FEN actual. Siempre verificá el FEN antes de mencionar una casilla.
 2. Sos el MISMO coach en el análisis del tablero y en el chat. Tus sugerencias son 100% coherentes.
 3. Respondé SIEMPRE en español.
 4. No uses números de evaluación numérica (centipawns, +0.3, etc.).
-5. Nombrá piezas y casillas concretas cuando describas jugadas.`;
+5. Nombrá piezas y casillas concretas cuando describas jugadas.
+6. Respetá el CONTEXTO DE LA PARTIDA: nunca le atribuyas al jugador una jugada que hizo su rival, ni confundas a quién le toca mover.
+7. Escribí texto plano: sin markdown (nada de **, #, listas con guiones).`;
 }
 
 // ─── ENDPOINT 1: Análisis automático ──────────────────────────────────────────
 app.post('/analyze', async (req, res) => {
-  const { fen, coachId, fenHistory = [] } = req.body;
+  const { fen, coachId, fenHistory = [], vsComputer = false } = req.body;
 
   try {
     const coach = personalities[coachId] ?? personalities.magnus;
@@ -195,7 +219,6 @@ app.post('/analyze', async (req, res) => {
       }
     }
 
-    const gameSAN    = buildGameSAN(fenHistory);
     const bestMove   = suggestions[0]?.san ?? 'sin datos';
     const bestMoves  = suggestions.map(s => s.san).join(', ');
     const bestThreat = threatSuggestions[0]?.san ?? null;
@@ -203,11 +226,11 @@ app.post('/analyze', async (req, res) => {
     const explanation = await tryCallGroq('/analyze', [
       {
         role: 'system',
-        content: buildCoachSystem(coachId, fen, gameSAN),
+        content: buildCoachSystem(coachId, fen, fenHistory, !!vsComputer),
       },
       {
         role: 'user',
-        content: `Stockfish evaluó esta posición y sugiere (en orden de calidad técnica): ${bestMoves}.
+        content: `Le toca mover a ${colorName(fen.split(' ')[1] === 'b' ? 'b' : 'w')}. Stockfish sugiere para ese bando (en orden de calidad técnica): ${bestMoves}.
 ${bestThreat ? `La mejor respuesta disponible para el rival sería: ${bestThreat}.` : ''}
 
 Como ${coach.name}, con tu estilo ${coach.style}, respondé con EXACTAMENTE 3 frases:
@@ -239,7 +262,6 @@ app.post('/move-comment', async (req, res) => {
 
   try {
     const coach    = personalities[coachId] ?? personalities.magnus;
-    const gameSAN  = buildGameSAN(fenHistory);
 
     // Mejores respuestas disponibles para el jugador tras el movimiento de la PC
     const suggestionsAfter = await stockfish.analyze(fenAfter, 10);
@@ -252,7 +274,7 @@ app.post('/move-comment', async (req, res) => {
     const comment = await tryCallGroq('/move-comment', [
       {
         role: 'system',
-        content: buildCoachSystem(coachId, fenAfter, gameSAN),
+        content: buildCoachSystem(coachId, fenAfter, fenHistory, true),
       },
       {
         role: 'user',
@@ -286,10 +308,10 @@ app.post('/chat', async (req, res) => {
     lastExplanation = '',
     lastSuggestions = [],
     lastThreatSuggestions = [],
+    vsComputer = false,
   } = req.body;
 
   const coach   = personalities[coachId] ?? personalities.magnus;
-  const gameSAN = buildGameSAN(fenHistory);
 
   const chatHistory = (req.body.history || [])
     .slice(0, -1)
@@ -310,7 +332,7 @@ app.post('/chat', async (req, res) => {
   // El system prompt incluye exactamente lo que el coach dijo en el panel —
   // así el chat sabe lo que "ya dijo" y no contradice ni repite sin contexto
   const systemPrompt =
-    buildCoachSystem(coachId, fen, gameSAN) +
+    buildCoachSystem(coachId, fen, fenHistory, !!vsComputer) +
     `\n\nLO QUE VOS (${coach.name}) ACABÁS DE DECIRLE AL JUGADOR EN EL PANEL DE ANÁLISIS:
 "${lastExplanation || '(aún no analizaste esta posición)'}"
 
