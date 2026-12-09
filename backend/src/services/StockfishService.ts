@@ -5,9 +5,20 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+/**
+ * `score` está SIEMPRE normalizado a la perspectiva de las blancas:
+ *  "1.3"  → blancas +1.3     "-0.8" → negras mejor
+ *  "#3"   → blancas dan mate en 3     "#-2" → negras dan mate en 2
+ */
 export interface Suggestion { uci: string; san: string; score: string; }
 
-type Resolver = (suggestions: Suggestion[]) => void;
+interface Job {
+  fen: string;
+  depth: number;
+  resolve: (suggestions: Suggestion[]) => void;
+}
+
+const MULTIPV = 3;
 
 export class StockfishService {
   // Prioridad: variable de entorno STOCKFISH_PATH > ruta por plataforma
@@ -19,17 +30,14 @@ export class StockfishService {
 
   private process: ChildProcessWithoutNullStreams | null = null;
   private ready = false;
+  private stdoutBuffer = '';
 
-  private currentFen = '';
-  private currentDepth = 12;
-  private currentLines: string[] = [];
-  private currentResolve: Resolver | null = null;
-
-  private nextFen: string | null = null;
-  private nextDepth = 12;
-  private nextResolve: Resolver | null = null;
-
-  private ignoreNextBestmove = false;
+  // Cola FIFO: cada pedido espera a que termine el anterior. Nunca se usa `stop`,
+  // así ninguna promesa queda sin resolver.
+  private queue: Job[] = [];
+  private current: Job | null = null;
+  // Última línea "info ... multipv N ..." por índice de multipv (1..3)
+  private currentPV = new Map<number, string>();
 
   constructor() {
     console.log(`[Stockfish] usando binario: ${this.enginePath}`);
@@ -44,8 +52,12 @@ export class StockfishService {
       return;
     }
 
+    this.stdoutBuffer = '';
     this.process.stdout.on('data', (data: Buffer) => {
-      const lines = data.toString().split('\n');
+      // Un chunk puede cortar una línea a la mitad: guardamos el resto.
+      this.stdoutBuffer += data.toString();
+      const lines = this.stdoutBuffer.split('\n');
+      this.stdoutBuffer = lines.pop() ?? '';
       for (const line of lines) this.handleLine(line.trim());
     });
 
@@ -53,14 +65,24 @@ export class StockfishService {
       console.error('[Stockfish stderr]', data.toString())
     );
 
+    this.process.on('error', (err) => {
+      console.error('[Stockfish] error del proceso:', err.message);
+    });
+
     this.process.on('close', (code) => {
       console.warn(`[Stockfish] cerrado (${code}). Reiniciando en 1s...`);
       this.ready = false;
+      // El pedido en curso no va a recibir bestmove: lo resolvemos vacío
+      // para no dejar la request HTTP colgada. La cola se procesa al reiniciar.
+      const job = this.current;
+      this.current = null;
+      this.currentPV.clear();
+      job?.resolve([]);
       setTimeout(() => this.start(), 1000);
     });
 
     this.write('uci');
-    this.write('setoption name MultiPV value 3');
+    this.write(`setoption name MultiPV value ${MULTIPV}`);
     this.write('isready');
   }
 
@@ -73,74 +95,54 @@ export class StockfishService {
 
     if (line === 'readyok') {
       this.ready = true;
-      if (this.nextResolve) {
-        this.dispatch(this.nextFen!, this.nextDepth, this.nextResolve);
-        this.nextFen = null;
-        this.nextResolve = null;
-      }
+      this.pump();
       return;
     }
 
-    if (line.includes('multipv') && line.includes(`depth ${this.currentDepth}`)) {
-      this.currentLines.push(line);
+    if (!this.current) return;
+
+    if (line.startsWith('info ') && line.includes(' multipv ') && line.includes(' pv ')) {
+      const mpv = line.match(/ multipv (\d+)/);
+      if (mpv) this.currentPV.set(parseInt(mpv[1], 10), line);
       return;
     }
 
     if (line.startsWith('bestmove')) {
-      if (this.ignoreNextBestmove) {
-        this.ignoreNextBestmove = false;
-        if (this.nextResolve) {
-          this.dispatch(this.nextFen!, this.nextDepth, this.nextResolve);
-          this.nextFen = null;
-          this.nextResolve = null;
-        }
-        return;
+      const job = this.current;
+      const lines = [...this.currentPV.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, l]) => l);
+
+      this.current = null;
+      this.currentPV.clear();
+
+      let suggestions: Suggestion[] = [];
+      try {
+        suggestions = this.parseMultiPV(lines, job.fen);
+      } catch (e) {
+        console.error('[Stockfish] error parseando salida:', e);
       }
-
-      const resolve = this.currentResolve;
-      const fen = this.currentFen;
-      const lines = [...this.currentLines];
-
-      this.currentResolve = null;
-      this.currentLines = [];
-      resolve?.(this.parseMultiPV(lines, fen));
-
-      if (this.nextResolve) {
-        this.dispatch(this.nextFen!, this.nextDepth, this.nextResolve);
-        this.nextFen = null;
-        this.nextResolve = null;
-      }
+      job.resolve(suggestions);
+      this.pump();
     }
   }
 
-  private dispatch(fen: string, depth: number, resolve: Resolver) {
-    this.currentFen = fen;
-    this.currentDepth = depth;
-    this.currentLines = [];
-    this.currentResolve = resolve;
-    this.write(`position fen ${fen}`);
-    this.write(`go depth ${depth}`);
+  /** Despacha el siguiente pedido de la cola si el motor está libre. */
+  private pump() {
+    if (!this.ready || this.current) return;
+    const job = this.queue.shift();
+    if (!job) return;
+
+    this.current = job;
+    this.currentPV.clear();
+    this.write(`position fen ${job.fen}`);
+    this.write(`go depth ${job.depth}`);
   }
 
-  async analyze(fen: string, depth = 12): Promise<Suggestion[]> {
+  analyze(fen: string, depth = 12): Promise<Suggestion[]> {
     return new Promise((resolve) => {
-      if (!this.ready) {
-        this.nextFen = fen;
-        this.nextDepth = depth;
-        this.nextResolve = resolve;
-        return;
-      }
-
-      if (this.currentResolve) {
-        this.nextFen = fen;
-        this.nextDepth = depth;
-        this.nextResolve = resolve;
-        this.ignoreNextBestmove = true;
-        this.write('stop');
-        return;
-      }
-
-      this.dispatch(fen, depth, resolve);
+      this.queue.push({ fen, depth, resolve });
+      this.pump();
     });
   }
 
@@ -151,34 +153,41 @@ export class StockfishService {
 
   private parseMultiPV(lines: string[], fen: string): Suggestion[] {
     const suggestions: Suggestion[] = [];
-    const lastThree = lines.slice(-3);
+    // Stockfish puntúa desde la perspectiva de quien mueve → pasamos a blancas.
+    const sign = fen.split(' ')[1] === 'b' ? -1 : 1;
 
-    lastThree.forEach((pvLine) => {
+    for (const pvLine of lines.slice(0, MULTIPV)) {
       const parts = pvLine.split(' pv ');
-      if (parts.length < 2) return;
+      if (parts.length < 2) continue;
 
       const uciMove = parts[1].split(' ')[0];
       const cpMatch = pvLine.match(/score cp (-?\d+)/);
       const mateMatch = pvLine.match(/score mate (-?\d+)/);
 
-      let score = "0.0";
-      if (mateMatch) score = `#${mateMatch[1]}`;
-      else if (cpMatch) score = (parseInt(cpMatch[1]) / 100).toFixed(1);
+      let score = '0.0';
+      if (mateMatch) {
+        score = `#${sign * parseInt(mateMatch[1], 10)}`;
+      } else if (cpMatch) {
+        score = ((sign * parseInt(cpMatch[1], 10)) / 100).toFixed(1);
+        if (score === '-0.0') score = '0.0';
+      }
 
       const tempGame = new Chess(fen);
       try {
         const moveObj = tempGame.move({
           from: uciMove.substring(0, 2),
           to: uciMove.substring(2, 4),
-          promotion: 'q'
+          promotion: uciMove[4] ?? 'q',
         });
         suggestions.push({ uci: uciMove, san: moveObj.san, score });
-      } catch (e) {
+      } catch {
         suggestions.push({ uci: uciMove, san: uciMove, score });
       }
-    });
+    }
 
-    return suggestions.sort((a, b) => parseFloat(b.score) - parseFloat(a.score));
+    // Se respeta el orden de multipv: Stockfish ya las ordena de mejor a peor
+    // para el bando que mueve (ordenar por número rompía con negras y con mates).
+    return suggestions;
   }
 
   async getBestMove(fen: string, depth = 8): Promise<string | null> {

@@ -71,17 +71,44 @@ async function callGroq(
       'Authorization': `Bearer ${GROQ_API_KEY}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      model: 'llama-3.3-70b-versatile',
-      max_tokens: maxTokens,
+       body: JSON.stringify({
+      model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+      max_tokens: maxTokens + 800,
+      reasoning_effort: 'low',
       messages,
     }),
   });
 
-  const data: any = await response.json();
-  if (data.error) throw new Error(data.error.message);
-  return data.choices?.[0]?.message?.content?.trim() || '';
+  let data: any = null;
+  try {
+    data = await response.json();
+  } catch {
+    // respuesta no-JSON (502 de un proxy, etc.)
+  }
+  if (!response.ok || data?.error) {
+    throw new Error(data?.error?.message || `Groq HTTP ${response.status}`);
+  }
+  return data?.choices?.[0]?.message?.content?.trim() || '';
 }
+
+// Llama a Groq y, si falla, devuelve null en vez de propagar el error:
+// las líneas de Stockfish tienen que llegar igual al frontend.
+async function tryCallGroq(
+  label: string,
+  messages: { role: string; content: string }[],
+  maxTokens?: number,
+): Promise<string | null> {
+  if (!GROQ_API_KEY) return null;
+  try {
+    return await callGroq(messages, maxTokens);
+  } catch (e: any) {
+    console.error(`[${label}] Groq no disponible:`, e?.message ?? e);
+    return null;
+  }
+}
+
+const COACH_UNAVAILABLE_MSG =
+  'El coach no está disponible en este momento. Probá de nuevo en unos segundos.';
 
 // Reconstruye la línea de jugadas en SAN a partir del historial de FENs
 function buildGameSAN(fenHistory: string[]): string {
@@ -173,7 +200,7 @@ app.post('/analyze', async (req, res) => {
     const bestMoves  = suggestions.map(s => s.san).join(', ');
     const bestThreat = threatSuggestions[0]?.san ?? null;
 
-    const explanation = await callGroq([
+    const explanation = await tryCallGroq('/analyze', [
       {
         role: 'system',
         content: buildCoachSystem(coachId, fen, gameSAN),
@@ -193,7 +220,8 @@ Como ${coach.name}, con tu estilo ${coach.style}, respondé con EXACTAMENTE 3 fr
     res.json({
       suggestions,
       threatSuggestions,
-      explanation: explanation || 'El coach está analizando...',
+      explanation: explanation ?? '',
+      coachAvailable: explanation !== null,
     });
   } catch (error: any) {
     console.error('[/analyze] Error:', error.message);
@@ -217,7 +245,11 @@ app.post('/move-comment', async (req, res) => {
     const suggestionsAfter = await stockfish.analyze(fenAfter, 10);
     const bestReply = suggestionsAfter[0]?.san ?? null;
 
-    const comment = await callGroq([
+    // Amenazas del rival en la posición nueva (las del análisis previo ya no valen)
+    const rivalFen = getRivalFen(fenAfter);
+    const threatSuggestions = rivalFen ? await stockfish.analyze(rivalFen, 10) : [];
+
+    const comment = await tryCallGroq('/move-comment', [
       {
         role: 'system',
         content: buildCoachSystem(coachId, fenAfter, gameSAN),
@@ -233,8 +265,10 @@ Como ${coach.name}, respondé con EXACTAMENTE 2 frases:
     ]);
 
     res.json({
-      comment: comment || 'La computadora movió.',
+      comment: comment ?? '',
       suggestionsAfter,
+      threatSuggestions,
+      coachAvailable: comment !== null,
     });
   } catch (error: any) {
     console.error('[/move-comment] Error:', error.message);
@@ -294,13 +328,11 @@ Máximo 4 frases. No repitas lo que ya dijiste textualmente — profundizá o am
     { role: 'user', content: question },
   ];
 
-  try {
-    const answer = await callGroq(messages, 350);
-    res.json({ answer: answer || 'No pude entender la pregunta.' });
-  } catch (error: any) {
-    console.error('[/chat] Error:', error.message);
-    res.status(500).json({ error: error.message });
+  const answer = await tryCallGroq('/chat', messages, 350);
+  if (answer === null) {
+    return res.status(503).json({ error: COACH_UNAVAILABLE_MSG });
   }
+  res.json({ answer: answer || 'No pude entender la pregunta.' });
 });
 
 // ─── ENDPOINT 4: Movimiento de la computadora ─────────────────────────────────

@@ -28,11 +28,13 @@ import {
 } from 'lucide-react';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
+// `score` viene del backend en perspectiva de blancas: "1.3", "-0.8", "#3", "#-2"
 interface Suggestion { uci: string; san: string; score: string; }
 interface AnalysisResponse {
   suggestions: Suggestion[];
   explanation: string;
   threatSuggestions?: Suggestion[];
+  coachAvailable?: boolean;
 }
 interface ChatMessage { role: 'user' | 'coach'; text: string; }
 type BoardArrow = [Square, Square, string?];
@@ -90,17 +92,45 @@ function buildPGN(fenHistory: string[]): string {
   return game.pgn();
 }
 
-// ─── HOOK: AbortController fetch ─────────────────────────────────────────────
-function useAbortFetch() {
+// ─── HOOK: pedidos al coach (/analyze, /move-comment) ────────────────────────
+// Un solo pedido "vigente" a la vez: empezar uno nuevo (o invalidar) aborta el
+// anterior y cambia el id, así una respuesta vieja nunca pisa a una nueva.
+function useCoachRequests() {
   const controllerRef = useRef<AbortController | null>(null);
-  const abortableFetch = useCallback(async (url: string, options: RequestInit) => {
+  const requestIdRef  = useRef(0);
+
+  const invalidate = useCallback(() => {
     controllerRef.current?.abort();
-    controllerRef.current = new AbortController();
-    return fetch(url, { ...options, signal: controllerRef.current.signal });
+    controllerRef.current = null;
+    requestIdRef.current += 1;
   }, []);
+
+  const begin = useCallback(() => {
+    invalidate();
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    const id = requestIdRef.current;
+    return { signal: controller.signal, isCurrent: () => id === requestIdRef.current };
+  }, [invalidate]);
+
   useEffect(() => () => controllerRef.current?.abort(), []);
-  return abortableFetch;
+  return { begin, invalidate };
 }
+
+// ─── UTILIDAD: puntaje (perspectiva blancas) → peones ────────────────────────
+function scoreToPawns(score: string): number {
+  if (score === '1-0') return 20;
+  if (score === '0-1') return -20;
+  if (score.startsWith('#')) {
+    const m = parseInt(score.slice(1), 10);
+    return m > 0 ? 20 : m < 0 ? -20 : 0;
+  }
+  const n = parseFloat(score);
+  return Number.isFinite(n) ? n : 0;
+}
+
+const COACH_UNAVAILABLE_TEXT =
+  'El coach no está disponible en este momento. Las jugadas de Stockfish siguen disponibles en "Mejores jugadas".';
 
 // ─── COMPONENTE: Collapsible ──────────────────────────────────────────────────
 const Collapsible: React.FC<{
@@ -126,11 +156,12 @@ const Collapsible: React.FC<{
 
 // ─── COMPONENTE: EvalBar ──────────────────────────────────────────────────────
 const EvalBar: React.FC<{ score: string; loading: boolean }> = ({ score, loading }) => {
-  const n = parseFloat(score) || 0;
-  const whitePct = Math.max(5, Math.min(95, 50 - n * 5));
+  // El relleno blanco crece desde abajo: ventaja blanca (n > 0) → más blanco.
+  const n = scoreToPawns(score);
+  const whitePct = Math.max(5, Math.min(95, 50 + n * 5));
   return (
     <div role="meter" aria-label={`Evaluación: ${score}`}
-      aria-valuenow={n} aria-valuemin={-10} aria-valuemax={10} className="eval-bar">
+      aria-valuenow={Math.max(-10, Math.min(10, n))} aria-valuemin={-10} aria-valuemax={10} className="eval-bar">
       <div className="eval-bar__fill"
         style={{ height: `${whitePct}%`, opacity: loading ? 0.5 : 1 }} aria-hidden="true" />
       <span className="eval-bar__label" aria-hidden="true">{loading ? '…' : score}</span>
@@ -375,34 +406,48 @@ const App: React.FC = () => {
   const [isComputerTurn, setIsComputerTurn] = useState(false);
   const [gameOver, setGameOver]             = useState<string | null>(null);
   const computerMovingRef                   = useRef(false);
+  // Cambia cada vez que el usuario altera el tablero (mover, navegar, reiniciar,
+  // activar/desactivar vs PC). Un /move que vuelve con otra versión se descarta.
+  const boardVersionRef                     = useRef(0);
 
   const [chatLog, setChatLog]         = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput]     = useState('');
   const [loadingChat, setLoadingChat] = useState(false);
   const [showExport, setShowExport]   = useState(false);
 
-  const abortableFetch = useAbortFetch();
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+
+  const coachRequests = useCoachRequests();
 
   // ─── fetchAnalysis: siempre pasa el historial de FENs ─────────────────────
   const fetchAnalysis = useCallback(async (fen: string, coach: string, fenHistory: string[]) => {
+    const { signal, isCurrent } = coachRequests.begin();
     setLoadingAnalysis(true);
+    setAnalysisError(null);
     setComputerMoveComment(null); // limpiar comentario previo de PC
     try {
-      const res = await abortableFetch(`${API_URL}/analyze`, {
+      const res = await fetch(`${API_URL}/analyze`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fen, coachId: coach, fenHistory }),
+        signal,
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      const data: AnalysisResponse = await res.json();
+      if (!isCurrent()) return;
       setAnalysis(data);
       analysisRef.current = data;
     } catch (err: unknown) {
-      if (err instanceof Error && err.name !== 'AbortError') console.error('[análisis]', err.message);
+      if (!isCurrent() || (err instanceof Error && err.name === 'AbortError')) return;
+      console.error('[análisis]', err instanceof Error ? err.message : err);
+      // No dejar flechas/jugadas de otra posición en pantalla
+      setAnalysis(null);
+      analysisRef.current = null;
+      setAnalysisError('No se pudo analizar la posición. Revisá la conexión con el servidor.');
     } finally {
-      setLoadingAnalysis(false);
+      if (isCurrent()) setLoadingAnalysis(false);
     }
-  }, [abortableFetch]);
+  }, [coachRequests]);
 
   useEffect(() => {
     fetchAnalysis(gameRef.current.fen(), coachId, historyRef.current);
@@ -425,10 +470,13 @@ const App: React.FC = () => {
     if (computerMovingRef.current) return;
     computerMovingRef.current = true;
     setIsComputerTurn(true);
+    const boardVersion = boardVersionRef.current;
+    const stillValid = () => boardVersion === boardVersionRef.current;
 
     await new Promise(r => setTimeout(r, 600));
 
     try {
+      if (!stillValid()) return;
       const res = await fetch(`${API_URL}/move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -436,6 +484,8 @@ const App: React.FC = () => {
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
+      // Si el usuario reinició/navegó mientras la PC pensaba, descartar
+      if (!stillValid()) return;
       const moveStr: string = data.move;
       if (!moveStr) throw new Error('No se recibió movimiento');
 
@@ -456,10 +506,13 @@ const App: React.FC = () => {
       setCurrentStep(newStep);
       checkGameOver(copy);
 
-      // Pedir comentario del movimiento de la PC en paralelo con el análisis
-      const currentCoach = coachIdRef.current;
+      // Comentario del movimiento de la PC. Reemplaza (y aborta) el /analyze
+      // de la posición anterior; navegar/reiniciar/cambiar de coach lo aborta a él.
+      const { signal, isCurrent } = coachRequests.begin();
+      setLoadingAnalysis(true);
+      setAnalysisError(null);
+      setComputerMoveComment(null);
 
-      // Comentario específico del movimiento de la PC
       fetch(`${API_URL}/move-comment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -467,33 +520,48 @@ const App: React.FC = () => {
           fenBefore: fen,
           fenAfter: newFen,
           moveSAN: moveResult.san,
-          coachId: currentCoach,
+          coachId: coachIdRef.current,
           fenHistory: newHist,
         }),
+        signal,
       })
-        .then(r => r.json())
-        .then(d => {
-          if (d.comment) setComputerMoveComment(d.comment);
-          // Actualizar el análisis con las sugerencias tras el movimiento de la PC
-          if (d.suggestionsAfter) {
-            const updated: AnalysisResponse = {
-              suggestions: d.suggestionsAfter,
-              explanation: d.comment || '',
-              threatSuggestions: analysisRef.current?.threatSuggestions,
-            };
-            setAnalysis(updated);
-            analysisRef.current = updated;
-          }
+        .then(r => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
         })
-        .catch(e => console.error('[move-comment]', e));
+        .then(d => {
+          if (!isCurrent()) return;
+          if (d.comment) setComputerMoveComment(d.comment);
+          const updated: AnalysisResponse = {
+            suggestions: d.suggestionsAfter ?? [],
+            explanation: d.comment || '',
+            threatSuggestions: d.threatSuggestions ?? [],
+            coachAvailable: d.coachAvailable,
+          };
+          setAnalysis(updated);
+          analysisRef.current = updated;
+        })
+        .catch(e => {
+          if (!isCurrent() || e?.name === 'AbortError') return;
+          console.error('[move-comment]', e);
+          setAnalysis(null);
+          analysisRef.current = null;
+          setAnalysisError('No se pudo analizar la posición. Revisá la conexión con el servidor.');
+        })
+        .finally(() => {
+          if (isCurrent()) setLoadingAnalysis(false);
+        });
 
     } catch (err) {
       console.error('[doComputerMove]', err);
     } finally {
-      computerMovingRef.current = false;
-      setIsComputerTurn(false);
+      // Si el tablero cambió, otro flujo (reset / nuevo turno de la PC) ya maneja estos flags
+      if (stillValid()) {
+        computerMovingRef.current = false;
+        setIsComputerTurn(false);
+      }
     }
-  }, [checkGameOver]);
+  }, [checkGameOver, coachRequests]);
 
   // ─── Flechas ───────────────────────────────────────────────────────────────
   const ownArrows = useMemo<BoardArrow[]>(() => {
@@ -529,6 +597,7 @@ const App: React.FC = () => {
       newHist.push(newFen);
       const newStep = newHist.length - 1;
 
+      boardVersionRef.current += 1;
       gameRef.current        = copy;
       historyRef.current     = newHist;
       currentStepRef.current = newStep;
@@ -552,6 +621,7 @@ const App: React.FC = () => {
     if (next < 0 || next >= historyRef.current.length) return;
     const fen = historyRef.current[next];
     const ng  = new Chess(fen);
+    boardVersionRef.current += 1;
     gameRef.current        = ng;
     currentStepRef.current = next;
     setGame(ng);
@@ -569,12 +639,11 @@ const App: React.FC = () => {
 
   // ─── toggleVsComputer ───────────────────────────────────────────────────────
   const toggleVsComputer = useCallback(() => {
-    setVsComputer(v => {
-      setGameOver(null);
-      computerMovingRef.current = false;
-      setIsComputerTurn(false);
-      return !v;
-    });
+    boardVersionRef.current += 1; // descarta un /move en vuelo
+    computerMovingRef.current = false;
+    setGameOver(null);
+    setIsComputerTurn(false);
+    setVsComputer(v => !v);
   }, []);
 
   // ─── sendChat: envía historial completo + lo que el coach dijo ──────────────
@@ -609,13 +678,21 @@ const App: React.FC = () => {
           lastThreatSuggestions: currentAnalysis?.threatSuggestions ?? [],
         }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      const answer = typeof data.answer === 'string' && data.answer.length > 0
-        ? data.answer : 'El entrenador no respondió.';
+      const data = await res.json().catch(() => null);
+      let answer: string;
+      if (!res.ok) {
+        console.error('[chat] HTTP', res.status, data?.error);
+        answer = res.status === 503 && typeof data?.error === 'string'
+          ? data.error
+          : 'No pude responder ahora mismo. Probá de nuevo en unos segundos.';
+      } else {
+        answer = typeof data?.answer === 'string' && data.answer.length > 0
+          ? data.answer : 'El entrenador no respondió.';
+      }
       setChatLog(prev => [...prev, { role: 'coach', text: answer }]);
     } catch (err: unknown) {
-      setChatLog(prev => [...prev, { role: 'coach', text: err instanceof Error ? err.message : 'Error de conexión.' }]);
+      console.error('[chat]', err);
+      setChatLog(prev => [...prev, { role: 'coach', text: 'No hay conexión con el servidor. Revisá que el backend esté corriendo.' }]);
     } finally {
       setLoadingChat(false);
     }
@@ -624,6 +701,8 @@ const App: React.FC = () => {
   // ─── resetGame ──────────────────────────────────────────────────────────────
   const resetGame = () => {
     const fresh = new Chess();
+    boardVersionRef.current += 1; // descarta un /move en vuelo
+    coachRequests.invalidate();   // y cualquier /analyze o /move-comment pendiente
     gameRef.current        = fresh;
     historyRef.current     = [fresh.fen()];
     currentStepRef.current = 0;
@@ -641,13 +720,18 @@ const App: React.FC = () => {
     fetchAnalysis(fresh.fen(), coachIdRef.current, [fresh.fen()]);
   };
 
-  const evalScore     = analysis?.suggestions[0]?.score ?? '0.0';
-  const pgn           = buildPGN(historyRef.current);
+  // En mate no hay líneas de Stockfish: el resultado lo da el propio tablero
+  const evalScore     = game.isCheckmate()
+    ? (game.turn() === 'w' ? '0-1' : '1-0')
+    : analysis?.suggestions[0]?.score ?? '0.0';
+  const pgn           = useMemo(() => buildPGN(history), [history]);
   const boardDisabled = vsComputer && (isComputerTurn || !!gameOver);
 
   // El texto del panel del coach: si hay comentario de movimiento de PC, lo mostramos primero
-  const coachPanelText = computerMoveComment
+  const coachPanelText = analysisError
+    || computerMoveComment
     || analysis?.explanation
+    || (analysis?.coachAvailable === false ? COACH_UNAVAILABLE_TEXT : null)
     || 'Realizá un movimiento para recibir feedback.';
 
   return (
