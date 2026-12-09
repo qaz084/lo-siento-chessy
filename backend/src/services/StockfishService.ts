@@ -140,6 +140,11 @@ export class StockfishService {
   }
 
   analyze(fen: string, depth = 12): Promise<Suggestion[]> {
+    // Defensa en profundidad: el FEN va directo al stdin del motor; un salto
+    // de línea inyectaría comandos UCI. Los endpoints ya validan con chess.js.
+    if (/[^\x20-\x7E]/.test(fen) || !Number.isInteger(depth) || depth < 1 || depth > 30) {
+      return Promise.reject(new Error('Parámetros de análisis inválidos'));
+    }
     return new Promise((resolve) => {
       this.queue.push({ fen, depth, resolve });
       this.pump();
