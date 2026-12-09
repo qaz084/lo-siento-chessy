@@ -157,10 +157,36 @@ function parseFen(input: unknown): string | null {
   }
 }
 
-function parseFenHistory(input: unknown): string[] {
-  if (!Array.isArray(input)) return [];
-  // Una partida real no pasa de unos cientos de medias jugadas
-  return input.slice(-600).map(parseFen).filter((f): f is string => f !== null);
+type Color = 'w' | 'b';
+interface PlayedMove { san: string; color: Color; }
+
+/**
+ * Lista de jugadas SAN desde la posición inicial. Se reproduce UNA vez con
+ * chess.js (valida cada jugada y obtiene el color). Si alguna es ilegal, o si
+ * no termina en `fen`, el historial se descarta: mejor sin historial que uno
+ * que contradiga el tablero.
+ */
+function parseMoves(input: unknown, fen: string): PlayedMove[] | null {
+  if (!Array.isArray(input) || input.length > 600) return null;
+  const game = new Chess();
+  const result: PlayedMove[] = [];
+  for (const san of input) {
+    if (typeof san !== 'string' || san.length > 10) return null;
+    try {
+      const m = game.move(san);
+      result.push({ san: m.san, color: m.color });
+    } catch {
+      return null;
+    }
+  }
+  // Comparamos tablero + turno (los contadores de jugadas pueden diferir)
+  const key = (f: string) => f.split(' ').slice(0, 2).join(' ');
+  return key(game.fen()) === key(fen) ? result : null;
+}
+
+/** 'w' | 'b' si el usuario juega contra la PC con ese color; null = análisis libre. */
+function parsePlayerColor(input: unknown): Color | null {
+  return input === 'w' || input === 'b' ? input : null;
 }
 
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
@@ -220,52 +246,37 @@ function coachCached(key: string, produce: () => Promise<string | null>): Promis
   return p;
 }
 
-// Reconstruye las jugadas (SAN + color) a partir del historial de FENs
-function extractMoves(fenHistory: string[]): { san: string; color: 'w' | 'b' }[] {
-  const result: { san: string; color: 'w' | 'b' }[] = [];
-  for (let i = 1; i < fenHistory.length; i++) {
-    const prev  = new Chess(fenHistory[i - 1]);
-    const curr  = new Chess(fenHistory[i]);
-    const found = prev.moves({ verbose: true }).find(m => {
-      const tmp = new Chess(fenHistory[i - 1]);
-      tmp.move(m);
-      return tmp.fen().split(' ')[0] === curr.fen().split(' ')[0];
-    });
-    if (found) result.push({ san: found.san, color: found.color });
-  }
-  return result;
-}
-
-const colorName = (c: 'w' | 'b') => (c === 'w' ? 'Blancas' : 'Negras');
+const colorName = (c: Color) => (c === 'w' ? 'Blancas' : 'Negras');
 
 // Contexto de la partida para el prompt: jugadas, turno, quién hizo la última
 // jugada y con qué color juega el usuario (sin esto el modelo adivina y se
 // confunde, p.ej. le atribuye al jugador la jugada de la computadora).
-function buildGameContext(fen: string, fenHistory: string[], vsComputer: boolean): string {
-  let moves: { san: string; color: 'w' | 'b' }[] = [];
-  try { moves = extractMoves(fenHistory); } catch { /* historial inválido */ }
-
+// `moves` = null si el historial no vino o no es válido.
+function buildGameContext(fen: string, moves: PlayedMove[] | null, playerColor: Color | null): string {
   let line = '';
-  moves.forEach((m, i) => {
+  (moves ?? []).forEach((m, i) => {
     if (m.color === 'w') line += `${Math.floor(i / 2) + 1}.`;
-    else if (i === 0) line += '1...';
     line += m.san + ' ';
   });
 
-  const turn = (fen.split(' ')[1] === 'b' ? 'b' : 'w') as 'w' | 'b';
-  const last = moves[moves.length - 1];
-  const who = (c: 'w' | 'b') =>
-    vsComputer ? (c === 'w' ? 'el jugador' : 'la computadora (rival)') : colorName(c);
+  const turn: Color = fen.split(' ')[1] === 'b' ? 'b' : 'w';
+  const last = moves?.[moves.length - 1];
+  const who = (c: Color) =>
+    playerColor ? (c === playerColor ? 'el jugador' : 'la computadora (rival)') : colorName(c);
 
-  const role = vsComputer
-    ? '- El jugador (la persona con la que hablás) juega con BLANCAS. Su rival es la computadora, que juega con NEGRAS. "Tus jugadas"/"mis jugadas" = jugadas de Blancas.'
+  const role = playerColor
+    ? `- El jugador (la persona con la que hablás) juega con ${colorName(playerColor).toUpperCase()}. Su rival es la computadora, que juega con ${colorName(playerColor === 'w' ? 'b' : 'w').toUpperCase()}. "Tus jugadas"/"mis jugadas" = jugadas de ${colorName(playerColor)}.`
     : '- El jugador está analizando la partida y mueve ambos bandos. No le atribuyas un color: hablá de "Blancas" y "Negras".';
+
+  const history = moves === null
+    ? '(historial no disponible)'
+    : line.trim() || '(ninguna jugada aún — posición inicial)';
 
   return `CONTEXTO DE LA PARTIDA:
 ${role}
-- Jugadas hasta ahora: ${line.trim() || '(ninguna jugada aún — posición inicial)'}
-- Última jugada: ${last ? `${last.san}, jugada por ${who(last.color)}${vsComputer ? ` (${colorName(last.color)})` : ''}` : 'ninguna'}
-- Le toca mover a: ${colorName(turn)}${vsComputer ? (turn === 'w' ? ' (el jugador)' : ' (la computadora)') : ''}
+- Jugadas hasta ahora: ${history}
+- Última jugada: ${last ? `${last.san}, jugada por ${who(last.color)}${playerColor ? ` (${colorName(last.color)})` : ''}` : moves === null ? 'desconocida' : 'ninguna'}
+- Le toca mover a: ${colorName(turn)}${playerColor ? (turn === playerColor ? ' (el jugador)' : ' (la computadora)') : ''}
 - Posición actual (FEN): ${fen}`;
 }
 
@@ -289,8 +300,8 @@ function getRivalFen(fen: string): string | null {
 function buildCoachSystem(
   coachId: string,
   fen: string,
-  fenHistory: string[],
-  vsComputer: boolean,
+  moves: PlayedMove[] | null,
+  playerColor: Color | null,
 ): string {
   const coach = personalities[coachId] ?? personalities.magnus;
   return `Sos el coach de ajedrez ${coach.name}. Tu estilo de juego es ${coach.style}.
@@ -298,7 +309,7 @@ Tu tono es ${coach.tone}.
 Tu enfoque al analizar: ${coach.focus}.
 Cuando sugerís jugadas, ${coach.movePreference}.
 
-${buildGameContext(fen, fenHistory, vsComputer)}
+${buildGameContext(fen, moves, playerColor)}
 
 REGLAS ESTRICTAS — NUNCA las rompas:
 1. JAMÁS sugerís jugadas de piezas que no están en la casilla de origen según el FEN actual. Siempre verificá el FEN antes de mencionar una casilla.
@@ -330,12 +341,12 @@ app.post('/explain', coachLimiter, async (req, res) => {
   if (!fen) return res.status(400).json({ error: 'FEN inválido' });
 
   const coachId    = personalities[req.body?.coachId] ? req.body.coachId as string : 'magnus';
-  const vsComputer = req.body?.vsComputer === true;
-  const fenHistory = parseFenHistory(req.body?.fenHistory);
+  const playerColor = parsePlayerColor(req.body?.playerColor);
+  const moves      = parseMoves(req.body?.moves, fen);
   const coach      = personalities[coachId];
 
   try {
-    const explanation = await coachCached(`explain|${coachId}|${vsComputer ? 1 : 0}|${fen}`, async () => {
+    const explanation = await coachCached(`explain|${coachId}|${playerColor ?? 'libre'}|${fen}`, async () => {
       // Sale de la caché si /analyze ya lo calculó (o lo está calculando)
       const { suggestions, threatSuggestions } = await analyzePosition(fen);
       const bestMove   = suggestions[0]?.san ?? 'sin datos';
@@ -345,7 +356,7 @@ app.post('/explain', coachLimiter, async (req, res) => {
       return tryCallGroq('/explain', [
         {
           role: 'system',
-          content: buildCoachSystem(coachId, fen, fenHistory, vsComputer),
+          content: buildCoachSystem(coachId, fen, moves, playerColor),
         },
         {
           role: 'user',
@@ -376,8 +387,10 @@ app.post('/move-comment', coachLimiter, async (req, res) => {
   }
 
   const coachId    = personalities[req.body?.coachId] ? req.body.coachId as string : 'magnus';
-  const fenHistory = parseFenHistory(req.body?.fenHistory);
+  const moves      = parseMoves(req.body?.moves, fenAfter);
   const coach      = personalities[coachId];
+  // Movió la PC → ahora le toca al jugador: su color es el del turno
+  const playerColor: Color = fenAfter.split(' ')[1] === 'b' ? 'b' : 'w';
 
   try {
     const comment = await coachCached(`move|${coachId}|${moveSAN}|${fenAfter}`, async () => {
@@ -388,7 +401,7 @@ app.post('/move-comment', coachLimiter, async (req, res) => {
       return tryCallGroq('/move-comment', [
         {
           role: 'system',
-          content: buildCoachSystem(coachId, fenAfter, fenHistory, true),
+          content: buildCoachSystem(coachId, fenAfter, moves, playerColor),
         },
         {
           role: 'user',
@@ -415,8 +428,8 @@ app.post('/chat', coachLimiter, async (req, res) => {
   if (!fen || !question) return res.status(400).json({ error: 'Parámetros inválidos' });
 
   const coachId         = personalities[req.body?.coachId] ? req.body.coachId as string : 'magnus';
-  const vsComputer      = req.body?.vsComputer === true;
-  const fenHistory      = parseFenHistory(req.body?.fenHistory);
+  const playerColor     = parsePlayerColor(req.body?.playerColor);
+  const moves           = parseMoves(req.body?.moves, fen);
   const lastExplanation = clip(req.body?.lastExplanation, 2000);
   const coach           = personalities[coachId];
 
@@ -451,7 +464,7 @@ app.post('/chat', coachLimiter, async (req, res) => {
   // El system prompt incluye exactamente lo que el coach dijo en el panel —
   // así el chat sabe lo que "ya dijo" y no contradice ni repite sin contexto
   const systemPrompt =
-    buildCoachSystem(coachId, fen, fenHistory, vsComputer) +
+    buildCoachSystem(coachId, fen, moves, playerColor) +
     `\n\nLO QUE VOS (${coach.name}) ACABÁS DE DECIRLE AL JUGADOR EN EL PANEL DE ANÁLISIS:
 "${lastExplanation || '(aún no analizaste esta posición)'}"
 
@@ -481,25 +494,12 @@ app.post('/move', async (req, res) => {
   const fen = parseFen(req.body?.fen);
   if (!fen) return res.status(400).json({ error: 'FEN inválido' });
 
-  const depthMap: Record<number, number> = {
-    1: 1, 2: 2, 3: 4, 4: 6, 5: 8, 6: 10, 7: 12, 8: 15
-  };
-  const lvl   = Math.max(1, Math.min(8, parseInt(req.body?.level) || 4));
-  const depth = depthMap[lvl];
+  const lvl = Math.max(1, Math.min(8, parseInt(req.body?.level) || 4));
 
   try {
-    if (lvl <= 2 && Math.random() < 0.5) {
-      const g = new Chess(fen);
-      const moves = g.moves({ verbose: true });
-      if (moves.length > 0) {
-        const m = moves[Math.floor(Math.random() * moves.length)];
-        return res.json({ move: m.from + m.to + (m.promotion ?? '') });
-      }
-    }
-
-    // Sin caché: en niveles bajos la profundidad es mínima y no conviene
-    // que la PC juegue siempre igual en la misma posición.
-    const move = await stockfish.getBestMove(fen, depth);
+    // Sin caché: con Skill Level el motor elige con algo de azar, así la PC
+    // no juega siempre igual en la misma posición.
+    const move = await stockfish.getMove(fen, lvl);
     if (!move) return res.status(400).json({ error: 'No hay movimiento disponible' });
     res.json({ move });
   } catch (error: any) {

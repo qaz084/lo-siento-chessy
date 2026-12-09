@@ -2,7 +2,7 @@
 
 Tablero de ajedrez con un coach que tiene la personalidad de Magnus Carlsen, Hikaru Nakamura o Bobby Fischer.
 **Stockfish** calcula las mejores jugadas y la evaluación. Un LLM vía **Groq** explica las ideas con el estilo del coach y responde preguntas en el chat.
-También podés jugar contra la computadora en 8 niveles.
+También podés jugar contra la computadora con blancas o negras, en 8 niveles.
 
 ```
 frontend/  React + Vite + react-chessboard   →  http://localhost:5173
@@ -73,6 +73,11 @@ Si el backend no corre en `localhost:3000`, creá `frontend/.env` a partir de [`
 | `POST /move`         | Stockfish | Jugada de la computadora según el nivel (1–8).                 |
 
 - Los puntajes siempre vienen **desde la perspectiva de las blancas**: `1.3`, `-0.8`, `#3` (blancas dan mate), `#-2` (negras dan mate).
+- El historial se manda como lista de jugadas SAN (`moves: ["e4", "e5", ...]`) desde la posición inicial. El backend las valida reproduciéndolas una vez y verifica que terminen en el `fen`. `playerColor` (`"w"`/`"b"`) indica con qué color jugás contra la PC; en análisis libre no se manda.
+- **Niveles de la PC** (definidos en `LEVELS`, en [StockfishService.ts](backend/src/services/StockfishService.ts)):
+  - **1–2:** el motor calcula sus 10–12 mejores jugadas y se elige una al azar, con más peso cuanto mejor es. Juega jugadas plausibles, pero a veces se equivoca, como un principiante.
+  - **3–7:** `Skill Level` de Stockfish (0, 2, 5, 9 y 14).
+  - **8:** fuerza completa.
 - Los endpoints que usan Groq tienen rate limit: 20 por minuto por IP, configurable.
 - Todos validan el FEN con chess.js.
 

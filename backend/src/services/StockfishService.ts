@@ -13,11 +13,70 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  */
 export interface Suggestion { uci: string; san: string; score: string; }
 
+/** Opciones UCI que cambian entre búsquedas (análisis vs. jugada de la PC). */
+interface EngineOptions {
+  multiPV: number;
+  skill: number;          // Skill Level 0–20 (20 = sin limitar)
+  elo: number | null;     // UCI_Elo (≥1320) con UCI_LimitStrength; null = sin límite
+}
+
+interface SearchResult {
+  suggestions: Suggestion[];
+  bestmove: string | null; // con Skill/Elo puede NO ser la primera línea del análisis
+}
+
 interface Job {
   fen: string;
-  depth: number;
-  resolve: (suggestions: Suggestion[]) => void;
+  go: string;              // argumentos de `go`, construidos solo internamente
+  options: EngineOptions;
+  resolve: (result: SearchResult) => void;
   reject: (err: Error) => void;
+}
+
+const ANALYSIS_OPTIONS: EngineOptions = { multiPV: 3, skill: 20, elo: null };
+
+/**
+ * Fuerza de la computadora por nivel (1–8).
+ *
+ * - 1–4 ("sample"): el motor calcula sus N mejores jugadas y elegimos una al
+ *   azar, con probabilidad ∝ exp(-pérdida / temperatura). Juega jugadas
+ *   plausibles pero a veces se equivoca, como un humano. Menos temperatura y
+ *   más profundidad = más fuerte.
+ * - 5–7: Skill Level de Stockfish.
+ * - 8: fuerza completa.
+ *
+ * Por qué no Skill Level / UCI_Elo en los niveles bajos: medido con
+ * mini-matches, Skill 0 perdió 5.5–0.5 contra el muestreo con temperatura 70,
+ * o sea que no alcanza para un principiante. Y UCI_Elo es solo un atajo:
+ * Stockfish lo convierte a Skill Level (Elo ≈ 1347 + 143·skill^0.806, mínimo
+ * 1320), así que no agrega nada.
+ * Verificado con mini-matches entre niveles consecutivos: cada nivel le gana
+ * al anterior.
+ */
+type LevelConfig =
+  | { kind: 'engine'; options: EngineOptions; movetime: number }
+  | { kind: 'sample'; multiPV: number; depth: number; temperatureCp: number };
+
+export const LEVELS: Record<number, LevelConfig> = {
+  1: { kind: 'sample', multiPV: 12, depth: 6,  temperatureCp: 150 },
+  2: { kind: 'sample', multiPV: 12, depth: 6,  temperatureCp: 100 },
+  3: { kind: 'sample', multiPV: 10, depth: 8,  temperatureCp: 60 },
+  4: { kind: 'sample', multiPV: 8,  depth: 10, temperatureCp: 30 },
+  5: { kind: 'engine', options: { multiPV: 1, skill: 10, elo: null }, movetime: 400 },
+  6: { kind: 'engine', options: { multiPV: 1, skill: 13, elo: null }, movetime: 600 },
+  7: { kind: 'engine', options: { multiPV: 1, skill: 16, elo: null }, movetime: 900 },
+  8: { kind: 'engine', options: { multiPV: 1, skill: 20, elo: null }, movetime: 1500 },
+};
+
+/** Puntaje (perspectiva blancas: "1.3", "#-2") → centipeones para el bando que mueve. */
+function scoreToCpForSide(score: string, sideToMove: 'w' | 'b'): number {
+  const sign = sideToMove === 'w' ? 1 : -1;
+  if (score.startsWith('#')) {
+    const m = parseInt(score.slice(1), 10);
+    // Mate: muy por encima de cualquier ventaja material; más cerca = mejor
+    return sign * Math.sign(m) * (10_000 - Math.abs(m));
+  }
+  return sign * Math.round(parseFloat(score) * 100);
 }
 
 /** El motor no se puede usar (binario ausente, sin permisos o que no arranca). */
@@ -28,7 +87,6 @@ export class EngineUnavailableError extends Error {
   }
 }
 
-const MULTIPV = 3;
 // Si el motor se cierra esta cantidad de veces seguidas sin llegar a estar
 // listo, no tiene sentido seguir reintentando (binario incompatible, etc.).
 const MAX_FAILED_STARTS = 3;
@@ -133,7 +191,7 @@ export class StockfishService {
       const job = this.current;
       this.current = null;
       this.currentPV.clear();
-      job?.resolve([]);
+      job?.resolve({ suggestions: [], bestmove: null });
 
       if (this.unavailableReason) return; // no reintentar: no va a funcionar
 
@@ -149,9 +207,30 @@ export class StockfishService {
       setTimeout(() => this.start(), 1000);
     });
 
+    this.engineOptions = null; // proceso nuevo: hay que mandar todas las opciones
     this.write('uci');
-    this.write(`setoption name MultiPV value ${MULTIPV}`);
     this.write('isready');
+  }
+
+  // Opciones actualmente cargadas en el motor (null = desconocidas)
+  private engineOptions: EngineOptions | null = null;
+
+  /** Manda solo los setoption que cambian. Se llama con el motor detenido. */
+  private applyOptions(opts: EngineOptions) {
+    const prev = this.engineOptions;
+    if (!prev || prev.multiPV !== opts.multiPV) {
+      this.write(`setoption name MultiPV value ${opts.multiPV}`);
+    }
+    if (!prev || prev.skill !== opts.skill) {
+      this.write(`setoption name Skill Level value ${opts.skill}`);
+    }
+    if (!prev || (prev.elo === null) !== (opts.elo === null)) {
+      this.write(`setoption name UCI_LimitStrength value ${opts.elo !== null}`);
+    }
+    if (opts.elo !== null && (!prev || prev.elo !== opts.elo)) {
+      this.write(`setoption name UCI_Elo value ${opts.elo}`);
+    }
+    this.engineOptions = { ...opts };
   }
 
   private write(cmd: string) {
@@ -184,13 +263,17 @@ export class StockfishService {
       this.current = null;
       this.currentPV.clear();
 
+      // "bestmove e2e4 ponder e7e5" | "bestmove (none)" (mate/ahogado)
+      const bm = line.split(/\s+/)[1];
+      const bestmove = bm && /^[a-h][1-8][a-h][1-8][qrbn]?$/.test(bm) ? bm : null;
+
       let suggestions: Suggestion[] = [];
       try {
-        suggestions = this.parseMultiPV(lines, job.fen);
+        suggestions = this.parseMultiPV(lines, job.fen, job.options.multiPV);
       } catch (e) {
         console.error('[Stockfish] error parseando salida:', e);
       }
-      job.resolve(suggestions);
+      job.resolve({ suggestions, bestmove });
       this.pump();
     }
   }
@@ -203,23 +286,60 @@ export class StockfishService {
 
     this.current = job;
     this.currentPV.clear();
+    this.applyOptions(job.options);
     this.write(`position fen ${job.fen}`);
-    this.write(`go depth ${job.depth}`);
+    this.write(`go ${job.go}`);
   }
 
-  analyze(fen: string, depth = 12): Promise<Suggestion[]> {
+  private search(fen: string, go: string, options: EngineOptions): Promise<SearchResult> {
     // Defensa en profundidad: el FEN va directo al stdin del motor; un salto
     // de línea inyectaría comandos UCI. Los endpoints ya validan con chess.js.
-    if (/[^\x20-\x7E]/.test(fen) || !Number.isInteger(depth) || depth < 1 || depth > 30) {
+    if (/[^\x20-\x7E]/.test(fen)) {
       return Promise.reject(new Error('Parámetros de análisis inválidos'));
     }
     if (this.unavailableReason) {
       return Promise.reject(new EngineUnavailableError('El motor de ajedrez no está disponible en el servidor.'));
     }
     return new Promise((resolve, reject) => {
-      this.queue.push({ fen, depth, resolve, reject });
+      this.queue.push({ fen, go, options, resolve, reject });
       this.pump();
     });
+  }
+
+  /** Análisis a fuerza completa: las 3 mejores jugadas para el bando que mueve. */
+  async analyze(fen: string, depth = 12): Promise<Suggestion[]> {
+    if (!Number.isInteger(depth) || depth < 1 || depth > 30) {
+      throw new Error('Parámetros de análisis inválidos');
+    }
+    const { suggestions } = await this.search(fen, `depth ${depth}`, ANALYSIS_OPTIONS);
+    return suggestions;
+  }
+
+  /** Jugada de la computadora con la fuerza del nivel (1–8). UCI, o null si no hay. */
+  async getMove(fen: string, level: number): Promise<string | null> {
+    const cfg = LEVELS[level] ?? LEVELS[4];
+
+    if (cfg.kind === 'engine') {
+      // Con Skill/Elo la jugada elegida viene en `bestmove`, no en la 1ra línea
+      const { bestmove } = await this.search(fen, `movetime ${cfg.movetime}`, cfg.options);
+      return bestmove;
+    }
+
+    const { suggestions, bestmove } = await this.search(
+      fen, `depth ${cfg.depth}`, { multiPV: cfg.multiPV, skill: 20, elo: null },
+    );
+    if (suggestions.length === 0) return bestmove;
+
+    const side = fen.split(' ')[1] === 'b' ? 'b' : 'w';
+    const cps = suggestions.map(s => scoreToCpForSide(s.score, side));
+    const best = Math.max(...cps);
+    const weights = cps.map(cp => Math.exp(-(best - cp) / cfg.temperatureCp));
+    let r = Math.random() * weights.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < suggestions.length; i++) {
+      r -= weights[i];
+      if (r <= 0) return suggestions[i].uci;
+    }
+    return suggestions[0].uci;
   }
 
   shutdown() {
@@ -227,12 +347,12 @@ export class StockfishService {
     this.process?.kill();
   }
 
-  private parseMultiPV(lines: string[], fen: string): Suggestion[] {
+  private parseMultiPV(lines: string[], fen: string, multiPV: number): Suggestion[] {
     const suggestions: Suggestion[] = [];
     // Stockfish puntúa desde la perspectiva de quien mueve → pasamos a blancas.
     const sign = fen.split(' ')[1] === 'b' ? -1 : 1;
 
-    for (const pvLine of lines.slice(0, MULTIPV)) {
+    for (const pvLine of lines.slice(0, multiPV)) {
       const parts = pvLine.split(' pv ');
       if (parts.length < 2) continue;
 
@@ -264,10 +384,5 @@ export class StockfishService {
     // Se respeta el orden de multipv: Stockfish ya las ordena de mejor a peor
     // para el bando que mueve (ordenar por número rompía con negras y con mates).
     return suggestions;
-  }
-
-  async getBestMove(fen: string, depth = 8): Promise<string | null> {
-    const suggestions = await this.analyze(fen, depth);
-    return suggestions[0]?.uci ?? null;
   }
 }

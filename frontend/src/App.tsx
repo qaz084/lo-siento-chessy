@@ -76,20 +76,12 @@ const ARROW_COLORS_THREAT = [
   'rgba(255, 80, 80, 0.22)',
 ];
 
+type Color = 'w' | 'b';
+
 // ─── UTILIDAD: exportar PGN ───────────────────────────────────────────────────
-function buildPGN(fenHistory: string[]): string {
+function buildPGN(sanMoves: string[]): string {
   const game = new Chess();
-  for (let i = 1; i < fenHistory.length; i++) {
-    const prev  = new Chess(fenHistory[i - 1]);
-    const curr  = new Chess(fenHistory[i]);
-    const moves = prev.moves({ verbose: true });
-    const found = moves.find((m) => {
-      const tmp = new Chess(fenHistory[i - 1]);
-      tmp.move(m);
-      return tmp.fen().split(' ')[0] === curr.fen().split(' ')[0];
-    });
-    if (found) game.move(found);
-  }
+  for (const san of sanMoves) game.move(san);
   return game.pgn();
 }
 
@@ -162,15 +154,19 @@ const Collapsible: React.FC<{
 };
 
 // ─── COMPONENTE: EvalBar ──────────────────────────────────────────────────────
-const EvalBar: React.FC<{ score: string; loading: boolean }> = ({ score, loading }) => {
-  // El relleno blanco crece desde abajo: ventaja blanca (n > 0) → más blanco.
+const EvalBar: React.FC<{ score: string; loading: boolean; flipped?: boolean }> = ({ score, loading, flipped }) => {
+  // El relleno blanco crece desde el lado de las blancas (abajo, o arriba si el
+  // tablero está dado vuelta): ventaja blanca (n > 0) → más blanco.
   const n = scoreToPawns(score);
   const whitePct = Math.max(5, Math.min(95, 50 + n * 5));
   return (
     <div role="meter" aria-label={`Evaluación: ${score}`}
       aria-valuenow={Math.max(-10, Math.min(10, n))} aria-valuemin={-10} aria-valuemax={10} className="eval-bar">
       <div className="eval-bar__fill"
-        style={{ height: `${whitePct}%`, opacity: loading ? 0.5 : 1 }} aria-hidden="true" />
+        style={{
+          height: `${whitePct}%`, opacity: loading ? 0.5 : 1,
+          ...(flipped ? { top: 0, bottom: 'auto' } : {}),
+        }} aria-hidden="true" />
       <span className="eval-bar__label" aria-hidden="true">{loading ? '…' : score}</span>
     </div>
   );
@@ -208,7 +204,8 @@ const ArrowToggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void; 
 const VsComputerPanel: React.FC<{
   enabled: boolean; level: number; onToggle: () => void;
   onLevelChange: (l: number) => void; isComputerTurn: boolean; gameOver: string | null;
-}> = ({ enabled, level, onToggle, onLevelChange, isComputerTurn, gameOver }) => (
+  playerColor: Color; onColorChange: (c: Color) => void;
+}> = ({ enabled, level, onToggle, onLevelChange, isComputerTurn, gameOver, playerColor, onColorChange }) => (
   <div className="vs-computer-panel">
     <div className="vs-computer-panel__header">
       <div className="vs-computer-panel__title-row">
@@ -233,8 +230,16 @@ const VsComputerPanel: React.FC<{
             aria-label={`Nivel de dificultad: ${DIFFICULTY_LABELS[level]}`} />
           <div className="vs-computer-panel__level-ticks"><span>1</span><span>8</span></div>
         </div>
-        <div className="vs-computer-panel__status">
-          <User size={12} aria-hidden="true" /> Blancas (vos) &nbsp;·&nbsp; <Bot size={12} aria-hidden="true" /> Negras (PC)
+        <div className="color-picker" role="radiogroup" aria-label="Color con el que jugás">
+          <span className="color-picker__label"><User size={12} aria-hidden="true" /> Jugás con</span>
+          {(['w', 'b'] as const).map(c => (
+            <button key={c} role="radio" aria-checked={playerColor === c}
+              className={`color-picker__option${playerColor === c ? ' color-picker__option--active' : ''}`}
+              onClick={() => onColorChange(c)}>
+              <span className={`color-picker__swatch color-picker__swatch--${c}`} aria-hidden="true" />
+              {c === 'w' ? 'Blancas' : 'Negras'}
+            </button>
+          ))}
         </div>
         {isComputerTurn && !gameOver && (
           <div className="vs-computer-panel__thinking" role="status">
@@ -393,6 +398,10 @@ const App: React.FC = () => {
   const gameRef                       = useRef(game);
   const [history, setHistory]         = useState<string[]>([new Chess().fen()]);
   const historyRef                    = useRef<string[]>([new Chess().fen()]);
+  // Jugadas en SAN, en paralelo a `history`: sanHistory[i] lleva de history[i]
+  // a history[i + 1]. Es lo que se manda al backend (no se reconstruye de FENs).
+  const [sanHistory, setSanHistory]   = useState<string[]>([]);
+  const sanHistoryRef                 = useRef<string[]>([]);
   const [currentStep, setCurrentStep] = useState(0);
   const currentStepRef                = useRef(0);
 
@@ -409,9 +418,15 @@ const App: React.FC = () => {
   const [vsComputer, setVsComputer]         = useState(false);
   const vsComputerRef                       = useRef(false);
   useEffect(() => { vsComputerRef.current = vsComputer; }, [vsComputer]);
+  const [playerColor, setPlayerColor]       = useState<Color>('w');
+  const playerColorRef                      = useRef<Color>('w');
+  useEffect(() => { playerColorRef.current = playerColor; }, [playerColor]);
   const [difficulty, setDifficulty]         = useState(4);
-  const [isComputerTurn, setIsComputerTurn] = useState(false);
   const [gameOver, setGameOver]             = useState<string | null>(null);
+  // Le toca a la PC: se deriva del tablero (no es un estado aparte que se
+  // pueda desincronizar). Solo en la última posición de la partida.
+  const isComputerTurn = vsComputer && !gameOver && !game.isGameOver()
+    && currentStep === history.length - 1 && game.turn() !== playerColor;
   const computerMovingRef                   = useRef(false);
   // Cambia cada vez que el usuario altera el tablero (mover, navegar, reiniciar,
   // activar/desactivar vs PC). Un /move que vuelve con otra versión se descarta.
@@ -431,7 +446,7 @@ const App: React.FC = () => {
   //                    2) texto del coach (/explain o /move-comment, LLM)
   // Todo comparte el mismo pedido vigente: si la posición cambia, se aborta.
   const fetchAnalysis = useCallback(async (
-    fen: string, coach: string, fenHistory: string[], mode: CoachMode = { kind: 'explain' },
+    fen: string, coach: string, moves: string[], mode: CoachMode = { kind: 'explain' },
   ) => {
     const { signal, isCurrent } = coachRequests.begin();
     const post = (path: string, body: unknown) => fetch(`${API_URL}${path}`, {
@@ -490,9 +505,12 @@ const App: React.FC = () => {
 
     try {
       const res = mode.kind === 'explain'
-        ? await post('/explain', { fen, coachId: coach, fenHistory, vsComputer: vsComputerRef.current })
+        ? await post('/explain', {
+            fen, coachId: coach, moves,
+            playerColor: vsComputerRef.current ? playerColorRef.current : null,
+          })
         : await post('/move-comment', {
-            fenAfter: fen, moveSAN: mode.moveSAN, coachId: coach, fenHistory,
+            fenAfter: fen, moveSAN: mode.moveSAN, coachId: coach, moves,
           });
       const data = await res.json().catch(() => null);
       if (!isCurrent()) return;
@@ -525,7 +543,7 @@ const App: React.FC = () => {
   }, [coachRequests]);
 
   useEffect(() => {
-    fetchAnalysis(gameRef.current.fen(), coachId, historyRef.current);
+    fetchAnalysis(gameRef.current.fen(), coachId, []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -540,15 +558,35 @@ const App: React.FC = () => {
     }
   }, []);
 
+  // ─── commitMove: agrega una jugada tras la posición actual ──────────────────
+  // Si estabas viendo una jugada vieja, lo que venía después se descarta.
+  const commitMove = useCallback((after: Chess, san: string) => {
+    const step    = currentStepRef.current;
+    const newFen  = after.fen();
+    const newHist = [...historyRef.current.slice(0, step + 1), newFen];
+    const newSans = [...sanHistoryRef.current.slice(0, step), san];
+    const newStep = newHist.length - 1;
+
+    boardVersionRef.current += 1;
+    gameRef.current        = after;
+    historyRef.current     = newHist;
+    sanHistoryRef.current  = newSans;
+    currentStepRef.current = newStep;
+
+    setGame(new Chess(newFen));
+    setHistory(newHist);
+    setSanHistory(newSans);
+    setCurrentStep(newStep);
+    checkGameOver(after);
+    return { newFen, newSans };
+  }, [checkGameOver]);
+
   // ─── doComputerMove: mueve la PC y luego pide comentario del coach ─────────
-  const doComputerMove = useCallback(async (fen: string, level: number, fenHistorySnapshot: string[]) => {
+  const doComputerMove = useCallback(async (fen: string, level: number) => {
     if (computerMovingRef.current) return;
     computerMovingRef.current = true;
-    setIsComputerTurn(true);
     const boardVersion = boardVersionRef.current;
     const stillValid = () => boardVersion === boardVersionRef.current;
-
-    await new Promise(r => setTimeout(r, 600));
 
     try {
       if (!stillValid()) return;
@@ -568,22 +606,13 @@ const App: React.FC = () => {
       const moveResult = copy.move(moveStr);
       if (!moveResult) throw new Error(`Movimiento inválido: ${moveStr}`);
 
-      const newFen  = copy.fen();
-      const newHist = [...fenHistorySnapshot, newFen];
-      const newStep = newHist.length - 1;
-
-      gameRef.current        = copy;
-      historyRef.current     = newHist;
-      currentStepRef.current = newStep;
-
-      setGame(new Chess(newFen));
-      setHistory(newHist);
-      setCurrentStep(newStep);
-      checkGameOver(copy);
+      // commitMove cambia boardVersion: liberamos el flag acá mismo
+      computerMovingRef.current = false;
+      const { newFen, newSans } = commitMove(copy, moveResult.san);
 
       // Análisis de la posición nueva + comentario del movimiento de la PC.
       // Reemplaza (y aborta) lo pendiente de la posición anterior.
-      fetchAnalysis(newFen, coachIdRef.current, newHist, {
+      fetchAnalysis(newFen, coachIdRef.current, newSans, {
         kind: 'moveComment', moveSAN: moveResult.san,
       });
 
@@ -593,10 +622,9 @@ const App: React.FC = () => {
       // Si el tablero cambió, otro flujo (reset / nuevo turno de la PC) ya maneja estos flags
       if (stillValid()) {
         computerMovingRef.current = false;
-        setIsComputerTurn(false);
       }
     }
-  }, [checkGameOver, fetchAnalysis]);
+  }, [commitMove, fetchAnalysis]);
 
   // ─── Flechas ───────────────────────────────────────────────────────────────
   const ownArrows = useMemo<BoardArrow[]>(() => {
@@ -618,40 +646,47 @@ const App: React.FC = () => {
   const arrows = useMemo<BoardArrow[]>(() => [...ownArrows, ...threatArrows], [ownArrows, threatArrows]);
 
   // ─── onDrop ─────────────────────────────────────────────────────────────────
-  const onDrop = useCallback((from: string, to: string): boolean => {
+  // `piece` es la pieza soltada; al coronar, react-chessboard muestra su
+  // diálogo y llama acá con la pieza ELEGIDA (p.ej. "wN").
+  const onDrop = useCallback((from: string, to: string, piece?: string): boolean => {
     if (vsComputer && (isComputerTurn || gameOver || computerMovingRef.current)) return false;
-    if (vsComputer && gameRef.current.turn() !== 'w') return false;
+    if (vsComputer && gameRef.current.turn() !== playerColorRef.current) return false;
 
     try {
+      const moving = gameRef.current.get(from as Square);
+      const isPromotion = moving?.type === 'p' && (to[1] === '8' || to[1] === '1');
+      const chosen = piece?.[1]?.toLowerCase();
+      const promotion = isPromotion
+        ? (chosen && 'qrbn'.includes(chosen) ? chosen : 'q')
+        : undefined;
+
       const copy = new Chess(gameRef.current.fen());
-      const move: Move | null = copy.move({ from: from as Square, to: to as Square, promotion: 'q' });
+      const move: Move | null = copy.move({ from: from as Square, to: to as Square, promotion });
       if (!move) return false;
 
-      const newFen  = copy.fen();
-      const newHist = historyRef.current.slice(0, currentStepRef.current + 1);
-      newHist.push(newFen);
-      const newStep = newHist.length - 1;
-
-      boardVersionRef.current += 1;
-      gameRef.current        = copy;
-      historyRef.current     = newHist;
-      currentStepRef.current = newStep;
-
-      setGame(copy);
-      setHistory(newHist);
-      setCurrentStep(newStep);
-      checkGameOver(copy);
-      // Contra la PC esta posición dura un instante (enseguida mueve ella):
-      // solo Stockfish, sin gastar una llamada al LLM.
+      const { newFen, newSans } = commitMove(copy, move.san);
+      // Contra la PC esta posición dura un instante (enseguida mueve ella, ver
+      // el efecto de abajo): solo Stockfish, sin gastar una llamada al LLM.
       const vsPcTurn = vsComputer && !copy.isGameOver();
-      fetchAnalysis(newFen, coachIdRef.current, newHist, { kind: vsPcTurn ? 'none' : 'explain' });
-
-      if (vsComputer && !copy.isGameOver()) {
-        setTimeout(() => { doComputerMove(newFen, difficulty, newHist); }, 50);
-      }
+      fetchAnalysis(newFen, coachIdRef.current, newSans, { kind: vsPcTurn ? 'none' : 'explain' });
       return true;
     } catch { return false; }
-  }, [vsComputer, isComputerTurn, gameOver, fetchAnalysis, checkGameOver, doComputerMove, difficulty]);
+  }, [vsComputer, isComputerTurn, gameOver, fetchAnalysis, commitMove]);
+
+  // ─── Turno de la PC ─────────────────────────────────────────────────────────
+  // Mueve cuando le toca en la última posición de la partida: después de tu
+  // jugada, al empezar con negras, al cambiar de color o al reiniciar.
+  // (No al navegar a jugadas viejas: eso reescribiría la historia.)
+  useEffect(() => {
+    if (!vsComputer || gameOver) return;
+    if (currentStep !== history.length - 1) return;
+    if (game.isGameOver() || game.turn() === playerColor) return;
+    // Pausa breve para que se vea tu jugada antes de la respuesta. Si algo
+    // cambia antes (reiniciar, cambiar de color/nivel), el timer se cancela.
+    const fen = game.fen();
+    const timer = setTimeout(() => { doComputerMove(fen, difficulty); }, 600);
+    return () => clearTimeout(timer);
+  }, [vsComputer, playerColor, game, currentStep, history.length, gameOver, difficulty, doComputerMove]);
 
   // ─── navigate ───────────────────────────────────────────────────────────────
   const navigate = useCallback((dir: number) => {
@@ -664,23 +699,33 @@ const App: React.FC = () => {
     currentStepRef.current = next;
     setGame(ng);
     setCurrentStep(next);
-    // Pasamos el historial hasta ese punto para que el coach sepa qué se jugó
-    fetchAnalysis(fen, coachIdRef.current, historyRef.current.slice(0, next + 1));
+    // Pasamos las jugadas hasta ese punto para que el coach sepa qué se jugó
+    fetchAnalysis(fen, coachIdRef.current, sanHistoryRef.current.slice(0, next));
   }, [fetchAnalysis]);
 
   // ─── handleCoachChange ──────────────────────────────────────────────────────
   const handleCoachChange = useCallback((id: string) => {
     setCoachId(id);
     coachIdRef.current = id;
-    fetchAnalysis(gameRef.current.fen(), id, historyRef.current.slice(0, currentStepRef.current + 1));
+    fetchAnalysis(gameRef.current.fen(), id, sanHistoryRef.current.slice(0, currentStepRef.current));
   }, [fetchAnalysis]);
+
+  // ─── handleColorChange ──────────────────────────────────────────────────────
+  // Si después del cambio le toca a la PC (p.ej. elegiste negras al empezar),
+  // el efecto de "Turno de la PC" la hace mover.
+  const handleColorChange = useCallback((c: Color) => {
+    if (c === playerColorRef.current) return;
+    boardVersionRef.current += 1; // descarta un /move en vuelo
+    computerMovingRef.current = false;
+    playerColorRef.current = c;
+    setPlayerColor(c);
+  }, []);
 
   // ─── toggleVsComputer ───────────────────────────────────────────────────────
   const toggleVsComputer = useCallback(() => {
     boardVersionRef.current += 1; // descarta un /move en vuelo
     computerMovingRef.current = false;
     setGameOver(null);
-    setIsComputerTurn(false);
     setVsComputer(v => !v);
   }, []);
 
@@ -709,12 +754,12 @@ const App: React.FC = () => {
           question: safeQ,
           history: updated,
           coachId: coachIdRef.current,
-          fenHistory: historyRef.current.slice(0, currentStepRef.current + 1),
+          moves: sanHistoryRef.current.slice(0, currentStepRef.current),
           // Pasamos exactamente lo que el coach dijo en el panel
           lastExplanation: currentAnalysis?.explanation || '',
           lastSuggestions: currentAnalysis?.suggestions ?? [],
           lastThreatSuggestions: currentAnalysis?.threatSuggestions ?? [],
-          vsComputer: vsComputerRef.current,
+          playerColor: vsComputerRef.current ? playerColorRef.current : null,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -744,25 +789,28 @@ const App: React.FC = () => {
     coachRequests.invalidate();   // y cualquier /analyze o /move-comment pendiente
     gameRef.current        = fresh;
     historyRef.current     = [fresh.fen()];
+    sanHistoryRef.current  = [];
     currentStepRef.current = 0;
     computerMovingRef.current = false;
     analysisRef.current    = null;
 
     setGame(fresh);
     setHistory([fresh.fen()]);
+    setSanHistory([]);
     setCurrentStep(0);
     setAnalysis(null);
     setChatLog([]);
     setGameOver(null);
-    setIsComputerTurn(false);
-    fetchAnalysis(fresh.fen(), coachIdRef.current, [fresh.fen()]);
+    // Si jugás con negras, el efecto "Turno de la PC" hace la primera jugada
+    fetchAnalysis(fresh.fen(), coachIdRef.current, []);
   };
 
   // En mate no hay líneas de Stockfish: el resultado lo da el propio tablero
   const evalScore     = game.isCheckmate()
     ? (game.turn() === 'w' ? '0-1' : '1-0')
     : analysis?.suggestions[0]?.score ?? '0.0';
-  const pgn           = useMemo(() => buildPGN(history), [history]);
+  const pgn           = useMemo(() => buildPGN(sanHistory), [sanHistory]);
+  const orientation: Color = vsComputer ? playerColor : 'w';
   const boardDisabled = vsComputer && (isComputerTurn || !!gameOver);
 
   // El texto del panel del coach: si hay comentario de movimiento de PC, lo mostramos primero
@@ -788,11 +836,14 @@ const App: React.FC = () => {
 
         <main id="main-content" className="app-main">
           <section className="board-section" aria-label="Tablero de ajedrez">
-            <EvalBar score={evalScore} loading={loadingAnalysis} />
+            <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} />
             <div className={`board-wrapper${boardDisabled ? ' board-wrapper--disabled' : ''}`}>
               <Chessboard
                 position={game.fen()}
                 onPieceDrop={onDrop}
+                boardOrientation={orientation === 'w' ? 'white' : 'black'}
+                // Contra la PC solo podés agarrar tus piezas
+                isDraggablePiece={({ piece }) => !vsComputer || piece[0] === playerColor}
                 customArrows={arrows}
                 customDarkSquareStyle={{ backgroundColor: '#334155' }}
                 customLightSquareStyle={{ backgroundColor: '#94a3b8' }}
@@ -828,6 +879,7 @@ const App: React.FC = () => {
               enabled={vsComputer} level={difficulty}
               onToggle={toggleVsComputer} onLevelChange={setDifficulty}
               isComputerTurn={isComputerTurn} gameOver={gameOver}
+              playerColor={playerColor} onColorChange={handleColorChange}
             />
 
             <Collapsible
