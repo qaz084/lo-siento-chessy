@@ -12,6 +12,7 @@
 // Las reglas las decide quien lo usa: `onMove` devuelve si la jugada se aceptó.
 import React, { useState, useMemo, useCallback, useEffect, useRef, memo } from 'react';
 import { Chessboard } from 'react-chessboard';
+import { TouchBackend } from 'react-dnd-touch-backend';
 import { Chess, type Square, type PieceSymbol } from 'chess.js';
 import type { Color } from './api';
 import CapturedRow from './CapturedPieces';
@@ -55,6 +56,15 @@ const MOVE_DOT_STYLE: React.CSSProperties = {
 const CAPTURE_RING_STYLE: React.CSSProperties = {
   background: 'radial-gradient(circle, transparent 58%, rgba(15, 23, 42, 0.45) 60%)',
 };
+
+// Arrastre con eventos de mouse/táctiles (no el drag nativo del navegador):
+// con el nativo, mientras arrastrás el navegador no avisa de otros clicks y no
+// se puede cancelar con el botón derecho. Así funciona igual en mouse,
+// trackpad y pantalla táctil, y Escape también cancela.
+const DND_OPTIONS = { enableMouseEvents: true, enableKeyboardEvents: true, ignoreContextMenu: true };
+
+/** Cancela el arrastre en curso (el backend lo hace al recibir Escape). */
+const cancelDrag = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 
 const PROMOTION_CHOICES: { piece: PromotionPiece; label: string; glyph: string }[] = [
   { piece: 'q', label: 'Dama',    glyph: '♛︎' },
@@ -150,10 +160,46 @@ const Board: React.FC<BoardProps> = ({
     else setSelected(null);
   }, [pending, selected, legalTargets, attempt, game, canMoveColor, setSelected]);
 
+  const [dragging, setDragging] = useState(false);
   const onPieceDragBegin = useCallback((_piece: string, square: Square) => {
     const p = game.get(square);
     setSelected(p && canMoveColor(p.color) ? square : null);
+    setDragging(true);
   }, [game, canMoveColor, setSelected]);
+  const onPieceDragEnd = useCallback(() => {
+    setSelected(null);
+    setDragging(false);
+  }, [setSelected]);
+
+  // Click derecho mientras arrastrás (con el principal apretado): la pieza
+  // vuelve a su casilla, como en lichess y chess.com. Se escucha en toda la
+  // ventana porque el cursor puede estar fuera del tablero.
+  // El click secundario equivale a Escape. Según el dispositivo llega como
+  // pointerdown, mousedown o solo como contextmenu (algunos trackpads), así
+  // que se escuchan los tres.
+  useEffect(() => {
+    if (!dragging) return;
+    const cancel = (e: Event) => {
+      e.preventDefault();
+      cancelDrag();
+      setDragging(false);
+      setSelected(null);
+    };
+    const onButton = (e: MouseEvent) => { if (e.button === 2) cancel(e); };
+    const noMenu = (e: Event) => e.preventDefault();
+    window.addEventListener('pointerdown', onButton, true);
+    window.addEventListener('mousedown', onButton, true);
+    window.addEventListener('contextmenu', cancel, true);
+    return () => {
+      window.removeEventListener('pointerdown', onButton, true);
+      window.removeEventListener('mousedown', onButton, true);
+      window.removeEventListener('contextmenu', cancel, true);
+      // El menú contextual puede llegar al soltar el botón: lo bloqueamos un
+      // instante más para que no aparezca después de cancelar
+      window.addEventListener('contextmenu', noMenu, true);
+      setTimeout(() => window.removeEventListener('contextmenu', noMenu, true), 400);
+    };
+  }, [dragging, setSelected]);
 
   const isDraggablePiece = useCallback(({ piece }: { piece: string }) =>
     !pending && canMoveColor(piece[0] as Color),
@@ -190,15 +236,30 @@ const Board: React.FC<BoardProps> = ({
     return squareStyles ? { ...s, ...squareStyles } : s;
   }, [pending, lastMove, checkSquare, selected, legalTargets, squareStyles]);
 
+  // Click derecho = soltar la pieza elegida, como en lichess y chess.com.
+  // Se hace al apretar (no al soltar) para que funcione también al arrastrar
+  // con el botón derecho para dibujar una flecha.
+  const onMouseDownCapture = useCallback((e: React.MouseEvent) => {
+    if (e.button === 2 && selected) setSelected(null);
+  }, [selected, setSelected]);
+  const onContextMenuCapture = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    if (selected) setSelected(null);
+  }, [selected, setSelected]);
+
   const board = (
-    <div className={`board-wrapper${dimmed ? ' board-wrapper--dimmed' : ''}`}>
+    <div className={`board-wrapper${dimmed ? ' board-wrapper--dimmed' : ''}`}
+      onMouseDownCapture={onMouseDownCapture} onContextMenuCapture={onContextMenuCapture}>
       <Chessboard
         position={displayPosition}
         boardOrientation={orientation === 'w' ? 'white' : 'black'}
         onPieceDrop={onPieceDrop}
         onSquareClick={onSquareClick}
+        onSquareRightClick={() => setSelected(null)}
         onPieceDragBegin={onPieceDragBegin}
-        onPieceDragEnd={() => setSelected(null)}
+        onPieceDragEnd={onPieceDragEnd}
+        customDndBackend={TouchBackend}
+        customDndBackendOptions={DND_OPTIONS}
         // La coronación la maneja este componente (ver PromotionPicker)
         onPromotionCheck={() => false}
         isDraggablePiece={isDraggablePiece}
@@ -213,7 +274,8 @@ const Board: React.FC<BoardProps> = ({
       />
 
       {pending && (
-        <div className="promotion-overlay" onClick={() => choosePromotion(null)}>
+        <div className="promotion-overlay" onClick={() => choosePromotion(null)}
+          onContextMenu={(e) => { e.preventDefault(); choosePromotion(null); }}>
           <div ref={pickerRef} className="promotion-picker" role="dialog" aria-modal="true"
             aria-label="Elegí la pieza para coronar" onClick={(e) => e.stopPropagation()}>
             <p className="promotion-picker__title">Coronar</p>

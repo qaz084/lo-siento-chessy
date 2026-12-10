@@ -37,24 +37,29 @@ export const ChatPanel: React.FC<{
   placeholder = '¿Por qué esa jugada? ¿Qué hago si…?',
   title = 'Chat con el coach', inputLabel = 'Pregunta al entrenador', maxLength = 500,
 }) => {
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const logRef    = useRef<HTMLDivElement>(null);
   const regionId  = useId();
   const inputId   = useId();
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [log]);
+  // Con un mensaje nuevo, el chat baja hasta el final. Solo se scrollea la caja
+  // del chat: scrollIntoView movía toda la página (y el tablero quedaba fuera
+  // de vista al abrir Aperturas).
+  useEffect(() => {
+    const el = logRef.current;
+    if (el && log.length > 0) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [log]);
 
   return (
     <section className="chat-panel" aria-label={title}>
       <header className="chat-panel__header">
         <span className="chat-panel__title">{title}</span>
       </header>
-      <div id={regionId} role="log" aria-live="polite" className="chat-panel__log">
+      <div ref={logRef} id={regionId} role="log" aria-live="polite" className="chat-panel__log">
         {log.length === 0 && <p className="chat-panel__empty">{emptyText}</p>}
         {log.map((msg, i) => (
           <div key={i} className={`chat-bubble chat-bubble--${msg.role}`}>
             <p className="chat-bubble__text">{msg.text}</p>
           </div>
         ))}
-        <div ref={bottomRef} aria-hidden="true" />
       </div>
       <div className="chat-panel__input-row">
         <label htmlFor={inputId} className="sr-only">{inputLabel}</label>
