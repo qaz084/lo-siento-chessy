@@ -8,16 +8,19 @@ import React, {
 } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Chess, type Square, type Move } from 'chess.js';
+import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
+import { Collapsible, ChatPanel } from './ui';
+import OpeningStudy from './OpeningStudy';
 import {
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
   RotateCcw,
   Eye,
   EyeOff,
-  Send,
   Loader2,
   Target,
+  BookOpen,
+  Swords,
   Download,
   Copy,
   Settings,
@@ -37,22 +40,9 @@ interface AnalysisResponse {
   coachAvailable?: boolean;
   coachNotice?: string; // p.ej. aviso de rate limit (429)
 }
-interface ChatMessage { role: 'user' | 'coach'; text: string; }
 type BoardArrow = [Square, Square, string?];
 
 // ─── CONSTANTES ───────────────────────────────────────────────────────────────
-const RAW_API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
-
-function sanitizeApiUrl(url: string): string {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return 'http://localhost:3000';
-    return parsed.origin + parsed.pathname.replace(/\/$/, '');
-  } catch { return 'http://localhost:3000'; }
-}
-
-const API_URL = sanitizeApiUrl(RAW_API_URL);
-
 const COACHES: Record<string, { label: string; avatar: string }> = {
   magnus:  { label: 'Magnus Carlsen',  avatar: 'MC' },
   hikaru:  { label: 'Hikaru Nakamura', avatar: 'HN' },
@@ -75,8 +65,6 @@ const ARROW_COLORS_THREAT = [
   'rgba(255, 80, 80, 0.42)',
   'rgba(255, 80, 80, 0.22)',
 ];
-
-type Color = 'w' | 'b';
 
 // ─── UTILIDAD: exportar PGN ───────────────────────────────────────────────────
 function buildPGN(sanMoves: string[]): string {
@@ -130,28 +118,6 @@ function scoreToPawns(score: string): number {
 
 const COACH_UNAVAILABLE_TEXT =
   'El coach no está disponible en este momento. Las jugadas de Stockfish siguen disponibles en "Mejores jugadas".';
-
-// ─── COMPONENTE: Collapsible ──────────────────────────────────────────────────
-const Collapsible: React.FC<{
-  title: React.ReactNode; defaultOpen?: boolean;
-  accentBorder?: boolean; children: React.ReactNode;
-}> = ({ title, defaultOpen = true, accentBorder = false, children }) => {
-  const [open, setOpen] = useState(defaultOpen);
-  const id = useId();
-  return (
-    <div className={`collapsible${accentBorder ? ' collapsible--accent' : ''}`}>
-      <button className="collapsible__trigger" aria-expanded={open}
-        aria-controls={id} onClick={() => setOpen(v => !v)}>
-        <span className="collapsible__title">{title}</span>
-        <ChevronDown size={14} aria-hidden="true"
-          className={`collapsible__chevron${open ? ' collapsible__chevron--open' : ''}`} />
-      </button>
-      <div id={id} className={`collapsible__body${open ? ' collapsible__body--open' : ''}`} aria-hidden={!open}>
-        {children}
-      </div>
-    </div>
-  );
-};
 
 // ─── COMPONENTE: EvalBar ──────────────────────────────────────────────────────
 const EvalBar: React.FC<{ score: string; loading: boolean; flipped?: boolean }> = ({ score, loading, flipped }) => {
@@ -353,45 +319,6 @@ const HeaderSettings: React.FC<{
   );
 };
 
-// ─── COMPONENTE: ChatPanel ────────────────────────────────────────────────────
-const ChatPanel: React.FC<{
-  log: ChatMessage[]; value: string;
-  onChange: (v: string) => void; onSend: () => void; loading: boolean;
-}> = ({ log, value, onChange, onSend, loading }) => {
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const regionId  = useId();
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [log]);
-
-  return (
-    <section className="chat-panel" aria-label="Chat con el entrenador">
-      <header className="chat-panel__header">
-        <span className="chat-panel__title">Chat con el coach</span>
-      </header>
-      <div id={regionId} role="log" aria-live="polite" className="chat-panel__log">
-        {log.length === 0 && <p className="chat-panel__empty">Hacé una pregunta sobre la posición o las sugerencias del coach.</p>}
-        {log.map((msg, i) => (
-          <div key={i} className={`chat-bubble chat-bubble--${msg.role}`}>
-            <p className="chat-bubble__text">{msg.text}</p>
-          </div>
-        ))}
-        <div ref={bottomRef} aria-hidden="true" />
-      </div>
-      <div className="chat-panel__input-row">
-        <label htmlFor="chat-input" className="sr-only">Pregunta al entrenador</label>
-        <input id="chat-input" type="text" value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSend(); } }}
-          placeholder="¿Por qué esa jugada? ¿Qué hago si…?" disabled={loading}
-          autoComplete="off" spellCheck={false} maxLength={500}
-          className="chat-panel__input" />
-        <button onClick={onSend} disabled={loading || !value.trim()} className="chat-panel__send" aria-label="Enviar">
-          {loading ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Send size={16} aria-hidden="true" />}
-        </button>
-      </div>
-    </section>
-  );
-};
-
 // ─── APP PRINCIPAL ────────────────────────────────────────────────────────────
 const App: React.FC = () => {
   const [game, setGame]               = useState(() => new Chess());
@@ -436,6 +363,8 @@ const App: React.FC = () => {
   const [chatInput, setChatInput]     = useState('');
   const [loadingChat, setLoadingChat] = useState(false);
   const [showExport, setShowExport]   = useState(false);
+  // Sección visible. La partida sigue en memoria mientras estudiás aperturas.
+  const [view, setView]               = useState<'play' | 'study'>('play');
 
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [loadingCoach, setLoadingCoach]   = useState(false);
@@ -731,55 +660,29 @@ const App: React.FC = () => {
 
   // ─── sendChat: envía historial completo + lo que el coach dijo ──────────────
   const sendChat = useCallback(async () => {
-    const q = chatInput.trim();
-    if (!q || loadingChat) return;
-    const safeQ = q.slice(0, 500).replace(
-      // eslint-disable-next-line no-control-regex
-      /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ''
-    );
-    if (!safeQ) return;
+    const safeQ = sanitizeQuestion(chatInput);
+    if (!safeQ || loadingChat) return;
 
     const updated: ChatMessage[] = [...chatLog, { role: 'user', text: safeQ }];
     setChatLog(updated);
     setChatInput('');
     setLoadingChat(true);
 
-    try {
-      const currentAnalysis = analysisRef.current;
-      const res = await fetch(`${API_URL}/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fen: gameRef.current.fen(),
-          question: safeQ,
-          history: updated,
-          coachId: coachIdRef.current,
-          moves: sanHistoryRef.current.slice(0, currentStepRef.current),
-          // Pasamos exactamente lo que el coach dijo en el panel
-          lastExplanation: currentAnalysis?.explanation || '',
-          lastSuggestions: currentAnalysis?.suggestions ?? [],
-          lastThreatSuggestions: currentAnalysis?.threatSuggestions ?? [],
-          playerColor: vsComputerRef.current ? playerColorRef.current : null,
-        }),
-      });
-      const data = await res.json().catch(() => null);
-      let answer: string;
-      if (!res.ok) {
-        console.error('[chat] HTTP', res.status, data?.error);
-        answer = (res.status === 503 || res.status === 429) && typeof data?.error === 'string'
-          ? data.error
-          : 'No pude responder ahora mismo. Probá de nuevo en unos segundos.';
-      } else {
-        answer = typeof data?.answer === 'string' && data.answer.length > 0
-          ? data.answer : 'El entrenador no respondió.';
-      }
-      setChatLog(prev => [...prev, { role: 'coach', text: answer }]);
-    } catch (err: unknown) {
-      console.error('[chat]', err);
-      setChatLog(prev => [...prev, { role: 'coach', text: 'No hay conexión con el servidor. Revisá que el backend esté corriendo.' }]);
-    } finally {
-      setLoadingChat(false);
-    }
+    const currentAnalysis = analysisRef.current;
+    const answer = await askCoach({
+      fen: gameRef.current.fen(),
+      question: safeQ,
+      history: updated,
+      coachId: coachIdRef.current,
+      moves: sanHistoryRef.current.slice(0, currentStepRef.current),
+      // Pasamos exactamente lo que el coach dijo en el panel
+      lastExplanation: currentAnalysis?.explanation || '',
+      lastSuggestions: currentAnalysis?.suggestions ?? [],
+      lastThreatSuggestions: currentAnalysis?.threatSuggestions ?? [],
+      playerColor: vsComputerRef.current ? playerColorRef.current : null,
+    });
+    setChatLog(prev => [...prev, { role: 'coach', text: answer }]);
+    setLoadingChat(false);
   }, [chatInput, chatLog, loadingChat]);
 
   // ─── resetGame ──────────────────────────────────────────────────────────────
@@ -827,6 +730,16 @@ const App: React.FC = () => {
         <header className="app-header" role="banner">
           <Target size={18} aria-hidden="true" className="app-header__icon" />
           <h1 className="app-header__title">Chess Coach</h1>
+          <nav className="view-tabs" aria-label="Secciones">
+            <button className={`view-tabs__tab${view === 'play' ? ' view-tabs__tab--active' : ''}`}
+              aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}>
+              <Swords size={14} aria-hidden="true" /> <span>Jugar</span>
+            </button>
+            <button className={`view-tabs__tab${view === 'study' ? ' view-tabs__tab--active' : ''}`}
+              aria-current={view === 'study' ? 'page' : undefined} onClick={() => setView('study')}>
+              <BookOpen size={14} aria-hidden="true" /> <span>Aperturas</span>
+            </button>
+          </nav>
           <HeaderSettings
             coachId={coachId} onCoachChange={handleCoachChange}
             showArrows={showArrows} onArrowsChange={setShowArrows}
@@ -835,6 +748,7 @@ const App: React.FC = () => {
         </header>
 
         <main id="main-content" className="app-main">
+          {view === 'study' ? <OpeningStudy coachId={coachId} /> : (<>
           <section className="board-section" aria-label="Tablero de ajedrez">
             <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} />
             <div className={`board-wrapper${boardDisabled ? ' board-wrapper--disabled' : ''}`}>
@@ -924,10 +838,11 @@ const App: React.FC = () => {
               onChange={setChatInput} onSend={sendChat} loading={loadingChat}
             />
           </aside>
+          </>)}
         </main>
       </div>
 
-      {showExport && <ExportModal pgn={pgn} fen={game.fen()} onClose={() => setShowExport(false)} />}
+      {view === 'play' && showExport && <ExportModal pgn={pgn} fen={game.fen()} onClose={() => setShowExport(false)} />}
     </>
   );
 };

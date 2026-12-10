@@ -189,6 +189,31 @@ function parsePlayerColor(input: unknown): Color | null {
   return input === 'w' || input === 'b' ? input : null;
 }
 
+/** Apertura que el jugador está estudiando (sección "Aperturas"). */
+interface StudyContext { name: string; side: Color; line: string; }
+
+function parseOpening(input: any): StudyContext | null {
+  if (!input || typeof input !== 'object') return null;
+  const side = parsePlayerColor(input.side);
+  // Solo letras, números y puntuación simple: el nombre va dentro del prompt
+  const name = clip(input.name, 80).replace(/[^\p{L}\p{N} ()\-–.,]/gu, '').trim();
+  if (!side || !name || !Array.isArray(input.line) || input.line.length > 60) return null;
+
+  // La línea de referencia se valida igual que el historial: reproduciéndola
+  const game = new Chess();
+  let text = '';
+  for (const [i, san] of (input.line as unknown[]).entries()) {
+    if (typeof san !== 'string' || san.length > 10) return null;
+    try {
+      const m = game.move(san);
+      text += (i % 2 === 0 ? `${i / 2 + 1}.` : '') + m.san + ' ';
+    } catch {
+      return null;
+    }
+  }
+  return { name, side, line: text.trim() };
+}
+
 const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 
 // ─── CACHÉS ───────────────────────────────────────────────────────────────────
@@ -252,7 +277,9 @@ const colorName = (c: Color) => (c === 'w' ? 'Blancas' : 'Negras');
 // jugada y con qué color juega el usuario (sin esto el modelo adivina y se
 // confunde, p.ej. le atribuye al jugador la jugada de la computadora).
 // `moves` = null si el historial no vino o no es válido.
-function buildGameContext(fen: string, moves: PlayedMove[] | null, playerColor: Color | null): string {
+function buildGameContext(
+  fen: string, moves: PlayedMove[] | null, playerColor: Color | null, study: StudyContext | null = null,
+): string {
   let line = '';
   (moves ?? []).forEach((m, i) => {
     if (m.color === 'w') line += `${Math.floor(i / 2) + 1}.`;
@@ -264,7 +291,9 @@ function buildGameContext(fen: string, moves: PlayedMove[] | null, playerColor: 
   const who = (c: Color) =>
     playerColor ? (c === playerColor ? 'el jugador' : 'la computadora (rival)') : colorName(c);
 
-  const role = playerColor
+  const role = study
+    ? `- El jugador está ESTUDIANDO una apertura desde el lado de ${colorName(study.side).toUpperCase()} (no es una partida en juego). "Mis jugadas" = jugadas de ${colorName(study.side)}; las del otro bando son "el rival".`
+    : playerColor
     ? `- El jugador (la persona con la que hablás) juega con ${colorName(playerColor).toUpperCase()}. Su rival es la computadora, que juega con ${colorName(playerColor === 'w' ? 'b' : 'w').toUpperCase()}. "Tus jugadas"/"mis jugadas" = jugadas de ${colorName(playerColor)}.`
     : '- El jugador está analizando la partida y mueve ambos bandos. No le atribuyas un color: hablá de "Blancas" y "Negras".';
 
@@ -302,6 +331,7 @@ function buildCoachSystem(
   fen: string,
   moves: PlayedMove[] | null,
   playerColor: Color | null,
+  study: StudyContext | null = null,
 ): string {
   const coach = personalities[coachId] ?? personalities.magnus;
   return `Sos el coach de ajedrez ${coach.name}. Tu estilo de juego es ${coach.style}.
@@ -309,7 +339,7 @@ Tu tono es ${coach.tone}.
 Tu enfoque al analizar: ${coach.focus}.
 Cuando sugerís jugadas, ${coach.movePreference}.
 
-${buildGameContext(fen, moves, playerColor)}
+${buildGameContext(fen, moves, playerColor, study)}
 
 REGLAS ESTRICTAS — NUNCA las rompas:
 1. JAMÁS sugerís jugadas de piezas que no están en la casilla de origen según el FEN actual. Siempre verificá el FEN antes de mencionar una casilla.
@@ -432,6 +462,7 @@ app.post('/chat', coachLimiter, async (req, res) => {
   const moves           = parseMoves(req.body?.moves, fen);
   const lastExplanation = clip(req.body?.lastExplanation, 2000);
   const coach           = personalities[coachId];
+  const study           = parseOpening(req.body?.opening);
 
   const sanList = (v: unknown) =>
     (Array.isArray(v) ? v : [])
@@ -461,10 +492,26 @@ app.post('/chat', coachLimiter, async (req, res) => {
     ? lastThreatSuggestions.map((san, i) => `${i + 1}. ${san}`).join(', ')
     : null;
 
+  // Sección "Aperturas": el jugador sigue una línea con explicaciones escritas
+  // y pregunta el porqué de las jugadas.
+  const studyPrompt = study && `\n\nESTUDIO DE APERTURA: ${study.name} (el jugador la estudia con ${colorName(study.side)}).
+Línea principal de referencia: ${study.line}
+La posición actual es la de "Jugadas hasta ahora" dentro de esa línea.
+
+EXPLICACIÓN QUE EL JUGADOR ESTÁ LEYENDO SOBRE LA ÚLTIMA JUGADA:
+"${lastExplanation || '(posición inicial)'}"
+
+Respondé como un profesor de aperturas, con tu estilo:
+- Explicá el PORQUÉ con principios concretos: desarrollo, control del centro, seguridad del rey, estructura de peones, planes típicos y casillas clave.
+- Si pregunta por alternativas ("¿y si juego X?"), decí si son jugables y qué cambia, y mencioná errores o trampas típicas de la apertura cuando vengan al caso.
+- Sé coherente con la explicación de arriba: ampliala, no la contradigas.
+- Máximo 5 frases.`;
+
   // El system prompt incluye exactamente lo que el coach dijo en el panel —
   // así el chat sabe lo que "ya dijo" y no contradice ni repite sin contexto
-  const systemPrompt =
-    buildCoachSystem(coachId, fen, moves, playerColor) +
+  const systemPrompt = study
+    ? buildCoachSystem(coachId, fen, moves, null, study) + studyPrompt
+    : buildCoachSystem(coachId, fen, moves, playerColor) +
     `\n\nLO QUE VOS (${coach.name}) ACABÁS DE DECIRLE AL JUGADOR EN EL PANEL DE ANÁLISIS:
 "${lastExplanation || '(aún no analizaste esta posición)'}"
 

@@ -3,6 +3,7 @@
 Tablero de ajedrez con un coach que tiene la personalidad de Magnus Carlsen, Hikaru Nakamura o Bobby Fischer.
 **Stockfish** calcula las mejores jugadas y la evaluación. Un LLM vía **Groq** explica las ideas con el estilo del coach y responde preguntas en el chat.
 También podés jugar contra la computadora con blancas o negras, en 8 niveles.
+En la sección **Aperturas** seguís líneas principales paso a paso, con la explicación de cada jugada, y le podés preguntar al coach el porqué de cada movimiento.
 
 ```
 frontend/  React + Vite + react-chessboard   →  http://localhost:5173
@@ -80,6 +81,20 @@ Si el backend no corre en `localhost:3000`, creá `frontend/.env` a partir de [`
   - **8:** fuerza completa.
 - Los endpoints que usan Groq tienen rate limit: 20 por minuto por IP, configurable.
 - Todos validan el FEN con chess.js.
+
+## Sección Aperturas
+
+Las aperturas están en [`frontend/src/openings.ts`](frontend/src/openings.ts). Cada una tiene:
+- `side`: el color con el que se estudia.
+- `summary`: un resumen.
+- `ideas`: principios e ideas clave.
+- `moves`: la línea principal, con una `explanation` por jugada.
+
+**Para sumar una apertura**, agregá un objeto al array `OPENINGS`. No hace falta tocar nada más: aparece sola en el selector.
+- Las jugadas van en SAN desde la posición inicial, como las escribe chess.js: `O-O`, `Nbd2`, `cxd4`, `a8=Q`.
+- Si una jugada es ilegal, la sección muestra la línea hasta ahí y un aviso.
+
+Cuando preguntás en el chat de esta sección, el backend recibe la apertura (`opening: { name, side, line }`) y la explicación que estás leyendo. Con eso el coach responde como profesor de aperturas.
 
 ## Deploy
 
