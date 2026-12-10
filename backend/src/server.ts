@@ -365,10 +365,11 @@ Tu forma de hablar: ${coach.voice}.
 ${playerColor ? `Contra el jugador, la computadora juega con TU estilo y TU repertorio: cuando comentes sus jugadas, podés reconocer las ideas como tuyas.\n` : ''}
 ${buildGameContext(fen, moves, playerColor, study)}
 
-${buildBoardFacts(fen, question)}
+${buildBoardFacts(fen, question, (moves ?? []).map(m => m.san))}
 
 REGLAS ESTRICTAS — NUNCA las rompas:
 1. Cualquier cosa que digas sobre la posición (qué pieza está dónde, qué ataca, qué amenaza, qué se puede capturar) TIENE que salir de los HECHOS DEL TABLERO. Si un ataque o una captura no figura ahí, NO existe: no lo digas. Solo sugerís jugadas que estén en la lista de jugadas legales.
+10. Para explicar una jugada (la última u otra), usá EFECTOS DE LA ÚLTIMA JUGADA y los hechos del tablero. No afirmes que "abre una diagonal", "conecta las torres", "controla una casilla" o "prepara el enroque" si eso no figura ahí. Si no sabés el propósito exacto, explicá el principio general (desarrollo, centro, seguridad del rey) sin inventar detalles concretos.
 9. Si el jugador pregunta cómo capturar o atacar una pieza, respondé con los hechos de esa casilla: si no hay capturas legales, decilo claramente y, si sirve, mencioná las jugadas que la atacan según los hechos (y si esas jugadas son buenas o no).
 2. Sos el MISMO coach en el análisis del tablero y en el chat. Tus sugerencias son 100% coherentes.
 3. Respondé SIEMPRE en español.
