@@ -42,6 +42,7 @@ interface Room {
 
 interface Client {
   ws: WebSocket;
+  ip: string;
   room: Room | null;
   token: string | null;
   alive: boolean;
@@ -59,8 +60,18 @@ const MAX_NAME_LENGTH    = 20;
 const MSG_WINDOW_MS      = 5_000;
 const MAX_MSGS_PER_WINDOW = 30;
 
+const envInt = (name: string, fallback: number) => {
+  const n = parseInt(process.env[name] ?? '', 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+// Topes de conexiones abiertas: global (memoria del servidor) y por IP
+// (que una sola máquina no acapare el servidor abriendo sockets).
+const MAX_CLIENTS        = envInt('WS_MAX_CLIENTS', 2000);
+const MAX_CLIENTS_PER_IP = envInt('WS_MAX_CLIENTS_PER_IP', 20);
+
 const rooms = new Map<string, Room>();
 const allClients = new Set<Client>();
+const clientsPerIp = new Map<string, number>();
 
 const ROOM_ID_RE = /^[A-Za-z0-9_-]{6,16}$/;
 const TOKEN_RE   = /^[A-Za-z0-9_-]{16,64}$/;
@@ -106,16 +117,37 @@ export function createRoom(color: unknown): string {
   return id;
 }
 
-/** Monta el WebSocket en /ws sobre el servidor HTTP de Express. */
-export function attachOnline(server: Server, isAllowedOrigin: (origin: string | undefined) => boolean): void {
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4 * 1024 });
+/** Números para /health y para las pruebas de carga. */
+export function onlineStats() {
+  return { rooms: rooms.size, clients: allClients.size };
+}
+
+/**
+ * Monta el WebSocket en /ws sobre el servidor HTTP de Express.
+ * `clientIp` resuelve la IP real del visitante (respetando TRUST_PROXY).
+ */
+export function attachOnline(
+  server: Server,
+  isAllowedOrigin: (origin: string | undefined) => boolean,
+  clientIp: (req: IncomingMessage) => string = (req) => req.socket.remoteAddress ?? '',
+): { close: () => void } {
+  const wss = new WebSocketServer({
+    server, path: '/ws', maxPayload: 4 * 1024,
+    perMessageDeflate: false, // comprimir cada mensaje cuesta CPU y son chicos
+  });
 
   wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
     if (!isAllowedOrigin(req.headers.origin)) {
       ws.close(1008, 'Origen no permitido');
       return;
     }
-    const client: Client = { ws, room: null, token: null, alive: true, windowStart: Date.now(), count: 0 };
+    const ip = clientIp(req);
+    if (allClients.size >= MAX_CLIENTS || (clientsPerIp.get(ip) ?? 0) >= MAX_CLIENTS_PER_IP) {
+      ws.close(1013, 'Servidor ocupado'); // 1013 = "try again later"
+      return;
+    }
+    clientsPerIp.set(ip, (clientsPerIp.get(ip) ?? 0) + 1);
+    const client: Client = { ws, ip, room: null, token: null, alive: true, windowStart: Date.now(), count: 0 };
     allClients.add(client);
 
     ws.on('pong', () => { client.alive = true; });
@@ -133,8 +165,11 @@ export function attachOnline(server: Server, isAllowedOrigin: (origin: string | 
         console.error('[online] Error procesando mensaje:', err);
       }
     });
+    ws.on('error', (err) => console.error('[online] error de socket:', err.message));
     ws.on('close', () => {
       allClients.delete(client);
+      const n = (clientsPerIp.get(ip) ?? 1) - 1;
+      if (n <= 0) clientsPerIp.delete(ip); else clientsPerIp.set(ip, n);
       const room = client.room;
       if (!room) return;
       room.clients.delete(client);
@@ -151,7 +186,17 @@ export function attachOnline(server: Server, isAllowedOrigin: (origin: string | 
     }
   }, 25_000);
   const sweeper = setInterval(sweepRooms, 10 * 60_000);
-  wss.on('close', () => { clearInterval(heartbeat); clearInterval(sweeper); });
+  heartbeat.unref();
+  sweeper.unref();
+
+  return {
+    close: () => {
+      clearInterval(heartbeat);
+      clearInterval(sweeper);
+      for (const c of allClients) c.ws.close(1001, 'El servidor se está reiniciando');
+      wss.close();
+    },
+  };
 }
 
 // ─── Mensajes ────────────────────────────────────────────────────────────────
@@ -307,13 +352,13 @@ function seatOf(room: Room, token: string | null): Color | null {
   return null;
 }
 
-function isOnline(room: Room, color: Color): boolean {
-  const token = room.seats[color]?.token;
-  return !!token && [...room.clients].some(c => c.token === token);
-}
-
 function snapshot(room: Room, you: Color | null) {
-  const player = (c: Color) => room.seats[c] ? { name: room.seats[c]!.name, online: isOnline(room, c) } : null;
+  const connected = new Set<string>();
+  for (const c of room.clients) if (c.token) connected.add(c.token);
+  const player = (c: Color) => {
+    const seat = room.seats[c];
+    return seat ? { name: seat.name, online: connected.has(seat.token) } : null;
+  };
   return {
     t: 'state',
     room: room.id,
@@ -334,8 +379,17 @@ function sendState(client: Client): void {
   send(client, snapshot(client.room, seatOf(client.room, client.token)));
 }
 
+/** Manda el estado a toda la sala. El JSON solo cambia según `you`, así que
+ *  se serializa a lo sumo 3 veces (blancas, negras, espectadores). */
 function broadcast(room: Room): void {
-  for (const c of room.clients) sendState(c);
+  const cache = new Map<Color | null, string>();
+  for (const c of room.clients) {
+    if (c.ws.readyState !== WebSocket.OPEN) continue;
+    const you = seatOf(room, c.token);
+    let json = cache.get(you);
+    if (json === undefined) { json = JSON.stringify(snapshot(room, you)); cache.set(you, json); }
+    c.ws.send(json);
+  }
 }
 
 function sendError(client: Client, message: string, code?: string): void {

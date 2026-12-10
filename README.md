@@ -99,6 +99,7 @@ Levanta el backend y el frontend, y abre un túnel de Cloudflare (gratis, sin cu
 | `POST /move`         | Stockfish | Jugada de la computadora según el nivel (1–8).                 |
 | `POST /rooms`        | —         | Crea una partida en línea (`color`: `w`, `b` o `random`).      |
 | `WS /ws`             | —         | Partidas en línea: unirse, mover, tablas, revancha y chat.      |
+| `GET /health`        | —         | Estado del servidor: motores, carga, salas y memoria.          |
 
 - Los puntajes siempre vienen **desde la perspectiva de las blancas**: `1.3`, `-0.8`, `#3` (blancas dan mate), `#-2` (negras dan mate).
 - El historial se manda como lista de jugadas SAN (`moves: ["e4", "e5", ...]`) desde la posición inicial. El backend las valida reproduciéndolas una vez y verifica que terminen en el `fen`. `playerColor` (`"w"`/`"b"`) indica con qué color jugás contra la PC; en análisis libre no se manda.
@@ -108,6 +109,37 @@ Levanta el backend y el frontend, y abre un túnel de Cloudflare (gratis, sin cu
   - **8:** fuerza completa.
 - Los endpoints que usan Groq tienen rate limit: 20 por minuto por IP, configurable.
 - Todos validan el FEN con chess.js.
+- Si los motores están saturados, los endpoints de Stockfish responden **503** con `Retry-After` en vez de dejar el pedido esperando.
+
+## Rendimiento y escalabilidad
+
+- **Pool de motores**: el backend levanta varios procesos de Stockfish (`STOCKFISH_POOL_SIZE`, por defecto 2) y reparte cada pedido al que tiene menos carga. Las dos búsquedas de `/analyze` (tus jugadas y las del rival) corren en paralelo.
+- **Cola con límite**: cada motor acepta hasta `STOCKFISH_MAX_QUEUE` pedidos en espera. Un pedido que necesita varias búsquedas entra completo o no entra.
+- **Watchdog**: si una búsqueda se cuelga, el motor se reinicia y la request responde igual.
+- **Cachés LRU** de análisis y de textos del coach. Dos pedidos simultáneos de la misma posición comparten el trabajo.
+- **Partidas en línea**: el estado se serializa una vez por color y no una vez por cliente. Hay topes de sockets en total y por IP.
+- **Frontend**: las secciones Aperturas y En línea se cargan recién cuando las abrís.
+
+Todas las variables están en [`backend/.env.example`](backend/.env.example).
+
+## Tests y pruebas de carga
+
+```bash
+cd backend
+npm test          # validación, cachés y partidas en línea de punta a punta (WebSocket real)
+npm run typecheck
+```
+
+La prueba de carga necesita el backend corriendo. El rate limit por IP la cortaría enseguida (todo sale de tu compu), así que levantalo con límites altos:
+
+```bash
+# terminal 1
+RATE_LIMIT_PER_MIN=1000000 ROOMS_RATE_LIMIT_PER_MIN=1000000 WS_MAX_CLIENTS_PER_IP=100000 npm run dev
+# terminal 2
+npm run loadtest -- --scenario mix --concurrency 50 --duration 30 --unique
+```
+
+Escenarios: `health`, `analyze`, `move`, `ws` (partidas en línea entre bots) y `mix`. Muestra pedidos por segundo, latencias p50/p95/p99 y códigos de respuesta. No llama al coach, así no gasta tu cuota de Groq.
 
 ## Sección Aperturas
 
@@ -126,6 +158,14 @@ Las aperturas están en [`frontend/src/openings.ts`](frontend/src/openings.ts). 
 - Si una jugada es ilegal, la sección muestra la línea hasta ahí y un aviso.
 
 Cuando preguntás en el chat de esta sección, el backend recibe la apertura (`opening: { name, side, line }`) y la explicación que estás leyendo. Con eso el coach responde como profesor de aperturas.
+
+## Tablero en el celular
+
+El tablero (`frontend/src/Board.tsx`) es el mismo en las tres secciones:
+- **Tocar para mover**: tocás una pieza, se marcan sus jugadas legales, y tocás el destino. Arrastrar también funciona.
+- **Coronación**: el selector de pieza aparece centrado sobre el tablero, así entra en cualquier pantalla.
+- Se resaltan la última jugada y el rey en jaque.
+- El tamaño se adapta al ancho y al alto de la pantalla: en el celular acostado, el tablero y el panel quedan lado a lado.
 
 ## Partidas en línea
 

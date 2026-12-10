@@ -5,14 +5,18 @@ import React, {
   useMemo,
   useRef,
   useId,
+  lazy,
+  Suspense,
 } from 'react';
-import { Chessboard } from 'react-chessboard';
-import { Chess, type Square, type Move } from 'chess.js';
+import { Chess, type Square } from 'chess.js';
 import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
 import { Collapsible, ChatPanel } from './ui';
-import OpeningStudy from './OpeningStudy';
-import OnlineGame from './OnlineGame';
+import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import { roomFromUrl } from './onlineUrl';
+
+// Las otras secciones se cargan recién cuando se abren (bundle inicial más chico)
+const OpeningStudy = lazy(() => import('./OpeningStudy'));
+const OnlineGame   = lazy(() => import('./OnlineGame'));
 import {
   ChevronLeft,
   ChevronRight,
@@ -43,7 +47,6 @@ interface AnalysisResponse {
   coachAvailable?: boolean;
   coachNotice?: string; // p.ej. aviso de rate limit (429)
 }
-type BoardArrow = [Square, Square, string?];
 
 // ─── CONSTANTES ───────────────────────────────────────────────────────────────
 const COACHES: Record<string, { label: string; avatar: string }> = {
@@ -578,24 +581,15 @@ const App: React.FC = () => {
 
   const arrows = useMemo<BoardArrow[]>(() => [...ownArrows, ...threatArrows], [ownArrows, threatArrows]);
 
-  // ─── onDrop ─────────────────────────────────────────────────────────────────
-  // `piece` es la pieza soltada; al coronar, react-chessboard muestra su
-  // diálogo y llama acá con la pieza ELEGIDA (p.ej. "wN").
-  const onDrop = useCallback((from: string, to: string, piece?: string): boolean => {
+  // ─── onMove: jugada del usuario (Board ya verificó que es legal y, si
+  // corona, ya preguntó la pieza) ────────────────────────────────────────────
+  const onMove = useCallback((from: Square, to: Square, promotion?: PromotionPiece): boolean => {
     if (vsComputer && (isComputerTurn || gameOver || computerMovingRef.current)) return false;
     if (vsComputer && gameRef.current.turn() !== playerColorRef.current) return false;
 
     try {
-      const moving = gameRef.current.get(from as Square);
-      const isPromotion = moving?.type === 'p' && (to[1] === '8' || to[1] === '1');
-      const chosen = piece?.[1]?.toLowerCase();
-      const promotion = isPromotion
-        ? (chosen && 'qrbn'.includes(chosen) ? chosen : 'q')
-        : undefined;
-
       const copy = new Chess(gameRef.current.fen());
-      const move: Move | null = copy.move({ from: from as Square, to: to as Square, promotion });
-      if (!move) return false;
+      const move = copy.move({ from, to, promotion });
 
       const { newFen, newSans } = commitMove(copy, move.san);
       // Contra la PC esta posición dura un instante (enseguida mueve ella, ver
@@ -719,6 +713,16 @@ const App: React.FC = () => {
   const pgn           = useMemo(() => buildPGN(sanHistory), [sanHistory]);
   const orientation: Color = vsComputer ? playerColor : 'w';
   const boardDisabled = vsComputer && (isComputerTurn || !!gameOver);
+  const fen           = game.fen();
+
+  // Última jugada que llevó a la posición que estás viendo (para resaltarla)
+  const lastMove = useMemo(() => {
+    if (currentStep === 0) return null;
+    try {
+      const m = new Chess(history[currentStep - 1]).move(sanHistory[currentStep - 1]);
+      return { from: m.from, to: m.to };
+    } catch { return null; }
+  }, [history, sanHistory, currentStep]);
 
   // El texto del panel del coach: si hay comentario de movimiento de PC, lo mostramos primero
   const coachPanelText = analysisError
@@ -756,24 +760,24 @@ const App: React.FC = () => {
         </header>
 
         <main id="main-content" className="app-main">
-          {view === 'online' ? <OnlineGame /> : view === 'study' ? <OpeningStudy coachId={coachId} /> : (<>
+          {view !== 'play' ? (
+            <Suspense fallback={<div className="view-loading" role="status"><Loader2 size={18} className="spin" aria-hidden="true" /> Cargando…</div>}>
+              {view === 'online' ? <OnlineGame /> : <OpeningStudy coachId={coachId} />}
+            </Suspense>
+          ) : (<>
           <section className="board-section" aria-label="Tablero de ajedrez">
             <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} />
-            <div className={`board-wrapper${boardDisabled ? ' board-wrapper--disabled' : ''}`}>
-              <Chessboard
-                position={game.fen()}
-                onPieceDrop={onDrop}
-                boardOrientation={orientation === 'w' ? 'white' : 'black'}
-                // Contra la PC solo podés agarrar tus piezas
-                isDraggablePiece={({ piece }) => !vsComputer || piece[0] === playerColor}
-                customArrows={arrows}
-                customDarkSquareStyle={{ backgroundColor: '#334155' }}
-                customLightSquareStyle={{ backgroundColor: '#94a3b8' }}
-                animationDuration={180}
-                arePremovesAllowed={false}
-                arePiecesDraggable={!boardDisabled}
-              />
-            </div>
+            <Board
+              fen={fen}
+              orientation={orientation}
+              // Contra la PC solo movés tus piezas, y no mientras ella piensa
+              movable={vsComputer ? (boardDisabled ? null : playerColor) : 'both'}
+              onMove={onMove}
+              arrows={arrows}
+              lastMove={lastMove}
+              animationDuration={180}
+              dimmed={boardDisabled && !gameOver}
+            />
           </section>
 
           <nav className="board-controls" aria-label="Controles del tablero">
@@ -812,7 +816,7 @@ const App: React.FC = () => {
                   : 'Mejores jugadas'
               }
             >
-              <div role="list" aria-label="Jugadas sugeridas" aria-busy={loadingAnalysis} style={{ marginBottom: '0.5rem' }}>
+              <div role="list" aria-label="Jugadas sugeridas" aria-busy={loadingAnalysis} className="suggestion-list">
                 {analysis?.suggestions.length
                   ? analysis.suggestions.map((s, i) => <SuggestionRow key={s.uci} suggestion={s} rank={i + 1} />)
                   : <p className="panel-empty">{loadingAnalysis ? '' : 'Sin datos todavía.'}</p>}
@@ -820,11 +824,9 @@ const App: React.FC = () => {
 
               {analysis?.threatSuggestions && analysis.threatSuggestions.length > 0 && (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem', paddingTop: '0.25rem', borderTop: '1px solid var(--border)' }}>
-                    <AlertTriangle size={11} style={{ color: 'rgba(255,80,80,0.85)', flexShrink: 0 }} aria-hidden="true" />
-                    <span style={{ fontSize: '0.6rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'rgba(255,80,80,0.85)' }}>
-                      Amenazas del rival
-                    </span>
+                  <div className="threats-heading">
+                    <AlertTriangle size={11} aria-hidden="true" />
+                    <span>Amenazas del rival</span>
                   </div>
                   <div role="list" aria-label="Amenazas del rival">
                     {analysis.threatSuggestions.map((s, i) => (
@@ -850,7 +852,7 @@ const App: React.FC = () => {
         </main>
       </div>
 
-      {view === 'play' && showExport && <ExportModal pgn={pgn} fen={game.fen()} onClose={() => setShowExport(false)} />}
+      {view === 'play' && showExport && <ExportModal pgn={pgn} fen={fen} onClose={() => setShowExport(false)} />}
     </>
   );
 };

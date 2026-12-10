@@ -1,6 +1,7 @@
 import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
 import { Chess } from 'chess.js';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -87,9 +88,29 @@ export class EngineUnavailableError extends Error {
   }
 }
 
+/** Todos los motores tienen la cola llena: el servidor está saturado. */
+export class EngineBusyError extends Error {
+  constructor() {
+    super('El servidor está muy ocupado en este momento. Probá de nuevo en unos segundos.');
+    this.name = 'EngineBusyError';
+  }
+}
+
 // Si el motor se cierra esta cantidad de veces seguidas sin llegar a estar
 // listo, no tiene sentido seguir reintentando (binario incompatible, etc.).
 const MAX_FAILED_STARTS = 3;
+
+const envInt = (name: string, fallback: number) => {
+  const n = parseInt(process.env[name] ?? '', 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
+// Pedidos en espera por motor. Pasado esto se responde 503 enseguida en vez
+// de acumular requests que van a tardar minutos (o vencer en el cliente).
+const MAX_QUEUE = envInt('STOCKFISH_MAX_QUEUE', 64);
+// Una búsqueda nunca debería tardar esto (la más larga es movetime 1500 ms o
+// depth 12). Si pasa, el motor se colgó: se reinicia y el pedido se resuelve.
+const JOB_TIMEOUT_MS = envInt('STOCKFISH_JOB_TIMEOUT_MS', 15_000);
 
 export class StockfishService {
   // Prioridad: variable de entorno STOCKFISH_PATH > ruta por plataforma
@@ -107,6 +128,7 @@ export class StockfishService {
   // así ninguna promesa queda sin resolver.
   private queue: Job[] = [];
   private current: Job | null = null;
+  private watchdog: NodeJS.Timeout | null = null;
   // Última línea "info ... multipv N ..." por índice de multipv (1..3)
   private currentPV = new Map<number, string>();
 
@@ -125,6 +147,16 @@ export class StockfishService {
 
   get available(): boolean {
     return this.unavailableReason === null;
+  }
+
+  /** Pedidos en curso + en espera (lo usa el pool para repartir carga). */
+  get load(): number {
+    return this.queue.length + (this.current ? 1 : 0);
+  }
+
+  /** Lugares libres en la cola (0 si el motor no está disponible). */
+  get freeSlots(): number {
+    return this.available ? Math.max(0, MAX_QUEUE - this.queue.length) : 0;
   }
 
   private markUnavailable(reason: string) {
@@ -186,6 +218,7 @@ export class StockfishService {
     this.process.on('close', (code) => {
       const wasReady = this.ready;
       this.ready = false;
+      this.clearWatchdog();
       // El pedido en curso no va a recibir bestmove: lo resolvemos vacío
       // para no dejar la request HTTP colgada. La cola se procesa al reiniciar.
       const job = this.current;
@@ -255,6 +288,7 @@ export class StockfishService {
     }
 
     if (line.startsWith('bestmove')) {
+      this.clearWatchdog();
       const job = this.current;
       const lines = [...this.currentPV.entries()]
         .sort(([a], [b]) => a - b)
@@ -289,6 +323,20 @@ export class StockfishService {
     this.applyOptions(job.options);
     this.write(`position fen ${job.fen}`);
     this.write(`go ${job.go}`);
+
+    // Motor colgado: lo matamos. El handler de 'close' resuelve este pedido
+    // vacío (la request no queda colgada) y reinicia el proceso.
+    this.watchdog = setTimeout(() => {
+      if (this.current !== job) return;
+      console.error(`[Stockfish] la búsqueda superó ${JOB_TIMEOUT_MS} ms: reiniciando el motor.`);
+      this.process?.kill();
+    }, JOB_TIMEOUT_MS);
+    this.watchdog.unref();
+  }
+
+  private clearWatchdog() {
+    if (this.watchdog) clearTimeout(this.watchdog);
+    this.watchdog = null;
   }
 
   private search(fen: string, go: string, options: EngineOptions): Promise<SearchResult> {
@@ -299,6 +347,9 @@ export class StockfishService {
     }
     if (this.unavailableReason) {
       return Promise.reject(new EngineUnavailableError('El motor de ajedrez no está disponible en el servidor.'));
+    }
+    if (this.queue.length >= MAX_QUEUE) {
+      return Promise.reject(new EngineBusyError());
     }
     return new Promise((resolve, reject) => {
       this.queue.push({ fen, go, options, resolve, reject });
@@ -343,6 +394,13 @@ export class StockfishService {
   }
 
   shutdown() {
+    // Marcarlo no disponible evita que el handler de 'close' lo reinicie
+    this.unavailableReason ??= 'apagado';
+    this.ready = false;
+    const err = new EngineUnavailableError('El servidor se está apagando.');
+    for (const job of this.queue) job.reject(err);
+    this.queue = [];
+    this.clearWatchdog();
     this.write('quit');
     this.process?.kill();
   }
@@ -384,5 +442,73 @@ export class StockfishService {
     // Se respeta el orden de multipv: Stockfish ya las ordena de mejor a peor
     // para el bando que mueve (ordenar por número rompía con negras y con mates).
     return suggestions;
+  }
+}
+
+/**
+ * Varios procesos de Stockfish atendiendo en paralelo. Cada proceso analiza de
+ * a una posición (protocolo UCI), así que con un solo motor los pedidos de
+ * todos los usuarios hacen fila. El pool reparte cada pedido al motor con
+ * menos carga.
+ *
+ * Tamaño: STOCKFISH_POOL_SIZE (por defecto 2, o 1 si la máquina tiene un solo
+ * núcleo). Cada motor usa un núcleo mientras busca: no conviene pasar la
+ * cantidad de núcleos disponibles.
+ */
+export class StockfishPool {
+  private engines: StockfishService[];
+
+  constructor(size = envInt('STOCKFISH_POOL_SIZE', Math.min(2, os.availableParallelism()))) {
+    const n = Math.max(1, Math.min(16, size));
+    console.log(`[Stockfish] pool de ${n} motor${n === 1 ? '' : 'es'}`);
+    this.engines = Array.from({ length: n }, () => new StockfishService());
+  }
+
+  get available(): boolean {
+    return this.engines.some(e => e.available);
+  }
+
+  /** Pedidos en curso + en espera, sumando todos los motores. */
+  get load(): number {
+    return this.engines.reduce((sum, e) => sum + e.load, 0);
+  }
+
+  get size(): number {
+    return this.engines.length;
+  }
+
+  /**
+   * Admisión atómica: si un pedido necesita varias búsquedas (/analyze hace
+   * dos), o entran todas o ninguna. Si no, con la cola llena entraba la
+   * primera, se rechazaba la segunda y la primera quedaba ocupando el motor
+   * para un pedido que ya había fallado.
+   * Lanza EngineBusyError si no hay lugar (y no tira nada si el motor no
+   * está disponible: eso lo informa analyze/getMove con su propio error).
+   */
+  reserve(jobs: number): void {
+    if (!this.available) return;
+    const free = this.engines.reduce((sum, e) => sum + e.freeSlots, 0);
+    if (free < jobs) throw new EngineBusyError();
+  }
+
+  private pick(): StockfishService {
+    let best: StockfishService | null = null;
+    for (const e of this.engines) {
+      if (e.available && (!best || e.load < best.load)) best = e;
+    }
+    // Ninguno disponible: cualquiera rechaza con el error correcto
+    return best ?? this.engines[0];
+  }
+
+  analyze(fen: string, depth = 12): Promise<Suggestion[]> {
+    return this.pick().analyze(fen, depth);
+  }
+
+  getMove(fen: string, level: number): Promise<string | null> {
+    return this.pick().getMove(fen, level);
+  }
+
+  shutdown() {
+    for (const e of this.engines) e.shutdown();
   }
 }

@@ -1,5 +1,3 @@
-@import "tailwindcss";
-
 /* ─── TOKENS ──────────────────────────────────────────────────────────────── */
 :root {
   --gold:        #c9a84c;
@@ -28,16 +26,47 @@
   --shadow-card: 0 4px 24px rgba(0,0,0,.45);
   --shadow-focus:0 0 0 3px var(--gold-glow), 0 0 0 1px var(--gold-dim);
 
-  /* Tablero: más chico en mobile para que entre en iPhone 11 (390px wide)
-     descontamos eval-bar (22px) + gap (8px) + padding (2×12px) = 54px */
   --eval-w:      18px;
   --board-gap:   8px;
   --board-pad:   12px;
-  --board-size:  calc(100vw - var(--eval-w) - var(--board-gap) - var(--board-pad) * 2);
+  --header-h:    56px;
+  --controls-h:  64px;
+  --safe-l:      env(safe-area-inset-left, 0px);
+  --safe-r:      env(safe-area-inset-right, 0px);
+  --safe-b:      env(safe-area-inset-bottom, 0px);
+
+  /* Tablero (una columna, celular parado): todo el ancho menos barra de
+     evaluación y márgenes, sin pasar del alto visible ni de 640px. */
+  --board-size: max(240px, min(
+    calc(100vw - var(--eval-w) - var(--board-gap) - var(--board-pad) * 2 - var(--safe-l) - var(--safe-r)),
+    calc(100dvh - var(--header-h) - var(--controls-h) - 1.5rem),
+    640px
+  ));
+}
+
+/* Dos columnas (escritorio, tablet o celular acostado): el tablero ocupa
+   hasta ~la mitad del ancho y siempre entra en el alto de la pantalla. */
+@media (min-width: 860px), (min-width: 640px) and (orientation: landscape) {
+  :root {
+    --board-size: max(240px, min(
+      calc(100dvh - var(--header-h) - var(--controls-h) - 2.5rem),
+      52vw,
+      600px
+    ));
+  }
 }
 
 /* ─── RESET ───────────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* Lo mínimo del preflight de Tailwind del que dependía el diseño
+   (Tailwind no se usaba para nada más y se quitó). */
+*, *::before, *::after { border: 0 solid; }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; background: transparent; }
+h1, h2, h3, h4, h5, h6 { font-size: inherit; font-weight: inherit; }
+ol, ul { list-style: none; }
+a { color: inherit; text-decoration: inherit; }
+img, svg, video { display: block; vertical-align: middle; }
+button:disabled { cursor: default; }
 
 /* ─── ACCESIBILIDAD ───────────────────────────────────────────────────────── */
 .sr-only {
@@ -85,7 +114,12 @@ body {
   line-height: 1.55;
   -webkit-user-select: none;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
+
+button { cursor: pointer; touch-action: manipulation; }
 
 p, label, .chat-bubble__text, .panel-body {
   -webkit-user-select: text;
@@ -95,14 +129,17 @@ p, label, .chat-bubble__text, .panel-body {
 /* ─── APP SHELL ───────────────────────────────────────────────────────────── */
 .app-shell {
   display: flex; flex-direction: column; min-height: 100dvh;
-  max-width: 1100px; margin: 0 auto;
+  max-width: 1240px; margin: 0 auto;
 }
 
 /* ─── HEADER ──────────────────────────────────────────────────────────────── */
 .app-header {
   display: flex; align-items: center; gap: .75rem;
-  padding: .75rem var(--board-pad);
-  background: var(--bg-1);
+  min-height: var(--header-h);
+  padding: .5rem calc(var(--board-pad) + var(--safe-r)) .5rem calc(var(--board-pad) + var(--safe-l));
+  background: color-mix(in srgb, var(--bg-1) 88%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
   position: sticky; top: 0; z-index: 200;
 }
@@ -111,7 +148,18 @@ p, label, .chat-bubble__text, .panel-body {
 
 .app-header__title {
   font-size: 1rem; font-weight: 600; color: var(--gold);
-  letter-spacing: .06em; flex: 1;
+  letter-spacing: .06em; flex: 1; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* Celular: solo íconos en las pestañas y en el selector de coach */
+@media (max-width: 520px) {
+  .app-header { gap: .5rem; }
+  .header-settings__name { display: none; }
+  .header-settings__trigger { padding: .35rem .5rem; }
+}
+@media (max-width: 380px) {
+  .app-header__title { font-size: .9rem; letter-spacing: .02em; }
 }
 
 /* ─── HEADER SETTINGS DROPDOWN ───────────────────────────────────────────── */
@@ -137,10 +185,11 @@ p, label, .chat-bubble__text, .panel-body {
 
 .header-settings__dropdown {
   position: absolute; top: calc(100% + 6px); right: 0;
-  min-width: 220px;
+  min-width: 220px; max-width: calc(100vw - 2 * var(--board-pad));
+  max-height: calc(100dvh - var(--header-h) - 1rem); overflow-y: auto;
   background: var(--bg-2); border: 1px solid var(--border);
   border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
-  z-index: 300; overflow: hidden;
+  z-index: 300;
   animation: slideDown .18s ease both;
 }
 
@@ -184,31 +233,43 @@ p, label, .chat-bubble__text, .panel-body {
 /* ─── MAIN LAYOUT ─────────────────────────────────────────────────────────── */
 .app-main {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "board" "controls" "side";
-  padding: .875rem var(--board-pad) 2rem;
+  padding: .75rem calc(var(--board-pad) + var(--safe-r)) calc(2rem + var(--safe-b)) calc(var(--board-pad) + var(--safe-l));
   gap: 0;
 }
 
-@media (min-width: 860px) {
+@media (min-width: 860px), (min-width: 640px) and (orientation: landscape) {
   .app-main {
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-areas: "board side" "controls side";
     gap: 0 1.25rem;
     align-items: start;
-    padding: 1.25rem 1.5rem 2rem;
+    padding-top: 1.25rem;
+    padding-left: calc(1.5rem + var(--safe-l));
+    padding-right: calc(1.5rem + var(--safe-r));
   }
+  /* El panel lateral acompaña al tablero al scrollear */
+  .side-panel { position: sticky; top: calc(var(--header-h) + 1rem); }
+}
+
+.view-loading {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; justify-content: center; gap: .5rem;
+  padding: 3rem 1rem; color: var(--text-2); font-size: .875rem;
 }
 
 /* ─── TABLERO ─────────────────────────────────────────────────────────────── */
 .board-section {
   grid-area: board;
   display: flex; gap: var(--board-gap);
-  align-items: flex-start;
+  align-items: flex-start; justify-content: center;
 }
 
 .board-wrapper {
+  position: relative;
   width: var(--board-size);
+  aspect-ratio: 1;
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 2px solid var(--border);
@@ -216,9 +277,79 @@ p, label, .chat-bubble__text, .panel-body {
   flex-shrink: 0;
 }
 
-/* Desktop: tablero con tamaño fijo razonable */
-@media (min-width: 860px) {
-  :root { --board-size: min(46vw, 480px); }
+.board-wrapper--dimmed { opacity: .85; pointer-events: none; }
+.board-wrapper--dimmed::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(transparent, rgba(8, 15, 28, .15));
+}
+
+/* ─── SELECTOR DE CORONACIÓN ──────────────────────────────────────────────── */
+/* Vive DENTRO del tablero y se centra en él: entra en cualquier pantalla. */
+.promotion-overlay {
+  position: absolute; inset: 0; z-index: 50;
+  display: flex; align-items: center; justify-content: center;
+  padding: 4%;
+  background: rgba(8, 15, 28, .55);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  animation: fadeIn .12s ease both;
+}
+
+.promotion-picker {
+  width: min(100%, 360px);
+  display: flex; flex-direction: column; align-items: stretch; gap: .6rem;
+  padding: clamp(.6rem, 3%, 1rem);
+  background: var(--bg-2); border: 1px solid var(--gold-dim);
+  border-radius: var(--radius-lg); box-shadow: 0 16px 48px rgba(0,0,0,.6);
+  animation: fadeUp .16s ease both;
+}
+
+.promotion-picker__title {
+  text-align: center;
+  font-size: .65rem; font-weight: 700; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--gold);
+}
+
+.promotion-picker__options {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem;
+}
+
+.promotion-picker__option {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem;
+  aspect-ratio: 1; min-height: 56px;
+  border-radius: var(--radius-md);
+  background: var(--bg-3); border: 1px solid var(--border);
+  transition: background .12s, border-color .12s, transform .1s;
+}
+.promotion-picker__option:hover,
+.promotion-picker__option:focus-visible { background: var(--bg-0); border-color: var(--gold); }
+.promotion-picker__option:active { transform: scale(.94); }
+
+.promotion-picker__glyph {
+  font-size: clamp(1.9rem, 9vw, 2.6rem); line-height: 1;
+  font-family: 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'DejaVu Sans', 'Apple Symbols', serif;
+  font-variant-emoji: text;
+}
+.promotion-picker__option--w .promotion-picker__glyph {
+  color: #f8fafc;
+  text-shadow: 0 0 1px #0f172a, 0 1px 2px rgba(0,0,0,.8);
+}
+.promotion-picker__option--b .promotion-picker__glyph {
+  color: #0f172a;
+  text-shadow: 0 0 1px #e2e8f0, 0 0 3px rgba(226,232,240,.55);
+}
+
+.promotion-picker__label { font-size: .65rem; color: var(--text-2); }
+
+.promotion-picker__cancel {
+  align-self: center; padding: .35rem .9rem;
+  font-size: .75rem; color: var(--text-2);
+  border-radius: var(--radius-sm);
+}
+.promotion-picker__cancel:hover { color: var(--text-0); background: var(--bg-3); }
+
+@media (max-width: 380px) {
+  .promotion-picker__label { display: none; }
 }
 
 /* ─── BARRA DE EVALUACIÓN ─────────────────────────────────────────────────── */
@@ -610,11 +741,6 @@ p, label, .chat-bubble__text, .panel-body {
   text-align: center;
 }
 
-/* Tablero bloqueado durante turno de la PC */
-.board-wrapper--disabled {
-  opacity: .85;
-  pointer-events: none;
-}
 
 /* ─── HIGH CONTRAST ───────────────────────────────────────────────────────── */
 @media (forced-colors: active) {
@@ -624,9 +750,17 @@ p, label, .chat-bubble__text, .panel-body {
   }
 }
 
-/* ─── AGREGAR AL FINAL DE index.css ─────────────────────────────────────── */
-
 /* Fila de sugerencia — variante amenaza */
+.suggestion-list { margin-bottom: .5rem; }
+
+.threats-heading {
+  display: flex; align-items: center; gap: .4rem;
+  margin-bottom: .35rem; padding-top: .25rem;
+  border-top: 1px solid var(--border);
+  color: rgba(255, 80, 80, .85);
+  font-size: .6rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+}
+
 .suggestion-row--threat {
   background: rgba(255, 80, 80, 0.06);
   border-color: rgba(255, 80, 80, 0.18);
@@ -903,3 +1037,41 @@ p, label, .chat-bubble__text, .panel-body {
 .online-confirm { font-size: .82rem; color: var(--text-1); margin-right: .2rem; }
 .online-danger { color: var(--danger); border-color: var(--danger); }
 .online-danger:hover { background: var(--danger-bg) !important; color: var(--danger) !important; }
+
+/* ─── CELULAR Y PANTALLAS TÁCTILES ───────────────────────────────────────── */
+/* iOS hace zoom al enfocar un input con letra < 16px: lo evitamos. */
+@media (max-width: 860px), (pointer: coarse) {
+  .chat-panel__input, .online-field__input, .online-invite__link { font-size: 16px; }
+}
+
+/* Dedo ≠ mouse: áreas táctiles de ~40px o más (recomendación WCAG / HIG). */
+@media (pointer: coarse) {
+  .btn-icon { width: 44px; height: 44px; }
+  .btn-secondary, .btn-primary { min-height: 40px; }
+  .view-tabs__tab { min-height: 36px; padding-inline: .8rem; }
+  .header-settings__trigger { min-height: 40px; }
+  .header-settings__option { min-height: 44px; }
+  .color-picker__option, .opening-chip { min-height: 36px; padding-inline: .8rem; }
+  .move-chip { min-height: 32px; padding: .3rem .55rem; }
+  .mode-switch__option { min-height: 40px; }
+  .modal__close { width: 36px; height: 36px; }
+  .chat-panel__send { width: 38px; height: 38px; }
+  .arrow-toggle__label { min-height: 28px; }
+
+  /* Sin hover real: evitamos estados "pegados" después de tocar */
+  .suggestion-row:hover { background: none; border-color: transparent; }
+}
+
+/* Celulares chicos: un poco menos de aire */
+@media (max-width: 480px) {
+  .board-controls { gap: .3rem; }
+  .board-controls__step { min-width: 3.75rem; }
+  .side-panel { gap: .6rem; }
+  .online-card { padding: 1.1rem; }
+  .online-lobby { padding-top: .5rem; }
+  .color-picker { flex-wrap: wrap; }
+  .online-invite__row { flex-wrap: wrap; }
+  .online-invite__link { flex-basis: 100%; order: 3; }
+  .modal-backdrop { align-items: flex-end; padding: 0; }
+  .modal { max-width: none; border-radius: var(--radius-lg) var(--radius-lg) 0 0; padding-bottom: var(--safe-b); }
+}

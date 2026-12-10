@@ -4,8 +4,8 @@
 // abre ocupa el otro color. El servidor valida las jugadas y manda el estado
 // completo por WebSocket; acá solo se muestra y se envían las acciones.
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { Chessboard } from 'react-chessboard';
 import { Chess, type Square } from 'chess.js';
+import Board, { type PromotionPiece } from './Board';
 import {
   Link2, Copy, Check, Flag, Handshake, RotateCcw, LogOut, Users, Loader2,
   WifiOff, Circle, Plus,
@@ -84,8 +84,6 @@ function resultText(result: NonNullable<RoomState['result']>, state: RoomState):
   };
   return `Tablas ${why[reason]}.`;
 }
-
-const LAST_MOVE_STYLE = { background: 'rgba(201, 168, 76, 0.32)' };
 
 // ─── Componente principal: lobby o sala ──────────────────────────────────────
 const OnlineGame: React.FC = () => {
@@ -295,13 +293,9 @@ const OnlineRoom: React.FC<{
   const rival = you ? state?.players[other(you)] ?? null : null;
   const canMove = conn === 'open' && !!you && !over && turn === you && !pendingFen && !!rival;
 
-  const onDrop = useCallback((from: string, to: string, piece?: string): boolean => {
+  const onMove = useCallback((from: Square, to: Square, promotion?: PromotionPiece): boolean => {
     if (!canMove) return false;
     const game = new Chess(fen);
-    const moving = game.get(from as Square);
-    const isPromotion = moving?.type === 'p' && (to[1] === '8' || to[1] === '1');
-    const chosen = piece?.[1]?.toLowerCase();
-    const promotion = isPromotion ? (chosen && 'qrbn'.includes(chosen) ? chosen : 'q') : undefined;
     try {
       game.move({ from, to, promotion });
     } catch {
@@ -312,12 +306,8 @@ const OnlineRoom: React.FC<{
     return true;
   }, [canMove, fen, send]);
 
-  const squareStyles = useMemo(() => {
-    const styles: Record<string, React.CSSProperties> = {};
-    const lm = pendingFen ? null : state?.lastMove;
-    if (lm) { styles[lm.from] = LAST_MOVE_STYLE; styles[lm.to] = LAST_MOVE_STYLE; }
-    return styles;
-  }, [state?.lastMove, pendingFen]);
+  const lastMove = pendingFen ? null : state?.lastMove ?? null;
+  const inCheck  = useMemo(() => new Chess(fen).inCheck(), [fen]);
 
   const link = roomLink(roomId);
   const copyLink = async () => {
@@ -365,7 +355,7 @@ const OnlineRoom: React.FC<{
   else if (!you) status = `Estás mirando la partida. Juegan las ${COLOR_NAME[turn]}.`;
   else if (!rival) status = 'Esperando a tu rival. Pasale el link.';
   else if (pendingFen) status = 'Enviando jugada…';
-  else if (turn === you) status = new Chess(fen).inCheck() ? '¡Jaque! Te toca.' : 'Te toca.';
+  else if (turn === you) status = inCheck ? '¡Jaque! Te toca.' : 'Te toca.';
   else status = `Le toca a ${rival.name}.`;
 
   const opponentOffersDraw = !!you && state?.drawOffer === other(you);
@@ -377,20 +367,14 @@ const OnlineRoom: React.FC<{
   return (
     <>
       <section className="board-section" aria-label="Tablero de la partida en línea">
-        <div className={`board-wrapper${conn !== 'open' ? ' board-wrapper--disabled' : ''}`}>
-          <Chessboard
-            position={fen}
-            onPieceDrop={onDrop}
-            boardOrientation={you === 'b' ? 'black' : 'white'}
-            arePiecesDraggable={canMove}
-            isDraggablePiece={({ piece }) => piece[0] === you}
-            customSquareStyles={squareStyles}
-            customDarkSquareStyle={{ backgroundColor: '#334155' }}
-            customLightSquareStyle={{ backgroundColor: '#94a3b8' }}
-            animationDuration={200}
-            arePremovesAllowed={false}
-          />
-        </div>
+        <Board
+          fen={fen}
+          orientation={you === 'b' ? 'b' : 'w'}
+          movable={canMove ? you : null}
+          onMove={onMove}
+          lastMove={lastMove}
+          dimmed={conn !== 'open'}
+        />
       </section>
 
       <nav className="board-controls" aria-label="Acciones de la partida">

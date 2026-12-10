@@ -1,19 +1,55 @@
 import 'dotenv/config';
+import type { IncomingMessage } from 'node:http';
 import express from 'express';
 import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
-import { Chess } from 'chess.js';
-import { StockfishService, EngineUnavailableError, type Suggestion } from './services/StockfishService.js';
-import { createRoom, attachOnline, TooManyRoomsError } from './online.js';
+import { StockfishPool, EngineUnavailableError, EngineBusyError, type Suggestion } from './services/StockfishService.js';
+import { createRoom, attachOnline, onlineStats, TooManyRoomsError } from './online.js';
+import { LruCache, memoizeAsync } from './cache.js';
+import {
+  clip, parseFen, parseMoves, parsePlayerColor, parseOpening, parseSan, getRivalFen,
+  type Color, type PlayedMove, type StudyContext,
+} from './validation.js';
 
 const app = express();
+app.disable('x-powered-by');
+
+// Cabeceras de seguridad (la API solo devuelve JSON: nada se debería
+// interpretar como HTML ni embeberse en otra página).
+app.use((_req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Resource-Policy': 'same-site',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+  });
+  next();
+});
 
 // Detrás de un proxy (Render, etc.) la IP real viene en X-Forwarded-For.
 // Sin esto el rate limit vería a todos los usuarios como una sola IP.
 // TRUST_PROXY = cantidad de proxies delante del servidor (0 = ninguno), o un
 // valor de Express como "loopback" (lo usa npm run share: túnel → Vite → backend).
-const trustProxy = process.env.TRUST_PROXY ?? '1';
-app.set('trust proxy', /^\d+$/.test(trustProxy) ? parseInt(trustProxy, 10) : trustProxy);
+const trustProxyRaw = process.env.TRUST_PROXY ?? '1';
+const trustProxy: number | string = /^\d+$/.test(trustProxyRaw) ? parseInt(trustProxyRaw, 10) : trustProxyRaw;
+app.set('trust proxy', trustProxy);
+
+// IP real de una conexión WebSocket (no pasa por Express, así que no hay
+// req.ip). Misma regla que TRUST_PROXY: N saltos de proxy, o "loopback".
+const isLoopback = (ip: string) => /^(::1|127\.|::ffff:127\.)/.test(ip);
+function clientIp(req: IncomingMessage): string {
+  const forwarded = String(req.headers['x-forwarded-for'] ?? '')
+    .split(',').map(s => s.trim()).filter(Boolean).reverse();
+  const chain = [req.socket.remoteAddress ?? '', ...forwarded];
+  if (typeof trustProxy === 'number') return chain[Math.min(trustProxy, chain.length - 1)];
+  if (trustProxy === 'loopback') {
+    let i = 0;
+    while (i < chain.length - 1 && isLoopback(chain[i])) i++;
+    return chain[i];
+  }
+  return chain[0];
+}
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? 'http://localhost:5173')
   .split(',')
   .map(o => o.trim());
@@ -38,6 +74,20 @@ const envInt = (name: string, fallback: number) => {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
 
+// Healthcheck (load balancer, monitoreo, pruebas de carga): sin rate limit
+const stockfish = new StockfishPool();
+const startedAt = Date.now();
+app.get('/health', (_req, res) => {
+  const ok = stockfish.available;
+  res.status(ok ? 200 : 503).json({
+    ok,
+    uptimeSec: Math.round((Date.now() - startedAt) / 1000),
+    engine: { available: ok, engines: stockfish.size, load: stockfish.load },
+    online: onlineStats(),
+    memoryMb: Math.round(process.memoryUsage().rss / 1_048_576),
+  });
+});
+
 // General: protege a Stockfish de floods (todas las rutas)
 app.use(rateLimit({
   windowMs: 60_000,
@@ -47,6 +97,15 @@ app.use(rateLimit({
   message: { error: 'Demasiadas solicitudes. Esperá un momento.' },
 }));
 
+// Crear salas: cada una ocupa memoria hasta que vence, así que pocas por IP
+const roomsLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: envInt('ROOMS_RATE_LIMIT_PER_MIN', 10),
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Creaste muchas partidas seguidas. Esperá un minuto.' },
+});
+
 // Coach (LLM): cuida la cuota de Groq
 const coachLimiter = rateLimit({
   windowMs: 60_000,
@@ -55,8 +114,6 @@ const coachLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Le hiciste muchas consultas al coach seguidas. Esperá un minuto y probá de nuevo.' },
 });
-
-const stockfish = new StockfishService();
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY || '';
 const GROQ_TIMEOUT_MS = envInt('GROQ_TIMEOUT_MS', 20_000);
@@ -96,6 +153,20 @@ const personalities: Record<string, {
 };
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
+
+/** Id de coach válido (Object.hasOwn: "constructor" o "__proto__" no cuentan). */
+const parseCoachId = (input: unknown): string =>
+  typeof input === 'string' && Object.hasOwn(personalities, input) ? input : 'magnus';
+
+/** Errores del motor → respuesta HTTP. 503 = probá de nuevo más tarde. */
+function sendEngineError(res: express.Response, label: string, error: unknown, fallback: string) {
+  if (error instanceof EngineUnavailableError || error instanceof EngineBusyError) {
+    if (error instanceof EngineBusyError) res.set('Retry-After', '5');
+    return res.status(503).json({ error: error.message });
+  }
+  console.error(`[${label}] Error:`, error instanceof Error ? error.message : error);
+  return res.status(500).json({ error: fallback });
+}
 
 async function callGroq(
   messages: { role: string; content: string }[],
@@ -148,133 +219,33 @@ async function tryCallGroq(
 const COACH_UNAVAILABLE_MSG =
   'El coach no está disponible en este momento. Probá de nuevo en unos segundos.';
 
-// ─── VALIDACIÓN DE ENTRADA ────────────────────────────────────────────────────
-// El FEN termina en el stdin de Stockfish (`position fen ...`): un salto de
-// línea permitiría inyectar comandos UCI. Solo aceptamos FENs que chess.js
-// parsea, y usamos SU serialización (nunca el string crudo del cliente).
-function parseFen(input: unknown): string | null {
-  if (typeof input !== 'string' || input.length > 100) return null;
-  if (/[^\x20-\x7E]/.test(input)) return null; // control chars, \n, \r, unicode
-  try {
-    return new Chess(input).fen();
-  } catch {
-    return null;
-  }
-}
-
-type Color = 'w' | 'b';
-interface PlayedMove { san: string; color: Color; }
-
-/**
- * Lista de jugadas SAN desde la posición inicial. Se reproduce UNA vez con
- * chess.js (valida cada jugada y obtiene el color). Si alguna es ilegal, o si
- * no termina en `fen`, el historial se descarta: mejor sin historial que uno
- * que contradiga el tablero.
- */
-function parseMoves(input: unknown, fen: string): PlayedMove[] | null {
-  if (!Array.isArray(input) || input.length > 600) return null;
-  const game = new Chess();
-  const result: PlayedMove[] = [];
-  for (const san of input) {
-    if (typeof san !== 'string' || san.length > 10) return null;
-    try {
-      const m = game.move(san);
-      result.push({ san: m.san, color: m.color });
-    } catch {
-      return null;
-    }
-  }
-  // Comparamos tablero + turno (los contadores de jugadas pueden diferir)
-  const key = (f: string) => f.split(' ').slice(0, 2).join(' ');
-  return key(game.fen()) === key(fen) ? result : null;
-}
-
-/** 'w' | 'b' si el usuario juega contra la PC con ese color; null = análisis libre. */
-function parsePlayerColor(input: unknown): Color | null {
-  return input === 'w' || input === 'b' ? input : null;
-}
-
-/** Apertura que el jugador está estudiando (sección "Aperturas"). */
-interface StudyContext { name: string; side: Color; line: string; }
-
-function parseOpening(input: any): StudyContext | null {
-  if (!input || typeof input !== 'object') return null;
-  const side = parsePlayerColor(input.side);
-  // Solo letras, números y puntuación simple: el nombre va dentro del prompt
-  const name = clip(input.name, 80).replace(/[^\p{L}\p{N} ()\-–.,]/gu, '').trim();
-  if (!side || !name || !Array.isArray(input.line) || input.line.length > 60) return null;
-
-  // La línea de referencia se valida igual que el historial: reproduciéndola
-  const game = new Chess();
-  let text = '';
-  for (const [i, san] of (input.line as unknown[]).entries()) {
-    if (typeof san !== 'string' || san.length > 10) return null;
-    try {
-      const m = game.move(san);
-      text += (i % 2 === 0 ? `${i / 2 + 1}.` : '') + m.san + ' ';
-    } catch {
-      return null;
-    }
-  }
-  return { name, side, line: text.trim() };
-}
-
-const clip = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
-
 // ─── CACHÉS ───────────────────────────────────────────────────────────────────
-// LRU simple sobre Map (mantiene orden de inserción).
-class LruCache<V> {
-  private map = new Map<string, V>();
-  constructor(private max: number) {}
-  get(key: string): V | undefined {
-    const v = this.map.get(key);
-    if (v !== undefined) { this.map.delete(key); this.map.set(key, v); }
-    return v;
-  }
-  set(key: string, value: V) {
-    this.map.delete(key);
-    this.map.set(key, value);
-    if (this.map.size > this.max) this.map.delete(this.map.keys().next().value!);
-  }
-  delete(key: string) { this.map.delete(key); }
-}
-
 // Guardamos la PROMESA: dos pedidos simultáneos de la misma posición comparten
 // el mismo trabajo (p.ej. /analyze y /explain llegando juntos).
-const engineCache = new LruCache<Promise<Suggestion[]>>(2000);
+const engineCache = new LruCache<Promise<Suggestion[]>>(envInt('ENGINE_CACHE_SIZE', 5000));
 
-function analyzeCached(fen: string, depth: number): Promise<Suggestion[]> {
-  const key = `${depth}|${fen}`;
-  let p = engineCache.get(key);
-  if (!p) {
-    p = stockfish.analyze(fen, depth);
-    engineCache.set(key, p);
-    // Un análisis vacío (motor reiniciado) no se guarda
-    p.then(r => { if (r.length === 0) engineCache.delete(key); },
-           () => engineCache.delete(key));
-  }
-  return p;
-}
+// Un análisis vacío (motor reiniciado) no se guarda
+const analyzeCached = (fen: string, depth: number) =>
+  memoizeAsync(engineCache, `${depth}|${fen}`, () => stockfish.analyze(fen, depth), r => r.length > 0);
 
 async function analyzePosition(fen: string) {
-  const suggestions = await analyzeCached(fen, 12);
   const rivalFen = getRivalFen(fen);
-  const threatSuggestions = rivalFen ? await analyzeCached(rivalFen, 10) : [];
+  // Las búsquedas que no están en caché tienen que entrar todas juntas
+  const missing = [`12|${fen}`, rivalFen && `10|${rivalFen}`]
+    .filter((k): k is string => !!k && !engineCache.get(k)).length;
+  if (missing > 0) stockfish.reserve(missing);
+  // Con el pool de motores las dos búsquedas corren en paralelo
+  const [suggestions, threatSuggestions] = await Promise.all([
+    analyzeCached(fen, 12),
+    rivalFen ? analyzeCached(rivalFen, 10) : Promise.resolve([] as Suggestion[]),
+  ]);
   return { suggestions, threatSuggestions };
 }
 
 // Textos del coach por posición + coach. Solo se guardan respuestas exitosas.
-const coachCache = new LruCache<Promise<string | null>>(1000);
-
-function coachCached(key: string, produce: () => Promise<string | null>): Promise<string | null> {
-  let p = coachCache.get(key);
-  if (!p) {
-    p = produce();
-    coachCache.set(key, p);
-    p.then(r => { if (!r) coachCache.delete(key); }, () => coachCache.delete(key));
-  }
-  return p;
-}
+const coachCache = new LruCache<Promise<string | null>>(envInt('COACH_CACHE_SIZE', 2000));
+const coachCached = (key: string, produce: () => Promise<string | null>) =>
+  memoizeAsync(coachCache, key, produce, r => !!r);
 
 const colorName = (c: Color) => (c === 'w' ? 'Blancas' : 'Negras');
 
@@ -314,22 +285,6 @@ ${role}
 - Posición actual (FEN): ${fen}`;
 }
 
-// FEN con turno invertido para analizar amenazas del rival
-function getRivalFen(fen: string): string | null {
-  try {
-    const parts = fen.split(' ');
-    if (parts.length < 2) return null;
-    parts[1] = parts[1] === 'w' ? 'b' : 'w';
-    if (parts.length >= 5) parts[4] = '0';
-    const rivalFen = parts.join(' ');
-    const test = new Chess(rivalFen);
-    if (test.isCheck()) return null;
-    return rivalFen;
-  } catch {
-    return null;
-  }
-}
-
 // System prompt base — mismo para /analyze y /chat (coherencia garantizada)
 function buildCoachSystem(
   coachId: string,
@@ -363,10 +318,8 @@ app.post('/analyze', async (req, res) => {
 
   try {
     res.json(await analyzePosition(fen));
-  } catch (error: any) {
-    console.error('[/analyze] Error:', error.message);
-    if (error instanceof EngineUnavailableError) return res.status(503).json({ error: error.message });
-    res.status(500).json({ error: 'No se pudo analizar la posición' });
+  } catch (error) {
+    sendEngineError(res, '/analyze', error, 'No se pudo analizar la posición');
   }
 });
 
@@ -375,7 +328,7 @@ app.post('/explain', coachLimiter, async (req, res) => {
   const fen = parseFen(req.body?.fen);
   if (!fen) return res.status(400).json({ error: 'FEN inválido' });
 
-  const coachId    = personalities[req.body?.coachId] ? req.body.coachId as string : 'magnus';
+  const coachId    = parseCoachId(req.body?.coachId);
   const playerColor = parsePlayerColor(req.body?.playerColor);
   const moves      = parseMoves(req.body?.moves, fen);
   const coach      = personalities[coachId];
@@ -416,12 +369,12 @@ Como ${coach.name}, con tu estilo ${coach.style}, respondé con EXACTAMENTE 3 fr
 // ─── ENDPOINT 3: Comentario del movimiento de la PC (LLM) ─────────────────────
 app.post('/move-comment', coachLimiter, async (req, res) => {
   const fenAfter = parseFen(req.body?.fenAfter);
-  const moveSAN  = clip(req.body?.moveSAN, 10);
-  if (!fenAfter || !/^[A-Za-z0-9+#=\-]+$/.test(moveSAN)) {
+  const moveSAN  = parseSan(req.body?.moveSAN);
+  if (!fenAfter || !moveSAN) {
     return res.status(400).json({ error: 'Parámetros inválidos' });
   }
 
-  const coachId    = personalities[req.body?.coachId] ? req.body.coachId as string : 'magnus';
+  const coachId    = parseCoachId(req.body?.coachId);
   const moves      = parseMoves(req.body?.moves, fenAfter);
   const coach      = personalities[coachId];
   // Movió la PC → ahora le toca al jugador: su color es el del turno
@@ -462,7 +415,7 @@ app.post('/chat', coachLimiter, async (req, res) => {
   const question = clip(req.body?.question, 500).trim();
   if (!fen || !question) return res.status(400).json({ error: 'Parámetros inválidos' });
 
-  const coachId         = personalities[req.body?.coachId] ? req.body.coachId as string : 'magnus';
+  const coachId         = parseCoachId(req.body?.coachId);
   const playerColor     = parsePlayerColor(req.body?.playerColor);
   const moves           = parseMoves(req.body?.moves, fen);
   const lastExplanation = clip(req.body?.lastExplanation, 2000);
@@ -546,24 +499,23 @@ app.post('/move', async (req, res) => {
   const fen = parseFen(req.body?.fen);
   if (!fen) return res.status(400).json({ error: 'FEN inválido' });
 
-  const lvl = Math.max(1, Math.min(8, parseInt(req.body?.level) || 4));
+  const lvl = Math.max(1, Math.min(8, parseInt(String(req.body?.level), 10) || 4));
 
   try {
     // Sin caché: con Skill Level el motor elige con algo de azar, así la PC
     // no juega siempre igual en la misma posición.
+    stockfish.reserve(1);
     const move = await stockfish.getMove(fen, lvl);
     if (!move) return res.status(400).json({ error: 'No hay movimiento disponible' });
     res.json({ move });
-  } catch (error: any) {
-    console.error('[/move] Error:', error.message);
-    if (error instanceof EngineUnavailableError) return res.status(503).json({ error: error.message });
-    res.status(500).json({ error: 'No se pudo calcular el movimiento' });
+  } catch (error) {
+    sendEngineError(res, '/move', error, 'No se pudo calcular el movimiento');
   }
 });
 
 // ─── PARTIDAS ONLINE ──────────────────────────────────────────────────────────
 // Crea una sala; el resto (unirse, mover, chat) va por WebSocket en /ws.
-app.post('/rooms', (req, res) => {
+app.post('/rooms', roomsLimiter, (req, res) => {
   try {
     res.json({ id: createRoom(req.body?.color) });
   } catch (error: any) {
@@ -573,10 +525,39 @@ app.post('/rooms', (req, res) => {
   }
 });
 
-// ─── SERVIDOR ─────────────────────────────────────────────────────────────────
-const PORT = process.env.PORT ? parseInt(process.env.PORT) : 3000;
-const server = app.listen(PORT, () => console.log(`🚀 Backend corriendo en puerto ${PORT}`));
-attachOnline(server, isAllowedOrigin);
+// ─── ERRORES ──────────────────────────────────────────────────────────────────
+// Siempre JSON y sin stack traces: un JSON mal formado es 400, CORS es 403.
+app.use((_req, res) => { res.status(404).json({ error: 'No encontrado' }); });
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON inválido' });
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'Pedido demasiado grande' });
+  if (err?.message === 'CORS no permitido') return res.status(403).json({ error: 'Origen no permitido' });
+  console.error('[error]', err?.message ?? err);
+  res.status(500).json({ error: 'Error interno' });
+});
 
-process.on('SIGINT',  () => { stockfish.shutdown(); process.exit(0); });
-process.on('SIGTERM', () => { stockfish.shutdown(); process.exit(0); });
+// ─── SERVIDOR ─────────────────────────────────────────────────────────────────
+const PORT = envInt('PORT', 3000);
+const server = app.listen(PORT, () => console.log(`🚀 Backend corriendo en puerto ${PORT}`));
+// Conexiones keep-alive detrás de un proxy/load balancer: que el servidor no
+// las corte antes que el proxy (evita 502 intermitentes bajo carga).
+server.keepAliveTimeout = 65_000;
+server.headersTimeout = 66_000;
+server.requestTimeout = 60_000;
+const online = attachOnline(server, isAllowedOrigin, clientIp);
+
+// Apagado ordenado: deja de aceptar conexiones, cierra los sockets y los motores
+let shuttingDown = false;
+function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\n[${signal}] apagando…`);
+  online.close();
+  stockfish.shutdown();
+  server.close(() => process.exit(0));
+  server.closeIdleConnections();
+  setTimeout(() => process.exit(0), 5_000).unref();
+}
+process.on('SIGINT',  () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));

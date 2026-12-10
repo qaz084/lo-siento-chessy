@@ -5,8 +5,8 @@
 //   la línea. Si te desviás, la pieza vuelve y podés pedir pistas o
 //   preguntarle al coach qué principio estás olvidando.
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { Chessboard } from 'react-chessboard';
 import { Chess, type Square } from 'chess.js';
+import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
   Eye, EyeOff, HelpCircle, AlertTriangle, RotateCcw, Lightbulb,
@@ -61,8 +61,7 @@ function buildSteps(opening: Opening): { steps: Step[]; error: string | null } {
 }
 
 const NEXT_ARROW_COLOR = 'rgba(201, 168, 76, 0.85)';
-const LAST_MOVE_STYLE  = { background: 'rgba(201, 168, 76, 0.32)' };
-const HINT_STYLE       = { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' };
+const HINT_STYLE      = { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' };
 const RIVAL_DELAY_MS   = 700;
 
 const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
@@ -143,13 +142,9 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   }, [rivalTurn, step]);
 
   // Practicar: tu intento. Si coincide con la línea avanza; si no, la pieza vuelve.
-  const onDrop = useCallback((from: string, to: string, piece?: string): boolean => {
+  const onMove = useCallback((from: Square, to: Square, promotion?: PromotionPiece): boolean => {
     if (!myTurn || !next) return false;
     const game = new Chess(fen);
-    const moving = game.get(from as Square);
-    const isPromotion = moving?.type === 'p' && (to[1] === '8' || to[1] === '1');
-    const chosen = piece?.[1]?.toLowerCase();
-    const promotion = isPromotion ? (chosen && 'qrbn'.includes(chosen) ? chosen : 'q') : undefined;
 
     let san: string;
     try {
@@ -196,7 +191,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   }, [chatLog, loadingChat, fen, coachId, steps, step, current, opening]);
 
   // ─── Tablero ───────────────────────────────────────────────────────────────
-  const arrows = useMemo<[Square, Square, string][]>(() => {
+  const arrows = useMemo<BoardArrow[]>(() => {
     if (!next) return [];
     const visible = practicing ? (myTurn && hintLevel >= 2) : showNext;
     return visible ? [[next.from, next.to, NEXT_ARROW_COLOR]] : [];
@@ -204,10 +199,10 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
 
   const squareStyles = useMemo(() => {
     const styles: Record<string, React.CSSProperties> = {};
-    if (current) { styles[current.from] = LAST_MOVE_STYLE; styles[current.to] = LAST_MOVE_STYLE; }
     if (myTurn && next && hintLevel >= 1) styles[next.from] = HINT_STYLE;
     return styles;
-  }, [current, myTurn, next, hintLevel]);
+  }, [myTurn, next, hintLevel]);
+  const lastMove = useMemo(() => current && { from: current.from, to: current.to }, [current]);
 
   const whiteOpenings = OPENINGS.filter(o => o.side === 'w');
   const blackOpenings = OPENINGS.filter(o => o.side === 'b');
@@ -218,20 +213,16 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   return (
     <>
       <section className="board-section" aria-label="Tablero de la apertura">
-        <div className="board-wrapper">
-          <Chessboard
-            position={fen}
-            boardOrientation={opening.side === 'w' ? 'white' : 'black'}
-            arePiecesDraggable={myTurn}
-            isDraggablePiece={({ piece }) => piece[0] === opening.side}
-            onPieceDrop={onDrop}
-            customArrows={arrows}
-            customSquareStyles={squareStyles}
-            customDarkSquareStyle={{ backgroundColor: '#334155' }}
-            customLightSquareStyle={{ backgroundColor: '#94a3b8' }}
-            animationDuration={220}
-          />
-        </div>
+        <Board
+          fen={fen}
+          orientation={opening.side}
+          movable={myTurn ? opening.side : null}
+          onMove={onMove}
+          arrows={arrows}
+          squareStyles={squareStyles}
+          lastMove={lastMove}
+          animationDuration={220}
+        />
       </section>
 
       {practicing ? (
