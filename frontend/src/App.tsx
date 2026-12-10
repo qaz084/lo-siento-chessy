@@ -15,6 +15,8 @@ import { Collapsible, ChatPanel } from './ui';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import { roomFromUrl } from './onlineUrl';
 import MoveList from './MoveList';
+import ChessClock from './ChessClock';
+import { TIME_CONTROLS, timeControlById, tcLabel, quickTip, useChessClock, type TimeControl, type TipInput } from './clock';
 
 // Las otras secciones se cargan recién cuando se abren (bundle inicial más chico)
 const OpeningStudy = lazy(() => import('./OpeningStudy'));
@@ -38,6 +40,7 @@ import {
   User,
   AlertTriangle,
   Users,
+  Timer,
 } from 'lucide-react';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
@@ -180,7 +183,15 @@ const VsComputerPanel: React.FC<{
   enabled: boolean; level: number; onToggle: () => void;
   onLevelChange: (l: number) => void; isComputerTurn: boolean; gameOver: string | null;
   playerColor: Color; onColorChange: (c: Color) => void; coachLabel: string;
-}> = ({ enabled, level, onToggle, onLevelChange, isComputerTurn, gameOver, playerColor, onColorChange, coachLabel }) => (
+  timeControlId: string; onTimeControlChange: (id: string) => void;
+  /** Partida con reloj en curso: no se cambia el reloj ni el color. */
+  locked: boolean;
+}> = ({
+  enabled, level, onToggle, onLevelChange, isComputerTurn, gameOver, playerColor, onColorChange, coachLabel,
+  timeControlId, onTimeControlChange, locked,
+}) => {
+  const clockId = useId();
+  return (
   <div className="vs-computer-panel">
     <div className="vs-computer-panel__header">
       <div className="vs-computer-panel__title-row">
@@ -209,7 +220,7 @@ const VsComputerPanel: React.FC<{
         <div className="color-picker" role="radiogroup" aria-label="Color con el que jugás">
           <span className="color-picker__label"><User size={12} aria-hidden="true" /> Jugás con</span>
           {(['w', 'b'] as const).map(c => (
-            <button key={c} role="radio" aria-checked={playerColor === c}
+            <button key={c} role="radio" aria-checked={playerColor === c} disabled={locked}
               className={`color-picker__option${playerColor === c ? ' color-picker__option--active' : ''}`}
               onClick={() => onColorChange(c)}>
               <span className={`color-picker__swatch color-picker__swatch--${c}`} aria-hidden="true" />
@@ -217,6 +228,23 @@ const VsComputerPanel: React.FC<{
             </button>
           ))}
         </div>
+        <div className="time-control">
+          <label htmlFor={clockId} className="color-picker__label"><Timer size={12} aria-hidden="true" /> Reloj</label>
+          <select id={clockId} className="time-control__select" value={timeControlId} disabled={locked}
+            onChange={e => onTimeControlChange(e.target.value)}>
+            <option value="none">Sin reloj</option>
+            {TIME_CONTROLS.map(g => (
+              <optgroup key={g.group} label={g.group}>
+                {g.items.map(i => <option key={i.id} value={i.id}>{i.id} · {g.group}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+        <p className="time-control__hint">
+          {locked
+            ? 'Partida con reloj en curso: para cambiar el reloj o el color, reiniciá la partida.'
+            : 'Cambiar el reloj empieza una partida nueva.'}
+        </p>
         {isComputerTurn && !gameOver && (
           <div className="vs-computer-panel__thinking" role="status">
             <Loader2 size={12} className="spin" aria-hidden="true" />
@@ -227,7 +255,22 @@ const VsComputerPanel: React.FC<{
       </div>
     )}
   </div>
-);
+  );
+};
+
+/** ¿Le alcanza el material a `color` para dar mate? (si no, perder por tiempo es tablas) */
+function canStillWin(g: Chess, color: Color): boolean {
+  let minors = 0;
+  for (const row of g.board()) for (const c of row) {
+    if (!c || c.color !== color) continue;
+    if (c.type === 'p' || c.type === 'r' || c.type === 'q') return true;
+    if (c.type === 'n' || c.type === 'b') minors++;
+  }
+  return minors >= 2;
+}
+
+/** Puntaje de Stockfish (blancas) → peones para `color`. */
+const pawnsFor = (score: string, color: Color) => (color === 'w' ? 1 : -1) * scoreToPawns(score);
 
 // ─── COMPONENTE: ExportModal ──────────────────────────────────────────────────
 const ExportModal: React.FC<{ pgn: string; fen: string; onClose: () => void }> = ({ pgn, fen, onClose }) => {
@@ -410,6 +453,65 @@ const App: React.FC = () => {
   // activar/desactivar vs PC). Un /move que vuelve con otra versión se descarta.
   const boardVersionRef                     = useRef(0);
 
+  // ─── Partidas con reloj (solo vs Computadora) ──────────────────────────────
+  const [timeControlId, setTimeControlId]   = useState('none');
+  // timeControlById devuelve siempre el mismo objeto: referencia estable
+  const timeControl: TimeControl | null     = vsComputer ? timeControlById(timeControlId) : null;
+  const timed                               = !!timeControl;
+  const timeControlRef                      = useRef<TimeControl | null>(null);
+  useEffect(() => { timeControlRef.current = timeControl; }, [timeControl]);
+  // Por jugada (mismo índice que sanHistory): ms usados y evaluación posterior
+  const moveTimesRef                        = useRef<number[]>([]);
+  const evalsRef                            = useRef<(string | null)[]>([]);
+  const [quickTipText, setQuickTipText]     = useState<string | null>(null);
+  // Última jugada del jugador con su consejo: se corrige al llegar la evaluación
+  const lastTipRef                          = useRef<(TipInput & { ply: number }) | null>(null);
+  const [review, setReview]                 = useState<{ status: 'loading' | 'done' | 'error'; text: string } | null>(null);
+  const gameIdRef                           = useRef(0); // cambia al reiniciar: descarta repasos viejos
+
+  // Repaso del coach al terminar una partida con reloj (una sola llamada al LLM)
+  const requestReview = useCallback(async (result: string, flagged: Color | null = null) => {
+    const tc = timeControlRef.current;
+    const moves = sanHistoryRef.current;
+    if (!tc || moves.length < 2) return;
+    const gameId = gameIdRef.current;
+    setReview({ status: 'loading', text: '' });
+    try {
+      const res = await fetch(`${API_URL}/time-review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          coachId: coachIdRef.current, playerColor: playerColorRef.current, timeControl: tc,
+          moves, times: moveTimesRef.current.map(Math.round), evals: evalsRef.current, result, flagged,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (gameId !== gameIdRef.current) return;
+      setReview(res.ok && typeof data?.review === 'string'
+        ? { status: 'done', text: data.review }
+        : { status: 'error', text: typeof data?.error === 'string' ? data.error : 'No pude armar el repaso de la partida.' });
+    } catch {
+      if (gameId === gameIdRef.current) setReview({ status: 'error', text: 'No pude armar el repaso. Revisá la conexión con el servidor.' });
+    }
+  }, []);
+
+  // Se acabó el tiempo de `c`
+  const handleFlag = useCallback((c: Color) => {
+    boardVersionRef.current += 1; // descarta un /move en vuelo
+    computerMovingRef.current = false;
+    const winner: Color = c === 'w' ? 'b' : 'w';
+    const who = c === playerColorRef.current ? 'Se te acabó el tiempo' : 'A la computadora se le acabó el tiempo';
+    const text = canStillWin(gameRef.current, winner)
+      ? `${who}. Ganan ${winner === 'w' ? 'Blancas' : 'Negras'}.`
+      : `${who}, pero ${winner === 'w' ? 'Blancas' : 'Negras'} no tienen material para dar mate: tablas.`;
+    setGameOver(text);
+    requestReview(text, c);
+  }, [requestReview]);
+
+  const {
+    state: clockState, timeLeft: clockTimeLeft, press: clockPress, stop: clockStop, reset: clockReset,
+  } = useChessClock(timeControl, handleFlag);
+
   const [chatLog, setChatLog]         = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput]     = useState('');
   const [loadingChat, setLoadingChat] = useState(false);
@@ -463,6 +565,20 @@ const App: React.FC = () => {
       setAnalysis(next);
       analysisRef.current = next;
       setLoadingAnalysis(false);
+
+      // Evaluación tras la jugada que llevó a esta posición (para el repaso)
+      const idx = historyRef.current.lastIndexOf(fen);
+      if (idx > 0 && next.suggestions[0]) {
+        evalsRef.current[idx - 1] = next.suggestions[0].score;
+        // Si esa fue la última jugada del jugador en una partida con reloj y
+        // perdió mucho, el consejo rápido pasa a hablar de eso
+        const tip = lastTipRef.current;
+        if (tip && tip.ply === idx - 1) {
+          const before = evalsRef.current[idx - 2] ?? '0.2';
+          const drop = pawnsFor(before, playerColorRef.current) - pawnsFor(next.suggestions[0].score, playerColorRef.current);
+          if (drop >= 2) setQuickTipText(quickTip({ ...tip, evalDrop: drop }));
+        }
+      }
     } catch (err: unknown) {
       if (!isCurrent() || isAbort(err)) return;
       console.error('[análisis]', err instanceof Error ? err.message : err);
@@ -529,14 +645,13 @@ const App: React.FC = () => {
   }, []);
 
   // ─── checkGameOver ─────────────────────────────────────────────────────────
-  const checkGameOver = useCallback((g: Chess) => {
-    if (g.isCheckmate()) {
-      setGameOver(`¡Jaque mate! Ganaron ${g.turn() === 'w' ? 'Negras' : 'Blancas'}.`);
-    } else if (g.isDraw() || g.isStalemate()) {
-      setGameOver(g.isStalemate() ? 'Tablas por ahogado.' : '¡Tablas!');
-    } else {
-      setGameOver(null);
-    }
+  const checkGameOver = useCallback((g: Chess): string | null => {
+    const text = g.isCheckmate() ? `¡Jaque mate! Ganaron ${g.turn() === 'w' ? 'Negras' : 'Blancas'}.`
+      : g.isStalemate() ? 'Tablas por ahogado.'
+      : g.isDraw() ? '¡Tablas!'
+      : null;
+    setGameOver(text);
+    return text;
   }, []);
 
   // ─── commitMove: agrega una jugada tras la posición actual ──────────────────
@@ -554,13 +669,24 @@ const App: React.FC = () => {
     sanHistoryRef.current  = newSans;
     currentStepRef.current = newStep;
 
+    // Reloj: descuenta lo que pensó quien movió (0 si no hay reloj)
+    const mover: Color = after.turn() === 'w' ? 'b' : 'w';
+    const spent = clockPress(mover);
+    moveTimesRef.current = [...moveTimesRef.current.slice(0, step), spent];
+    evalsRef.current = evalsRef.current.slice(0, step);
+    if (after.isCheckmate()) evalsRef.current[step] = mover === 'w' ? '1-0' : '0-1';
+
     setGame(new Chess(newFen));
     setHistory(newHist);
     setSanHistory(newSans);
     setCurrentStep(newStep);
-    checkGameOver(after);
-    return { newFen, newSans };
-  }, [checkGameOver]);
+    const over = checkGameOver(after);
+    if (over && timeControlRef.current) {
+      clockStop();
+      requestReview(over);
+    }
+    return { newFen, newSans, spent };
+  }, [checkGameOver, clockPress, clockStop, requestReview]);
 
   // ─── doComputerMove: mueve la PC y luego pide comentario del coach ─────────
   const doComputerMove = useCallback(async (fen: string, level: number) => {
@@ -575,7 +701,14 @@ const App: React.FC = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // La PC juega con el estilo (y el repertorio) del entrenador elegido
-        body: JSON.stringify({ fen, level, coachId: coachIdRef.current }),
+        body: JSON.stringify({
+          fen, level, coachId: coachIdRef.current,
+          // Con reloj, el bot reparte su tiempo (si no, perdería por tiempo)
+          clock: timeControlRef.current ? {
+            timeLeftMs: Math.round(clockTimeLeft(fen.split(' ')[1] === 'b' ? 'b' : 'w')),
+            incMs: timeControlRef.current.inc * 1000,
+          } : undefined,
+        }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -594,9 +727,11 @@ const App: React.FC = () => {
 
       // Análisis de la posición nueva + comentario del movimiento de la PC.
       // Reemplaza (y aborta) lo pendiente de la posición anterior.
-      fetchAnalysis(newFen, coachIdRef.current, newSans, {
-        kind: 'moveComment', moveSAN: moveResult.san,
-      });
+      // Con reloj no se comenta cada jugada con el LLM (sería lento y gastaría
+      // la cuota): los consejos son locales y el repaso llega al final.
+      fetchAnalysis(newFen, coachIdRef.current, newSans, timeControlRef.current
+        ? { kind: 'none' }
+        : { kind: 'moveComment', moveSAN: moveResult.san });
 
     } catch (err) {
       console.error('[doComputerMove]', err);
@@ -606,7 +741,7 @@ const App: React.FC = () => {
         computerMovingRef.current = false;
       }
     }
-  }, [commitMove, fetchAnalysis]);
+  }, [commitMove, fetchAnalysis, clockTimeLeft]);
 
   // ─── Flechas ───────────────────────────────────────────────────────────────
   const ownArrows = useMemo<BoardArrow[]>(() => {
@@ -634,17 +769,33 @@ const App: React.FC = () => {
     if (vsComputer && gameRef.current.turn() !== playerColorRef.current) return false;
 
     try {
-      const copy = new Chess(gameRef.current.fen());
+      const before = gameRef.current;
+      const copy = new Chess(before.fen());
       const move = copy.move({ from, to, promotion });
 
-      const { newFen, newSans } = commitMove(copy, move.san);
+      const { newFen, newSans, spent } = commitMove(copy, move.san);
+
+      // Partida con reloj: consejo de manejo del tiempo, al instante
+      const tc = timeControlRef.current;
+      if (tc && !copy.isGameOver()) {
+        const me = playerColorRef.current;
+        const tip: TipInput = {
+          coachId: coachIdRef.current, tc, spentMs: spent,
+          myLeftMs: clockTimeLeft(me), oppLeftMs: clockTimeLeft(me === 'w' ? 'b' : 'w'),
+          moveNumber: parseInt(before.fen().split(' ')[5], 10) || 1,
+          forced: before.moves().length <= 1,
+          evalDrop: null, // llega después, con el análisis (ver fetchAnalysis)
+        };
+        lastTipRef.current = { ...tip, ply: newSans.length - 1 };
+        setQuickTipText(quickTip(tip));
+      }
       // Contra la PC esta posición dura un instante (enseguida mueve ella, ver
       // el efecto de abajo): solo Stockfish, sin gastar una llamada al LLM.
       const vsPcTurn = vsComputer && !copy.isGameOver();
       fetchAnalysis(newFen, coachIdRef.current, newSans, { kind: vsPcTurn ? 'none' : 'explain' });
       return true;
     } catch { return false; }
-  }, [vsComputer, isComputerTurn, gameOver, fetchAnalysis, commitMove]);
+  }, [vsComputer, isComputerTurn, gameOver, fetchAnalysis, commitMove, clockTimeLeft]);
 
   // ─── Turno de la PC ─────────────────────────────────────────────────────────
   // Mueve cuando le toca en la última posición de la partida: después de tu
@@ -657,9 +808,10 @@ const App: React.FC = () => {
     // Pausa breve para que se vea tu jugada antes de la respuesta. Si algo
     // cambia antes (reiniciar, cambiar de color/nivel), el timer se cancela.
     const fen = game.fen();
-    const timer = setTimeout(() => { doComputerMove(fen, difficulty); }, 600);
+    // Con reloj, la pausa es más corta (corre contra el reloj de la PC)
+    const timer = setTimeout(() => { doComputerMove(fen, difficulty); }, timed ? 250 : 600);
     return () => clearTimeout(timer);
-  }, [vsComputer, playerColor, game, currentStep, history.length, gameOver, difficulty, doComputerMove]);
+  }, [vsComputer, playerColor, game, currentStep, history.length, gameOver, difficulty, doComputerMove, timed]);
 
   // ─── navigate ───────────────────────────────────────────────────────────────
   // goTo: salta a una posición de la partida (0 = inicio). navigate: ±1.
@@ -678,8 +830,10 @@ const App: React.FC = () => {
   }, [fetchAnalysis]);
   const navigate = useCallback((dir: number) => goTo(currentStepRef.current + dir), [goTo]);
 
+  // Partida con reloj en curso: no se vuelve atrás (ni se cambia reloj/color)
+  const timedRunning = timed && !gameOver && sanHistory.length > 0;
   // Mientras piensa la PC no se navega (mismo criterio que los botones)
-  const canNavigate = !(vsComputer && isComputerTurn);
+  const canNavigate = !(vsComputer && isComputerTurn) && !timedRunning;
 
   // ─── Teclado: ← → jugada anterior/siguiente, Inicio/Fin ─────────────────────
   useEffect(() => {
@@ -775,8 +929,22 @@ const App: React.FC = () => {
     setAnalysis(null);
     setChatLog([]);
     setGameOver(null);
+    // Reloj y datos de la partida con reloj
+    gameIdRef.current += 1;
+    clockReset();
+    moveTimesRef.current = [];
+    evalsRef.current = [];
+    lastTipRef.current = null;
+    setQuickTipText(null);
+    setReview(null);
     // Si jugás con negras, el efecto "Turno de la PC" hace la primera jugada
     fetchAnalysis(fresh.fen(), coachIdRef.current, []);
+  };
+
+  // Cambiar el reloj empieza una partida nueva
+  const handleTimeControlChange = (id: string) => {
+    setTimeControlId(id);
+    resetGame();
   };
 
   // En mate no hay líneas de Stockfish: el resultado lo da el propio tablero
@@ -807,6 +975,24 @@ const App: React.FC = () => {
       isComputerTurn={isComputerTurn} gameOver={gameOver}
       playerColor={playerColor} onColorChange={handleColorChange}
       coachLabel={(COACHES[coachId] ?? COACHES.magnus).label}
+      timeControlId={timeControlId} onTimeControlChange={handleTimeControlChange}
+      locked={timedRunning}
+    />
+  );
+
+  // Panel del coach en partidas con reloj: consejos rápidos y, al final, el repaso
+  const timedPanelText = !timeControl ? null
+    : gameOver
+      ? (review ? (review.status === 'loading' ? 'Estoy repasando cómo usaste el reloj…' : review.text) : null)
+      : quickTipText ?? `Reloj en marcha (${tcLabel(timeControl)}). Mientras jugás te doy consejos para manejar el tiempo; al terminar, repasamos la partida.`;
+  const coachPanelTitle = !timeControl ? 'Consejo del entrenador'
+    : gameOver ? 'Repaso de la partida' : 'Consejo rápido';
+  const lowMs = timeControl ? Math.max(10_000, timeControl.base * 100) : 0;
+  const clockFor = (c: Color) => (
+    <ChessClock
+      remainingMs={clockState.remaining[c]} since={clockState.since}
+      running={clockState.active === c} lowMs={lowMs}
+      label={c === playerColor ? 'Tu reloj' : 'Reloj de la computadora'}
     />
   );
 
@@ -854,6 +1040,7 @@ const App: React.FC = () => {
           )}
           <section className="board-section" aria-label="Tablero de ajedrez">
             <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} />
+            <div className={`board-clocks${timeControl ? ' board-clocks--timed' : ''}`}>
             <Board
               fen={fen}
               orientation={orientation}
@@ -865,17 +1052,24 @@ const App: React.FC = () => {
               animationDuration={180}
               dimmed={boardDisabled && !gameOver}
             />
+            {timeControl && (
+              <>
+                <div className="board-clocks__slot board-clocks__slot--top">{clockFor(orientation === 'w' ? 'b' : 'w')}</div>
+                <div className="board-clocks__slot board-clocks__slot--bottom">{clockFor(orientation)}</div>
+              </>
+            )}
+            </div>
           </section>
 
           <nav className="board-controls" aria-label="Controles del tablero">
-            <button onClick={() => navigate(-1)} disabled={currentStep === 0 || (vsComputer && isComputerTurn)}
+            <button onClick={() => navigate(-1)} disabled={currentStep === 0 || !canNavigate}
               className="btn-icon" aria-label="Jugada anterior">
               <ChevronLeft size={20} aria-hidden="true" />
             </button>
             <span className="board-controls__step" aria-live="polite" aria-atomic="true">
               {currentStep > 0 ? `Jugada ${currentStep}` : 'Inicio'}
             </span>
-            <button onClick={() => navigate(1)} disabled={currentStep === history.length - 1 || (vsComputer && isComputerTurn)}
+            <button onClick={() => navigate(1)} disabled={currentStep === history.length - 1 || !canNavigate}
               className="btn-icon" aria-label="Jugada siguiente">
               <ChevronRight size={20} aria-hidden="true" />
             </button>
@@ -923,9 +1117,9 @@ const App: React.FC = () => {
               )}
             </Collapsible>
 
-            <Collapsible title="Consejo del entrenador" defaultOpen={true} accentBorder={true}>
+            <Collapsible title={coachPanelTitle} defaultOpen={true} accentBorder={true}>
               <p className="panel-body" aria-live="polite" aria-atomic="true">
-                {loadingCoach ? 'El coach está pensando…' : coachPanelText}
+                {timedPanelText ?? (loadingCoach ? 'El coach está pensando…' : coachPanelText)}
               </p>
             </Collapsible>
 

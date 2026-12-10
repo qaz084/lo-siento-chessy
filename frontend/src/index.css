@@ -31,7 +31,7 @@
   --board-pad:   12px;
   --header-h:    56px;
   --controls-h:  64px;
-  --captured-h:  22px; /* fila de piezas comidas, arriba y abajo del tablero */
+  --captured-h:  26px; /* fila de piezas comidas, arriba y abajo del tablero */
   --safe-l:      env(safe-area-inset-left, 0px);
   --safe-r:      env(safe-area-inset-right, 0px);
   --safe-b:      env(safe-area-inset-bottom, 0px);
@@ -1208,3 +1208,39 @@ p, label, .chat-bubble__text, .panel-body {
   padding: .6rem; border-top: 1px solid var(--border);
 }
 .move-list__nav .btn-icon { width: 100%; }
+
+/* ─── RELOJ (partidas con tiempo) ─────────────────────────────────────────── */
+/* Los relojes van a la derecha de las filas de piezas comidas */
+.board-clocks { position: relative; display: flex; }
+.board-clocks__slot {
+  position: absolute; right: 0; height: var(--captured-h);
+  display: flex; align-items: center; pointer-events: none;
+}
+.board-clocks__slot--top { top: 0; }
+.board-clocks__slot--bottom { bottom: 0; }
+
+.chess-clock {
+  min-width: 4.4rem; height: calc(var(--captured-h) - 2px);
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 .55rem; border-radius: var(--radius-sm);
+  background: var(--bg-2); border: 1px solid var(--border); color: var(--text-2);
+  font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+  transition: background .15s, color .15s;
+}
+.chess-clock--running { background: #e2e8f0; color: #0f172a; border-color: #e2e8f0; }
+.chess-clock--low { color: var(--danger); }
+.chess-clock--low.chess-clock--running { background: #fecaca; color: #7f1d1d; border-color: #fecaca; }
+
+.time-control { display: flex; align-items: center; gap: .6rem; }
+.time-control__select {
+  flex: 1; min-width: 0; padding: .4rem .5rem;
+  background: var(--bg-3); color: var(--text-0);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  font: inherit; font-size: .8rem;
+}
+.time-control__select:disabled { opacity: .55; }
+.time-control__hint { font-size: .68rem; color: var(--text-2); line-height: 1.4; }
+.color-picker__option:disabled { opacity: .5; cursor: not-allowed; }
+/* Que las piezas comidas no queden debajo del reloj */
+.board-clocks--timed .captured { padding-right: 5.2rem; }

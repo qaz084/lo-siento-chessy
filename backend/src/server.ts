@@ -8,6 +8,7 @@ import {
   StockfishPool, EngineUnavailableError, EngineBusyError, scoreToCpForSide, type Suggestion,
 } from './services/StockfishService.js';
 import { buildBoardFacts } from './boardFacts.js';
+import { botThinkMs, formatTimeControl, parseReviewInput, parseTimeControl, summarizeTimeUsage } from './timeControl.js';
 import { bookMoves, pickBookMove, pickStyleMove, styleBias, type CoachId } from './coachStyle.js';
 import { createRoom, attachOnline, onlineStats, TooManyRoomsError } from './online.js';
 import { LruCache, memoizeAsync } from './cache.js';
@@ -587,12 +588,55 @@ app.post('/move', async (req, res) => {
     // no juega siempre igual en la misma posición.
     stockfish.reserve(1);
     const bias = coachId ? (uci: string, evalCp: number) => styleBias(coachId, fen, uci, evalCp) : undefined;
-    const move = await stockfish.getMove(fen, lvl, bias);
+    // Partida con reloj: el bot reparte su tiempo como un jugador
+    const timeLeftMs = Number(req.body?.clock?.timeLeftMs);
+    const incMs = Number(req.body?.clock?.incMs) || 0;
+    const maxMs = Number.isFinite(timeLeftMs) && timeLeftMs > 0
+      ? botThinkMs(Math.min(timeLeftMs, 3 * 3_600_000), Math.max(0, Math.min(incMs, 60_000)))
+      : undefined;
+    const move = await stockfish.getMove(fen, lvl, bias, maxMs);
     if (!move) return res.status(400).json({ error: 'No hay movimiento disponible' });
     res.json({ move });
   } catch (error) {
     sendEngineError(res, '/move', error, 'No se pudo calcular el movimiento');
   }
+});
+
+// ─── ENDPOINT 6: Repaso de una partida con reloj (LLM) ───────────────────────
+// Al terminar una partida rápida, el coach comenta cómo usó el reloj el
+// jugador: dónde tardó de más, dónde se apuró y qué hábitos le conviene armar.
+app.post('/time-review', coachLimiter, async (req, res) => {
+  const playerColor = parsePlayerColor(req.body?.playerColor);
+  const tc = parseTimeControl(req.body?.timeControl);
+  if (!playerColor || !tc) return res.status(400).json({ error: 'Parámetros inválidos' });
+  const review = parseReviewInput(req.body, playerColor, tc);
+  if (!review) return res.status(400).json({ error: 'Jugadas inválidas' });
+
+  const coachId = parseCoachId(req.body?.coachId);
+  const coach = personalities[coachId];
+  const result = clip(req.body?.result, 120) || 'sin resultado';
+  const g = new Chess();
+  for (const san of review.moves) g.move(san);
+  const played: PlayedMove[] = review.moves.map((san, i) => ({ san, color: i % 2 === 0 ? 'w' : 'b' }));
+
+  const answer = await tryCallGroq('/time-review', [
+    { role: 'system', content: buildCoachSystem(coachId, g.fen(), played, playerColor) },
+    {
+      role: 'user',
+      content: `Terminó una partida RÁPIDA con reloj (${formatTimeControl(tc)}) entre el jugador y la computadora. Resultado: ${result}.
+
+DATOS DEL USO DEL RELOJ (calculados, son exactos):
+${summarizeTimeUsage(review)}
+
+Como ${coach.name}, hacé un repaso de cómo manejó el reloj, en 4 o 5 frases:
+1. Qué hizo bien o mal con el tiempo, citando jugadas concretas de los datos.
+2. Si hubo errores, relacionalos con la velocidad (apurado o pensando de más).
+3. Dos hábitos concretos para la próxima partida ${formatTimeControl(tc)}, con tu estilo de entrenamiento.
+No inventes datos que no estén arriba.`,
+    },
+  ], 450);
+  if (answer === null) return res.status(503).json({ error: COACH_UNAVAILABLE_MSG });
+  res.json({ review: answer });
 });
 
 // ─── PARTIDAS ONLINE ──────────────────────────────────────────────────────────

@@ -377,9 +377,10 @@ export class StockfishService {
   /**
    * Jugada de la computadora con la fuerza del nivel (1–8). UCI, o null si no hay.
    * Con `bias` (estilo de un coach), entre jugadas de calidad parecida elige
-   * la que más le gusta a ese estilo.
+   * la que más le gusta a ese estilo. `maxMs`: tope de tiempo de búsqueda
+   * (partidas con reloj; los niveles 1–4 ya responden en milisegundos).
    */
-  async getMove(fen: string, level: number, bias?: MoveBias): Promise<string | null> {
+  async getMove(fen: string, level: number, bias?: MoveBias, maxMs?: number): Promise<string | null> {
     const cfg = LEVELS[level] ?? LEVELS[4];
     const side = fen.split(' ')[1] === 'b' ? 'b' : 'w';
 
@@ -388,7 +389,9 @@ export class StockfishService {
       // Con estilo pedimos 4 líneas (Skill Level ya usa 4 internamente, así
       // que no cambia cómo elige el motor) para tener alternativas.
       const options = bias ? { ...cfg.options, multiPV: 4 } : cfg.options;
-      const { suggestions, bestmove } = await this.search(fen, `movetime ${cfg.movetime}`, options);
+      // Partida con reloj: el motor no piensa más de lo que le permite su tiempo
+      const movetime = maxMs ? Math.max(50, Math.min(cfg.movetime, Math.round(maxMs))) : cfg.movetime;
+      const { suggestions, bestmove } = await this.search(fen, `movetime ${movetime}`, options);
       if (!bias || !bestmove) return bestmove;
 
       const chosen = suggestions.find(s => s.uci === bestmove);
@@ -535,8 +538,8 @@ export class StockfishPool {
     return this.pick().analyze(fen, depth);
   }
 
-  getMove(fen: string, level: number, bias?: MoveBias): Promise<string | null> {
-    return this.pick().getMove(fen, level, bias);
+  getMove(fen: string, level: number, bias?: MoveBias, maxMs?: number): Promise<string | null> {
+    return this.pick().getMove(fen, level, bias, maxMs);
   }
 
   shutdown() {
