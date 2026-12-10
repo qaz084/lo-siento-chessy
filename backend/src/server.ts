@@ -7,6 +7,7 @@ import { Chess } from 'chess.js';
 import {
   StockfishPool, EngineUnavailableError, EngineBusyError, scoreToCpForSide, type Suggestion,
 } from './services/StockfishService.js';
+import { buildBoardFacts } from './boardFacts.js';
 import { bookMoves, pickBookMove, pickStyleMove, styleBias, type CoachId } from './coachStyle.js';
 import { createRoom, attachOnline, onlineStats, TooManyRoomsError } from './online.js';
 import { LruCache, memoizeAsync } from './cache.js';
@@ -214,9 +215,14 @@ function sendEngineError(res: express.Response, label: string, error: unknown, f
   return res.status(500).json({ error: fallback });
 }
 
+// low para los textos del panel (rápidos); medium para el chat, donde el
+// jugador pregunta cosas puntuales y un error táctico se nota mucho.
+type Effort = 'low' | 'medium';
+
 async function callGroq(
   messages: { role: string; content: string }[],
   maxTokens = 450,
+  effort: Effort = 'low',
 ): Promise<string> {
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
@@ -226,8 +232,9 @@ async function callGroq(
     },
     body: JSON.stringify({
       model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
-      max_tokens: maxTokens + 800,
-      reasoning_effort: 'low',
+      // El razonamiento también consume tokens: más esfuerzo, más margen
+      max_tokens: maxTokens + (effort === 'low' ? 800 : 2000),
+      reasoning_effort: effort,
       messages,
     }),
     // Sin timeout, una request colgada de Groq deja colgado al endpoint
@@ -243,8 +250,12 @@ async function callGroq(
   if (!response.ok || data?.error) {
     throw new Error(data?.error?.message || `Groq HTTP ${response.status}`);
   }
-  return data?.choices?.[0]?.message?.content?.trim() || '';
+  return stripMarkdown(data?.choices?.[0]?.message?.content ?? '');
 }
+
+// El panel muestra texto plano: el modelo a veces igual mete **negritas** o #
+const stripMarkdown = (text: string) =>
+  text.replace(/\*\*|__/g, '').replace(/^\s*#+\s*/gm, '').trim();
 
 // Llama a Groq y, si falla, devuelve null en vez de propagar el error:
 // las líneas de Stockfish tienen que llegar igual al frontend.
@@ -252,10 +263,11 @@ async function tryCallGroq(
   label: string,
   messages: { role: string; content: string }[],
   maxTokens?: number,
+  effort?: Effort,
 ): Promise<string | null> {
   if (!GROQ_API_KEY) return null;
   try {
-    return await callGroq(messages, maxTokens);
+    return await callGroq(messages, maxTokens, effort);
   } catch (e: any) {
     console.error(`[${label}] Groq no disponible:`, e?.message ?? e);
     return null;
@@ -338,6 +350,7 @@ function buildCoachSystem(
   moves: PlayedMove[] | null,
   playerColor: Color | null,
   study: StudyContext | null = null,
+  question = '',
 ): string {
   const coach = personalities[coachId] ?? personalities.magnus;
   return `Sos un entrenador de ajedrez que enseña con el estilo de ${coach.name} (${coach.bio}). Hablás en primera persona, como él.
@@ -351,8 +364,11 @@ Tu forma de hablar: ${coach.voice}.
 ${playerColor ? `Contra el jugador, la computadora juega con TU estilo y TU repertorio: cuando comentes sus jugadas, podés reconocer las ideas como tuyas.\n` : ''}
 ${buildGameContext(fen, moves, playerColor, study)}
 
+${buildBoardFacts(fen, question)}
+
 REGLAS ESTRICTAS — NUNCA las rompas:
-1. JAMÁS sugerís jugadas de piezas que no están en la casilla de origen según el FEN actual. Siempre verificá el FEN antes de mencionar una casilla.
+1. Cualquier cosa que digas sobre la posición (qué pieza está dónde, qué ataca, qué amenaza, qué se puede capturar) TIENE que salir de los HECHOS DEL TABLERO. Si un ataque o una captura no figura ahí, NO existe: no lo digas. Solo sugerís jugadas que estén en la lista de jugadas legales.
+9. Si el jugador pregunta cómo capturar o atacar una pieza, respondé con los hechos de esa casilla: si no hay capturas legales, decilo claramente y, si sirve, mencioná las jugadas que la atacan según los hechos (y si esas jugadas son buenas o no).
 2. Sos el MISMO coach en el análisis del tablero y en el chat. Tus sugerencias son 100% coherentes.
 3. Respondé SIEMPRE en español.
 4. No uses números de evaluación numérica (centipawns, +0.3, etc.).
@@ -527,8 +543,8 @@ Respondé como un profesor de aperturas, con tu estilo:
   // El system prompt incluye exactamente lo que el coach dijo en el panel —
   // así el chat sabe lo que "ya dijo" y no contradice ni repite sin contexto
   const systemPrompt = study
-    ? buildCoachSystem(coachId, fen, moves, null, study) + studyPrompt
-    : buildCoachSystem(coachId, fen, moves, playerColor) +
+    ? buildCoachSystem(coachId, fen, moves, null, study, question) + studyPrompt
+    : buildCoachSystem(coachId, fen, moves, playerColor, null, question) +
     `\n\nLO QUE VOS (${coach.name}) ACABÁS DE DECIRLE AL JUGADOR EN EL PANEL DE ANÁLISIS:
 "${lastExplanation || '(aún no analizaste esta posición)'}"
 
@@ -546,7 +562,7 @@ Máximo 4 frases. No repitas lo que ya dijiste textualmente — profundizá o am
     { role: 'user', content: question },
   ];
 
-  const answer = await tryCallGroq('/chat', messages, 350);
+  const answer = await tryCallGroq('/chat', messages, 350, 'medium');
   if (answer === null) {
     return res.status(503).json({ error: COACH_UNAVAILABLE_MSG });
   }
