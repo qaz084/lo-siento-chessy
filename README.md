@@ -63,6 +63,17 @@ npm run dev
 Abrí <http://localhost:5173>.
 Si el backend no corre en `localhost:3000`, creá `frontend/.env` a partir de [`frontend/.env.example`](frontend/.env.example).
 
+### Todo junto con un solo comando
+
+Desde la raíz del proyecto:
+
+```bash
+npm run setup   # solo la primera vez: instala las dependencias de la raíz, el backend y el frontend
+npm run dev     # levanta el backend y el frontend juntos (Ctrl+C corta los dos)
+```
+
+Los dos se recargan solos cuando guardás un archivo, así que no hace falta reiniciarlos.
+
 ## API del backend
 
 | Endpoint             | Usa       | Qué hace                                                       |
