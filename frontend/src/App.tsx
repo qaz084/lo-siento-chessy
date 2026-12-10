@@ -49,10 +49,10 @@ interface AnalysisResponse {
 }
 
 // ─── CONSTANTES ───────────────────────────────────────────────────────────────
-const COACHES: Record<string, { label: string; avatar: string }> = {
-  magnus:  { label: 'Magnus Carlsen',  avatar: 'MC' },
-  hikaru:  { label: 'Hikaru Nakamura', avatar: 'HN' },
-  fischer: { label: 'Bobby Fischer',   avatar: 'BF' },
+const COACHES: Record<string, { label: string; avatar: string; blurb: string }> = {
+  magnus:  { label: 'Magnus Carlsen',  avatar: 'MC', blurb: 'Posicional, práctico, exprime los finales' },
+  hikaru:  { label: 'Hikaru Nakamura', avatar: 'HN', blurb: 'Táctico, jugadas forzadas, iniciativa' },
+  fischer: { label: 'Bobby Fischer',   avatar: 'BF', blurb: 'Clásico, 1.e4, pareja de alfiles, precisión' },
 };
 
 const DIFFICULTY_LABELS: Record<number, string> = {
@@ -176,8 +176,8 @@ const ArrowToggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void; 
 const VsComputerPanel: React.FC<{
   enabled: boolean; level: number; onToggle: () => void;
   onLevelChange: (l: number) => void; isComputerTurn: boolean; gameOver: string | null;
-  playerColor: Color; onColorChange: (c: Color) => void;
-}> = ({ enabled, level, onToggle, onLevelChange, isComputerTurn, gameOver, playerColor, onColorChange }) => (
+  playerColor: Color; onColorChange: (c: Color) => void; coachLabel: string;
+}> = ({ enabled, level, onToggle, onLevelChange, isComputerTurn, gameOver, playerColor, onColorChange, coachLabel }) => (
   <div className="vs-computer-panel">
     <div className="vs-computer-panel__header">
       <div className="vs-computer-panel__title-row">
@@ -192,6 +192,7 @@ const VsComputerPanel: React.FC<{
     </div>
     {enabled && (
       <div className="vs-computer-panel__body">
+        <p className="vs-computer-panel__style">Juega al estilo de <strong>{coachLabel}</strong></p>
         <div className="vs-computer-panel__level-row">
           <label className="vs-computer-panel__level-label">
             Nivel: <strong>{DIFFICULTY_LABELS[level]}</strong>
@@ -273,9 +274,7 @@ const ExportModal: React.FC<{ pgn: string; fen: string; onClose: () => void }> =
 // ─── COMPONENTE: HeaderSettings ───────────────────────────────────────────────
 const HeaderSettings: React.FC<{
   coachId: string; onCoachChange: (id: string) => void;
-  showArrows: boolean; onArrowsChange: (v: boolean) => void;
-  showThreats: boolean; onThreatsChange: (v: boolean) => void;
-}> = ({ coachId, onCoachChange, showArrows, onArrowsChange, showThreats, onThreatsChange }) => {
+}> = ({ coachId, onCoachChange }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -295,30 +294,28 @@ const HeaderSettings: React.FC<{
   return (
     <div ref={ref} className="header-settings">
       <button className="header-settings__trigger" aria-haspopup="true" aria-expanded={open}
-        aria-label={`Configuración — entrenador: ${coachInfo.label}`} onClick={() => setOpen(v => !v)}>
+        aria-label={`Elegir entrenador — actual: ${coachInfo.label}`} onClick={() => setOpen(v => !v)}>
         <span className="coach-avatar" aria-hidden="true">{coachInfo.avatar}</span>
         <span className="header-settings__name">{coachInfo.label}</span>
         <Settings size={13} aria-hidden="true" className="header-settings__gear" />
       </button>
       {open && (
-        <div className="header-settings__dropdown" role="menu" aria-label="Opciones del entrenador">
+        <div className="header-settings__dropdown" role="menu" aria-label="Elegir entrenador">
           <p className="header-settings__section-label">Entrenador</p>
-          {Object.entries(COACHES).map(([id, { label, avatar }]) => (
+          {Object.entries(COACHES).map(([id, { label, avatar, blurb }]) => (
             <button key={id} role="menuitem"
               className={`header-settings__option${coachId === id ? ' header-settings__option--active' : ''}`}
               onClick={() => { onCoachChange(id); setOpen(false); }}>
               <span className="coach-avatar coach-avatar--sm" aria-hidden="true">{avatar}</span>
-              {label}
+              <span className="header-settings__option-text">
+                <span>{label}</span>
+                <span className="header-settings__option-blurb">{blurb}</span>
+              </span>
             </button>
           ))}
-          <div className="header-settings__divider" />
-          <p className="header-settings__section-label">Visualización</p>
-          <div className="header-settings__toggle-row">
-            <ArrowToggle checked={showArrows} onChange={onArrowsChange} label="Mis mejores jugadas" />
-          </div>
-          <div className="header-settings__toggle-row">
-            <ArrowToggle checked={showThreats} onChange={onThreatsChange} label="Amenazas del rival" />
-          </div>
+          <p className="header-settings__note">
+            Entrenadores de IA inspirados en el estilo de cada jugador. Contra la computadora, la PC juega con el estilo del entrenador elegido.
+          </p>
         </div>
       )}
     </div>
@@ -529,7 +526,8 @@ const App: React.FC = () => {
       const res = await fetch(`${API_URL}/move`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fen, level }),
+        // La PC juega con el estilo (y el repertorio) del entrenador elegido
+        body: JSON.stringify({ fen, level, coachId: coachIdRef.current }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
@@ -752,11 +750,7 @@ const App: React.FC = () => {
               <Users size={14} aria-hidden="true" /> <span>En línea</span>
             </button>
           </nav>
-          <HeaderSettings
-            coachId={coachId} onCoachChange={handleCoachChange}
-            showArrows={showArrows} onArrowsChange={setShowArrows}
-            showThreats={showThreats} onThreatsChange={setShowThreats}
-          />
+          <HeaderSettings coachId={coachId} onCoachChange={handleCoachChange} />
         </header>
 
         <main id="main-content" className="app-main">
@@ -806,7 +800,13 @@ const App: React.FC = () => {
               onToggle={toggleVsComputer} onLevelChange={setDifficulty}
               isComputerTurn={isComputerTurn} gameOver={gameOver}
               playerColor={playerColor} onColorChange={handleColorChange}
+              coachLabel={(COACHES[coachId] ?? COACHES.magnus).label}
             />
+
+            <div className="view-options" role="group" aria-label="Ayudas sobre el tablero">
+              <ArrowToggle checked={showArrows} onChange={setShowArrows} label="Mis mejores jugadas" />
+              <ArrowToggle checked={showThreats} onChange={setShowThreats} label="Amenazas del rival" />
+            </div>
 
             <Collapsible
               defaultOpen={false}

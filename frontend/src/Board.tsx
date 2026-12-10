@@ -14,6 +14,7 @@ import React, { useState, useMemo, useCallback, useEffect, useRef, memo } from '
 import { Chessboard } from 'react-chessboard';
 import { Chess, type Square, type PieceSymbol } from 'chess.js';
 import type { Color } from './api';
+import CapturedRow from './CapturedPieces';
 
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
 export type BoardArrow = [Square, Square, string?];
@@ -35,6 +36,8 @@ export interface BoardProps {
   animationDuration?: number;
   /** Atenúa el tablero (p.ej. mientras piensa la PC o sin conexión). */
   dimmed?: boolean;
+  /** Piezas comidas arriba y abajo del tablero (cada bando de su lado). */
+  showCaptures?: boolean;
 }
 
 const DARK_SQUARE  = { backgroundColor: '#334155' };
@@ -80,7 +83,7 @@ interface Pending { from: Square; to: Square; color: Color; }
 
 const Board: React.FC<BoardProps> = ({
   fen, orientation, movable, onMove, arrows, squareStyles, lastMove,
-  animationDuration = 200, dimmed = false,
+  animationDuration = 200, dimmed = false, showCaptures = true,
 }) => {
   const game = useMemo(() => new Chess(fen), [fen]);
   const turn = game.turn();
@@ -187,7 +190,7 @@ const Board: React.FC<BoardProps> = ({
     return squareStyles ? { ...s, ...squareStyles } : s;
   }, [pending, lastMove, checkSquare, selected, legalTargets, squareStyles]);
 
-  return (
+  const board = (
     <div className={`board-wrapper${dimmed ? ' board-wrapper--dimmed' : ''}`}>
       <Chessboard
         position={displayPosition}
@@ -230,6 +233,16 @@ const Board: React.FC<BoardProps> = ({
           </div>
         </div>
       )}
+    </div>
+  );
+
+  if (!showCaptures) return board;
+  // Cada bando ve lo que comió de su lado: abajo, el color de abajo
+  return (
+    <div className="board-column">
+      <CapturedRow fen={fen} by={orientation === 'w' ? 'b' : 'w'} />
+      {board}
+      <CapturedRow fen={fen} by={orientation} />
     </div>
   );
 };

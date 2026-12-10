@@ -31,6 +31,7 @@
   --board-pad:   12px;
   --header-h:    56px;
   --controls-h:  64px;
+  --captured-h:  22px; /* fila de piezas comidas, arriba y abajo del tablero */
   --safe-l:      env(safe-area-inset-left, 0px);
   --safe-r:      env(safe-area-inset-right, 0px);
   --safe-b:      env(safe-area-inset-bottom, 0px);
@@ -39,7 +40,7 @@
      evaluación y márgenes, sin pasar del alto visible ni de 640px. */
   --board-size: max(240px, min(
     calc(100vw - var(--eval-w) - var(--board-gap) - var(--board-pad) * 2 - var(--safe-l) - var(--safe-r)),
-    calc(100dvh - var(--header-h) - var(--controls-h) - 1.5rem),
+    calc(100dvh - var(--header-h) - var(--controls-h) - var(--captured-h) * 2 - 1.5rem),
     640px
   ));
 }
@@ -49,7 +50,7 @@
 @media (min-width: 860px), (min-width: 640px) and (orientation: landscape) {
   :root {
     --board-size: max(240px, min(
-      calc(100dvh - var(--header-h) - var(--controls-h) - 2.5rem),
+      calc(100dvh - var(--header-h) - var(--controls-h) - var(--captured-h) * 2 - 2.5rem),
       52vw,
       600px
     ));
@@ -213,11 +214,26 @@ p, label, .chat-bubble__text, .panel-body {
   color: var(--gold); background: rgba(201,168,76,.08);
 }
 
-.header-settings__divider {
-  height: 1px; background: var(--border); margin: .375rem 0;
+.header-settings__option-text { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+.header-settings__option-blurb { font-size: .7rem; color: var(--text-2); white-space: normal; }
+
+.header-settings__note {
+  max-width: 260px; padding: .5rem 1rem .75rem;
+  border-top: 1px solid var(--border); margin-top: .375rem;
+  font-size: .68rem; line-height: 1.45; color: var(--text-2);
 }
 
-.header-settings__toggle-row { padding: .5rem 1rem .75rem; }
+/* ─── AYUDAS SOBRE EL TABLERO (panel lateral) ─────────────────────────────── */
+.view-options {
+  display: flex; flex-direction: column; gap: .6rem;
+  padding: .75rem 1rem;
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
+  animation: fadeUp .2s ease both;
+}
+
+.vs-computer-panel__style { font-size: .75rem; color: var(--text-2); }
+.vs-computer-panel__style strong { color: var(--text-1); font-weight: 600; }
 
 /* ─── COACH AVATAR ────────────────────────────────────────────────────────── */
 .coach-avatar {
@@ -263,7 +279,30 @@ p, label, .chat-bubble__text, .panel-body {
 .board-section {
   grid-area: board;
   display: flex; gap: var(--board-gap);
-  align-items: flex-start; justify-content: center;
+  align-items: center; justify-content: center;
+}
+
+.board-column { display: flex; flex-direction: column; flex-shrink: 0; }
+
+/* ─── PIEZAS CAPTURADAS ───────────────────────────────────────────────────── */
+.captured {
+  height: var(--captured-h); width: var(--board-size);
+  display: flex; align-items: center; gap: .35rem;
+  padding: 0 .15rem; overflow: hidden;
+}
+.captured__group { display: inline-flex; }
+/* Las piezas iguales se superponen un poco, como en las apps de ajedrez */
+.captured__piece + .captured__piece { margin-left: -.42em; }
+.captured__piece {
+  font-size: 1.05rem; line-height: 1;
+  font-family: 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'DejaVu Sans', 'Apple Symbols', serif;
+  font-variant-emoji: text;
+}
+.captured__piece--w { color: #f8fafc; text-shadow: 0 0 1px #0f172a, 0 1px 2px rgba(0,0,0,.8); }
+.captured__piece--b { color: #0f172a; text-shadow: 0 0 1px #e2e8f0, 0 0 3px rgba(226,232,240,.55); }
+.captured__advantage {
+  font-size: .72rem; font-weight: 700; color: var(--text-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .board-wrapper {

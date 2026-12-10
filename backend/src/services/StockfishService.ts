@@ -55,7 +55,9 @@ const ANALYSIS_OPTIONS: EngineOptions = { multiPV: 3, skill: 20, elo: null };
  * al anterior.
  */
 type LevelConfig =
-  | { kind: 'engine'; options: EngineOptions; movetime: number }
+  // styleWindowCp: con estilo de coach, cuánto peor (en cp) que la jugada
+  // elegida por el motor puede ser una alternativa "más de su estilo".
+  | { kind: 'engine'; options: EngineOptions; movetime: number; styleWindowCp: number }
   | { kind: 'sample'; multiPV: number; depth: number; temperatureCp: number };
 
 export const LEVELS: Record<number, LevelConfig> = {
@@ -63,14 +65,20 @@ export const LEVELS: Record<number, LevelConfig> = {
   2: { kind: 'sample', multiPV: 12, depth: 6,  temperatureCp: 100 },
   3: { kind: 'sample', multiPV: 10, depth: 8,  temperatureCp: 60 },
   4: { kind: 'sample', multiPV: 9,  depth: 9,  temperatureCp: 45 },
-  5: { kind: 'engine', options: { multiPV: 1, skill: 10, elo: null }, movetime: 400 },
-  6: { kind: 'engine', options: { multiPV: 1, skill: 13, elo: null }, movetime: 600 },
-  7: { kind: 'engine', options: { multiPV: 1, skill: 16, elo: null }, movetime: 900 },
-  8: { kind: 'engine', options: { multiPV: 1, skill: 20, elo: null }, movetime: 1500 },
+  5: { kind: 'engine', options: { multiPV: 1, skill: 10, elo: null }, movetime: 400,  styleWindowCp: 40 },
+  6: { kind: 'engine', options: { multiPV: 1, skill: 13, elo: null }, movetime: 600,  styleWindowCp: 30 },
+  7: { kind: 'engine', options: { multiPV: 1, skill: 16, elo: null }, movetime: 900,  styleWindowCp: 25 },
+  8: { kind: 'engine', options: { multiPV: 1, skill: 20, elo: null }, movetime: 1500, styleWindowCp: 15 },
 };
 
+/**
+ * Preferencia de estilo para una jugada candidata, en centipeones (puede ser
+ * negativa). `evalCp` = evaluación de la posición para el bando que mueve.
+ */
+export type MoveBias = (uci: string, evalCp: number) => number;
+
 /** Puntaje (perspectiva blancas: "1.3", "#-2") → centipeones para el bando que mueve. */
-function scoreToCpForSide(score: string, sideToMove: 'w' | 'b'): number {
+export function scoreToCpForSide(score: string, sideToMove: 'w' | 'b'): number {
   const sign = sideToMove === 'w' ? 1 : -1;
   if (score.startsWith('#')) {
     const m = parseInt(score.slice(1), 10);
@@ -366,14 +374,35 @@ export class StockfishService {
     return suggestions;
   }
 
-  /** Jugada de la computadora con la fuerza del nivel (1–8). UCI, o null si no hay. */
-  async getMove(fen: string, level: number): Promise<string | null> {
+  /**
+   * Jugada de la computadora con la fuerza del nivel (1–8). UCI, o null si no hay.
+   * Con `bias` (estilo de un coach), entre jugadas de calidad parecida elige
+   * la que más le gusta a ese estilo.
+   */
+  async getMove(fen: string, level: number, bias?: MoveBias): Promise<string | null> {
     const cfg = LEVELS[level] ?? LEVELS[4];
+    const side = fen.split(' ')[1] === 'b' ? 'b' : 'w';
 
     if (cfg.kind === 'engine') {
-      // Con Skill/Elo la jugada elegida viene en `bestmove`, no en la 1ra línea
-      const { bestmove } = await this.search(fen, `movetime ${cfg.movetime}`, cfg.options);
-      return bestmove;
+      // Con Skill/Elo la jugada elegida viene en `bestmove`, no en la 1ra línea.
+      // Con estilo pedimos 4 líneas (Skill Level ya usa 4 internamente, así
+      // que no cambia cómo elige el motor) para tener alternativas.
+      const options = bias ? { ...cfg.options, multiPV: 4 } : cfg.options;
+      const { suggestions, bestmove } = await this.search(fen, `movetime ${cfg.movetime}`, options);
+      if (!bias || !bestmove) return bestmove;
+
+      const chosen = suggestions.find(s => s.uci === bestmove);
+      if (!chosen) return bestmove;
+      const chosenCp = scoreToCpForSide(chosen.score, side);
+      let pick = bestmove;
+      let pickValue = chosenCp + bias(bestmove, chosenCp);
+      for (const s of suggestions) {
+        const cp = scoreToCpForSide(s.score, side);
+        if (cp < chosenCp - cfg.styleWindowCp) continue;
+        const value = cp + bias(s.uci, chosenCp);
+        if (value > pickValue) { pick = s.uci; pickValue = value; }
+      }
+      return pick;
     }
 
     const { suggestions, bestmove } = await this.search(
@@ -381,8 +410,10 @@ export class StockfishService {
     );
     if (suggestions.length === 0) return bestmove;
 
-    const side = fen.split(' ')[1] === 'b' ? 'b' : 'w';
-    const cps = suggestions.map(s => scoreToCpForSide(s.score, side));
+    const rawCps = suggestions.map(s => scoreToCpForSide(s.score, side));
+    const evalCp = Math.max(...rawCps);
+    // El estilo corre la distribución, pero la temperatura del nivel sigue mandando
+    const cps = bias ? rawCps.map((cp, i) => cp + bias(suggestions[i].uci, evalCp)) : rawCps;
     const best = Math.max(...cps);
     const weights = cps.map(cp => Math.exp(-(best - cp) / cfg.temperatureCp));
     let r = Math.random() * weights.reduce((a, b) => a + b, 0);
@@ -504,8 +535,8 @@ export class StockfishPool {
     return this.pick().analyze(fen, depth);
   }
 
-  getMove(fen: string, level: number): Promise<string | null> {
-    return this.pick().getMove(fen, level);
+  getMove(fen: string, level: number, bias?: MoveBias): Promise<string | null> {
+    return this.pick().getMove(fen, level, bias);
   }
 
   shutdown() {

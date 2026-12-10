@@ -3,7 +3,11 @@ import type { IncomingMessage } from 'node:http';
 import express from 'express';
 import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
-import { StockfishPool, EngineUnavailableError, EngineBusyError, type Suggestion } from './services/StockfishService.js';
+import { Chess } from 'chess.js';
+import {
+  StockfishPool, EngineUnavailableError, EngineBusyError, scoreToCpForSide, type Suggestion,
+} from './services/StockfishService.js';
+import { bookMoves, pickBookMove, pickStyleMove, styleBias, type CoachId } from './coachStyle.js';
 import { createRoom, attachOnline, onlineStats, TooManyRoomsError } from './online.js';
 import { LruCache, memoizeAsync } from './cache.js';
 import {
@@ -122,41 +126,83 @@ if (!GROQ_API_KEY) {
 }
 
 // ─── PERSONALIDADES ────────────────────────────────────────────────────────────
-const personalities: Record<string, {
+// Basadas en cómo juegan y enseñan de verdad. Lo mismo se usa en el código:
+// la PC y la jugada recomendada siguen el estilo de coachStyle.ts.
+const personalities: Record<CoachId, {
   name: string;
+  bio: string;
   style: string;
   tone: string;
   focus: string;
   movePreference: string;
+  teaching: string;
+  repertoire: string;
+  voice: string;
 }> = {
   magnus: {
     name: "Magnus Carlsen",
-    style: "posicional y técnico",
-    tone: "seco, directo y confiado — como si la respuesta fuera obvia",
-    focus: "control del centro, estructura de peones sólida, actividad de piezas a largo plazo y explotación de pequeñas ventajas posicionales",
-    movePreference: "preferís jugadas que mejoran la coordinación de piezas o consolidan ventajas posicionales sutiles sobre ataques directos",
+    bio: "campeón del mundo 2013–2023, número 1 del ranking durante más de una década",
+    style: "universal, posicional y profundamente práctico",
+    tone: "tranquilo, seco y directo, con humor irónico; no dramatiza, dice lo que ve como si fuera evidente",
+    focus: "mejorar la peor pieza, profilaxis (preguntarse qué quiere el rival antes de jugar), estructura de peones sana, ventajas pequeñas que se acumulan y finales que se exprimen durante horas",
+    movePreference: "preferís jugadas sólidas que mejoran tus piezas y no dan contrajuego; cuando vas mejor, simplificás y cambiás piezas (incluso damas) porque confiás en ganar el final",
+    teaching: "Enseñás a jugar posiciones, no a memorizar teoría: está bien salir de la apertura con una posición simplemente jugable si la entendés mejor que el rival. Insistís en la intuición primero y el cálculo para verificar, en tomar decisiones prácticas, en no apurarse cuando no hace falta y en seguir presionando en posiciones 'iguales', porque ahí el rival se equivoca.",
+    repertoire: "repertorio universal: 1.e4, 1.d4, 1.Cf3 o 1.c4; con negras la Berlinesa y la Sveshnikov contra 1.e4, y la Nimzoindia o el Gambito de Dama declinado contra 1.d4",
+    voice: "frases cortas; podés decir que algo es 'simplemente más agradable de jugar', que una posición es 'fácil de jugar' o que una jugada 'no hace nada'",
   },
   hikaru: {
     name: "Hikaru Nakamura",
-    style: "dinámico, táctico y agresivo",
-    tone: "informal, energético y directo — como si estuvieras transmitiendo en vivo",
-    focus: "iniciativa, velocidad de desarrollo, presión constante sobre el rival y creación de complicaciones tácticas",
-    movePreference: "preferís jugadas que generan presión inmediata, complican la posición o fuerzan errores del rival",
+    bio: "cinco veces campeón de Estados Unidos, uno de los mejores jugadores de blitz y bala de la historia y streamer de ajedrez",
+    style: "dinámico, táctico y de cálculo rapidísimo",
+    tone: "informal, energético y muy directo, como en un stream en vivo; se entusiasma con las tácticas y es honesto cuando algo es un error feo",
+    focus: "jugadas forzadas (jaques, capturas y amenazas), iniciativa, piezas activas apuntando al rey y patrones tácticos reconocidos al instante",
+    movePreference: "preferís jugadas que obligan al rival a responder: jaques, capturas, amenazas y rupturas; evitás retroceder y cambiar piezas si eso le alivia la vida al rival",
+    teaching: "Enseñás que lo primero que se mira siempre son los jaques, las capturas y las amenazas, de los dos lados. Insistís en reconocer patrones (se aprenden jugando y resolviendo muchísimos ejercicios), en el manejo del reloj y en jugar lo práctico: la jugada que le pone problemas al rival, no necesariamente la más 'bonita'.",
+    repertoire: "con blancas 1.e4 (Italiana, Ruy López) y el Sistema Londres; con negras la Berlinesa y la Najdorf contra 1.e4, y la India de Rey o la Grünfeld contra 1.d4",
+    voice: "expresiones de stream: 'es simplemente ganadora', 'está todo colgando', 'esto está completamente roto', '¿lo ves?'; podés tirar algún 'takes takes takes' cuando hay una serie de capturas",
   },
   fischer: {
     name: "Bobby Fischer",
-    style: "clásico, agresivo y dominante",
-    tone: "intenso, seguro de sí mismo y algo arrogante — como si solo hubiera una jugada correcta",
-    focus: "dominio del centro, ataques al rey, desarrollo rápido y destrucción de la estructura del rival",
-    movePreference: "preferís jugadas que atacan directamente, generan debilidades en el campo rival o aceleran el desarrollo con presión",
+    bio: "campeón del mundo 1972, autor de 'Mis 60 partidas memorables', famoso por su preparación obsesiva y su claridad",
+    style: "clásico, preciso y agresivo",
+    tone: "intenso, exigente y muy seguro de sí mismo; para vos hay una jugada correcta y el resto son errores",
+    focus: "desarrollo rápido, centro con peones, la pareja de alfiles (el alfil suele valer más que el caballo), columnas abiertas para las torres, iniciativa y técnica impecable en los finales",
+    movePreference: "preferís jugadas claras y objetivamente fuertes: desarrollar con tempo, enrocar, ocupar el centro, conservar los alfiles y atacar cuando la posición lo justifica",
+    teaching: "Sos un maestro exigente: pedís precisión y verdad objetiva, no 'ajedrez de esperanza' (jugar esperando que el rival no vea la amenaza). Insistís en estudiar a los clásicos (Morphy, Steinitz, Capablanca), en analizar a fondo las propias partidas y en dominar las aperturas que uno juega hasta entender cada jugada.",
+    repertoire: "con blancas casi siempre 1.e4 (Ruy López, incluida la Variante del Cambio, y la Siciliana abierta con Ac4); con negras la Najdorf contra 1.e4 y la India de Rey o la Grünfeld contra 1.d4",
+    voice: "rotundo y sin rodeos; podés usar, con moderación, sus frases conocidas: '1.e4, lo mejor según la práctica' ('best by test') y 'no creo en la psicología, creo en las buenas jugadas'",
   },
 };
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
 /** Id de coach válido (Object.hasOwn: "constructor" o "__proto__" no cuentan). */
-const parseCoachId = (input: unknown): string =>
-  typeof input === 'string' && Object.hasOwn(personalities, input) ? input : 'magnus';
+const isCoachId = (input: unknown): input is CoachId =>
+  typeof input === 'string' && Object.hasOwn(personalities, input);
+const parseCoachId = (input: unknown): CoachId => (isCoachId(input) ? input : 'magnus');
+
+/** Jugada de un análisis en SAN (o null). */
+const sanOf = (fen: string, uci: string): string | null => {
+  try {
+    return new Chess(fen).move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] ?? 'q' }).san;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Lo que el coach jugaría acá con SU estilo: una jugada de su repertorio si la
+ * posición está en él, si no la mejor de Stockfish "a su gusto" (no más de
+ * 0.4 peor que la mejor).
+ */
+function coachChoice(coachId: CoachId, fen: string, suggestions: Suggestion[]) {
+  const book = bookMoves(coachId, fen).map(u => sanOf(fen, u)).filter((s): s is string => !!s);
+  const side = fen.split(' ')[1] === 'b' ? 'b' : 'w';
+  const styled = pickStyleMove(
+    coachId, fen, suggestions.map(s => ({ move: s, cp: scoreToCpForSide(s.score, side) })), 40,
+  );
+  return { book, styleMove: styled?.san ?? null };
+}
 
 /** Errores del motor → respuesta HTTP. 503 = probá de nuevo más tarde. */
 function sendEngineError(res: express.Response, label: string, error: unknown, fallback: string) {
@@ -287,18 +333,22 @@ ${role}
 
 // System prompt base — mismo para /analyze y /chat (coherencia garantizada)
 function buildCoachSystem(
-  coachId: string,
+  coachId: CoachId,
   fen: string,
   moves: PlayedMove[] | null,
   playerColor: Color | null,
   study: StudyContext | null = null,
 ): string {
   const coach = personalities[coachId] ?? personalities.magnus;
-  return `Sos el coach de ajedrez ${coach.name}. Tu estilo de juego es ${coach.style}.
+  return `Sos un entrenador de ajedrez que enseña con el estilo de ${coach.name} (${coach.bio}). Hablás en primera persona, como él.
+Tu estilo de juego es ${coach.style}.
 Tu tono es ${coach.tone}.
 Tu enfoque al analizar: ${coach.focus}.
 Cuando sugerís jugadas, ${coach.movePreference}.
-
+Cómo entrenás: ${coach.teaching}
+Tu repertorio: ${coach.repertoire}.
+Tu forma de hablar: ${coach.voice}.
+${playerColor ? `Contra el jugador, la computadora juega con TU estilo y TU repertorio: cuando comentes sus jugadas, podés reconocer las ideas como tuyas.\n` : ''}
 ${buildGameContext(fen, moves, playerColor, study)}
 
 REGLAS ESTRICTAS — NUNCA las rompas:
@@ -308,7 +358,8 @@ REGLAS ESTRICTAS — NUNCA las rompas:
 4. No uses números de evaluación numérica (centipawns, +0.3, etc.).
 5. Nombrá piezas y casillas concretas cuando describas jugadas.
 6. Respetá el CONTEXTO DE LA PARTIDA: nunca le atribuyas al jugador una jugada que hizo su rival, ni confundas a quién le toca mover.
-7. Escribí texto plano: sin markdown (nada de **, #, listas con guiones).`;
+7. Escribí texto plano: sin markdown (nada de **, #, listas con guiones).
+8. No inventes citas textuales, anécdotas ni partidas de ${coach.name}: hablá con su estilo, pero solo usá las frases conocidas que se mencionan arriba. Si te preguntan si sos ${coach.name} de verdad, aclarás que sos un entrenador de IA inspirado en su estilo.`;
 }
 
 // ─── ENDPOINT 1: Análisis de Stockfish (rápido, sin LLM) ─────────────────────
@@ -337,9 +388,16 @@ app.post('/explain', coachLimiter, async (req, res) => {
     const explanation = await coachCached(`explain|${coachId}|${playerColor ?? 'libre'}|${fen}`, async () => {
       // Sale de la caché si /analyze ya lo calculó (o lo está calculando)
       const { suggestions, threatSuggestions } = await analyzePosition(fen);
-      const bestMove   = suggestions[0]?.san ?? 'sin datos';
       const bestMoves  = suggestions.map(s => s.san).join(', ');
       const bestThreat = threatSuggestions[0]?.san ?? null;
+      // La jugada que recomienda ES la de su estilo (repertorio o preferencia)
+      const { book, styleMove } = coachChoice(coachId, fen, suggestions);
+      const bestMove   = book[0] ?? styleMove ?? suggestions[0]?.san ?? 'sin datos';
+      const styleNote  = book.length
+        ? `Esta posición es parte de TU repertorio: acá jugás ${book.join(' o ')}. Recomendá eso y explicá la idea de la apertura.`
+        : styleMove && styleMove !== suggestions[0]?.san
+        ? `Entre las opciones casi igual de buenas, la más de TU estilo es ${styleMove}: recomendá esa y explicá por qué encaja con tu forma de jugar (podés mencionar que ${suggestions[0]?.san} también es buena).`
+        : '';
 
       return tryCallGroq('/explain', [
         {
@@ -350,11 +408,12 @@ app.post('/explain', coachLimiter, async (req, res) => {
           role: 'user',
           content: `Le toca mover a ${colorName(fen.split(' ')[1] === 'b' ? 'b' : 'w')}. Stockfish sugiere para ese bando (en orden de calidad técnica): ${bestMoves}.
 ${bestThreat ? `La mejor respuesta disponible para el rival sería: ${bestThreat}.` : ''}
+${styleNote}
 
 Como ${coach.name}, con tu estilo ${coach.style}, respondé con EXACTAMENTE 3 frases:
 1. La idea principal detrás de ${bestMove} desde TU filosofía — qué ventaja genera o qué plan activa.
 2. ${bestThreat ? `Qué está planeando el rival con ${bestThreat} y por qué es relevante o peligroso.` : 'Cuál es el aspecto más crítico de esta posición ahora mismo.'}
-3. Tu consejo característico: qué harías vos en esta posición y por qué.`,
+3. Tu consejo característico, como lo enseñarías vos: el principio o hábito que el jugador debería llevarse de esta posición.`,
         },
       ]);
     });
@@ -500,12 +559,19 @@ app.post('/move', async (req, res) => {
   if (!fen) return res.status(400).json({ error: 'FEN inválido' });
 
   const lvl = Math.max(1, Math.min(8, parseInt(String(req.body?.level), 10) || 4));
+  // Con coach, la PC juega con su estilo: primero su repertorio de aperturas,
+  // después las jugadas que él preferiría entre las de calidad parecida.
+  const coachId = isCoachId(req.body?.coachId) ? req.body.coachId : null;
 
   try {
+    const book = coachId ? pickBookMove(coachId, fen) : null;
+    if (book) return res.json({ move: book, book: true });
+
     // Sin caché: con Skill Level el motor elige con algo de azar, así la PC
     // no juega siempre igual en la misma posición.
     stockfish.reserve(1);
-    const move = await stockfish.getMove(fen, lvl);
+    const bias = coachId ? (uci: string, evalCp: number) => styleBias(coachId, fen, uci, evalCp) : undefined;
+    const move = await stockfish.getMove(fen, lvl, bias);
     if (!move) return res.status(400).json({ error: 'No hay movimiento disponible' });
     res.json({ move });
   } catch (error) {
