@@ -1,10 +1,16 @@
-// ─── Sección "Aperturas": seguir una línea paso a paso con explicaciones ─────
+// ─── Sección "Aperturas": estudiar una línea paso a paso, o practicarla ──────
+//
+// Estudiar: recorrés la línea con explicaciones (flechas, teclado, lista).
+// Practicar: movés vos las piezas de tu color y el rival responde solo según
+//   la línea. Si te desviás, la pieza vuelve y podés pedir pistas o
+//   preguntarle al coach qué principio estás olvidando.
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { Chess, type Square } from 'chess.js';
 import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
-  Eye, EyeOff, HelpCircle, AlertTriangle,
+  Eye, EyeOff, HelpCircle, AlertTriangle, RotateCcw, Lightbulb,
+  BookOpen, Dumbbell, Check, X, Trophy,
 } from 'lucide-react';
 import { OPENINGS, type Opening } from './openings';
 import { askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
@@ -19,6 +25,14 @@ interface Step {
   label: string;        // "3.Bc4" o "3...Bc5"
   explanation: string;
 }
+
+type Mode = 'study' | 'practice';
+
+/** Resultado de tu último intento en modo práctica. */
+type Feedback =
+  | { kind: 'none' }
+  | { kind: 'correct'; label: string }
+  | { kind: 'wrong'; san: string };
 
 const START_FEN = new Chess().fen();
 
@@ -46,13 +60,22 @@ function buildSteps(opening: Opening): { steps: Step[]; error: string | null } {
   return { steps, error: null };
 }
 
-const NEXT_ARROW_COLOR  = 'rgba(201, 168, 76, 0.85)';
-const LAST_MOVE_STYLE   = { background: 'rgba(201, 168, 76, 0.32)' };
+const NEXT_ARROW_COLOR = 'rgba(201, 168, 76, 0.85)';
+const LAST_MOVE_STYLE  = { background: 'rgba(201, 168, 76, 0.32)' };
+const HINT_STYLE       = { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' };
+const RIVAL_DELAY_MS   = 700;
 
 const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const [openingId, setOpeningId] = useState(OPENINGS[0].id);
-  const [step, setStep]           = useState(0);   // 0 = posición inicial
+  const [mode, setMode]           = useState<Mode>('study');
+  const [step, setStep]           = useState(0);   // jugadas ya hechas (0 = posición inicial)
   const [showNext, setShowNext]   = useState(true);
+
+  // Modo práctica
+  const [feedback, setFeedback]   = useState<Feedback>({ kind: 'none' });
+  const [hintLevel, setHintLevel] = useState(0);   // 0 = sin pista, 1 = pieza, 2 = flecha
+  const [mistakes, setMistakes]   = useState(0);
+  const [hintsUsed, setHintsUsed] = useState(0);
 
   const [chatLog, setChatLog]         = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput]     = useState('');
@@ -65,20 +88,41 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const next    = step < steps.length ? steps[step] : null;
   const fen     = current?.fen ?? START_FEN;
 
+  const practicing = mode === 'practice';
+  const myTurn     = practicing && next !== null && next.color === opening.side;
+  const rivalTurn  = practicing && next !== null && next.color !== opening.side;
+  const finished   = practicing && step === steps.length && steps.length > 0;
+
+  /** Vuelve al inicio de la línea y borra el progreso de la práctica. */
+  const restart = useCallback(() => {
+    setStep(0);
+    setFeedback({ kind: 'none' });
+    setHintLevel(0);
+    setMistakes(0);
+    setHintsUsed(0);
+  }, []);
+
   const selectOpening = useCallback((id: string) => {
     if (id === openingId) return;
     setOpeningId(id);
-    setStep(0);
+    restart();
     setChatLog([]);   // cada apertura tiene su propia conversación
     setChatInput('');
-  }, [openingId]);
+  }, [openingId, restart]);
+
+  const selectMode = useCallback((m: Mode) => {
+    if (m === mode) return;
+    setMode(m);
+    restart();
+  }, [mode, restart]);
 
   const goTo = useCallback((s: number) => {
     setStep(Math.max(0, Math.min(steps.length, s)));
   }, [steps.length]);
 
-  // Navegación con el teclado (←/→, Inicio/Fin), salvo mientras escribís
+  // Estudiar: navegación con el teclado (←/→, Inicio/Fin), salvo mientras escribís
   useEffect(() => {
+    if (mode !== 'study') return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
@@ -89,7 +133,46 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [steps.length]);
+  }, [mode, steps.length]);
+
+  // Practicar: el rival juega solo su jugada de la línea, tras una pausa breve
+  useEffect(() => {
+    if (!rivalTurn) return;
+    const timer = setTimeout(() => setStep(s => s + 1), RIVAL_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [rivalTurn, step]);
+
+  // Practicar: tu intento. Si coincide con la línea avanza; si no, la pieza vuelve.
+  const onDrop = useCallback((from: string, to: string, piece?: string): boolean => {
+    if (!myTurn || !next) return false;
+    const game = new Chess(fen);
+    const moving = game.get(from as Square);
+    const isPromotion = moving?.type === 'p' && (to[1] === '8' || to[1] === '1');
+    const chosen = piece?.[1]?.toLowerCase();
+    const promotion = isPromotion ? (chosen && 'qrbn'.includes(chosen) ? chosen : 'q') : undefined;
+
+    let san: string;
+    try {
+      san = game.move({ from, to, promotion }).san;
+    } catch {
+      return false; // ilegal: no cuenta como error
+    }
+
+    if (san === next.san) {
+      setStep(s => s + 1);
+      setFeedback({ kind: 'correct', label: next.label });
+      setHintLevel(0);
+      return true;
+    }
+    setMistakes(m => m + 1);
+    setFeedback({ kind: 'wrong', san });
+    return false;
+  }, [myTurn, next, fen]);
+
+  const giveHint = useCallback(() => {
+    setHintLevel(l => Math.min(2, l + 1));
+    setHintsUsed(h => h + 1);
+  }, []);
 
   // ─── Chat con el coach ─────────────────────────────────────────────────────
   const ask = useCallback(async (raw: string) => {
@@ -113,18 +196,24 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   }, [chatLog, loadingChat, fen, coachId, steps, step, current, opening]);
 
   // ─── Tablero ───────────────────────────────────────────────────────────────
-  const arrows = useMemo<[Square, Square, string][]>(
-    () => (showNext && next ? [[next.from, next.to, NEXT_ARROW_COLOR]] : []),
-    [showNext, next],
-  );
-  const squareStyles = useMemo(
-    () => (current ? { [current.from]: LAST_MOVE_STYLE, [current.to]: LAST_MOVE_STYLE } : {}),
-    [current],
-  );
+  const arrows = useMemo<[Square, Square, string][]>(() => {
+    if (!next) return [];
+    const visible = practicing ? (myTurn && hintLevel >= 2) : showNext;
+    return visible ? [[next.from, next.to, NEXT_ARROW_COLOR]] : [];
+  }, [next, practicing, myTurn, hintLevel, showNext]);
+
+  const squareStyles = useMemo(() => {
+    const styles: Record<string, React.CSSProperties> = {};
+    if (current) { styles[current.from] = LAST_MOVE_STYLE; styles[current.to] = LAST_MOVE_STYLE; }
+    if (myTurn && next && hintLevel >= 1) styles[next.from] = HINT_STYLE;
+    return styles;
+  }, [current, myTurn, next, hintLevel]);
 
   const whiteOpenings = OPENINGS.filter(o => o.side === 'w');
   const blackOpenings = OPENINGS.filter(o => o.side === 'b');
   const sideName = opening.side === 'w' ? 'blancas' : 'negras';
+  // En práctica no se muestran las jugadas que vienen (serían la respuesta)
+  const visibleSteps = practicing ? steps.slice(0, step) : steps;
 
   return (
     <>
@@ -133,7 +222,9 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           <Chessboard
             position={fen}
             boardOrientation={opening.side === 'w' ? 'white' : 'black'}
-            arePiecesDraggable={false}
+            arePiecesDraggable={myTurn}
+            isDraggablePiece={({ piece }) => piece[0] === opening.side}
+            onPieceDrop={onDrop}
             customArrows={arrows}
             customSquareStyles={squareStyles}
             customDarkSquareStyle={{ backgroundColor: '#334155' }}
@@ -143,31 +234,46 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
         </div>
       </section>
 
-      <nav className="board-controls" aria-label="Navegar la apertura">
-        <button onClick={() => goTo(0)} disabled={step === 0} className="btn-icon" aria-label="Ir al inicio">
-          <ChevronsLeft size={18} aria-hidden="true" />
-        </button>
-        <button onClick={() => goTo(step - 1)} disabled={step === 0} className="btn-icon" aria-label="Jugada anterior">
-          <ChevronLeft size={20} aria-hidden="true" />
-        </button>
-        <span className="board-controls__step" aria-live="polite" aria-atomic="true">
-          {step === 0 ? 'Inicio' : `${step} / ${steps.length}`}
-        </span>
-        <button onClick={() => goTo(step + 1)} disabled={step === steps.length} className="btn-icon" aria-label="Jugada siguiente">
-          <ChevronRight size={20} aria-hidden="true" />
-        </button>
-        <button onClick={() => goTo(steps.length)} disabled={step === steps.length} className="btn-icon" aria-label="Ir al final">
-          <ChevronsRight size={18} aria-hidden="true" />
-        </button>
-        <button onClick={() => setShowNext(v => !v)} className="btn-icon"
-          aria-pressed={showNext} aria-label={showNext ? 'Ocultar la flecha de la próxima jugada' : 'Mostrar la flecha de la próxima jugada'}
-          title={showNext ? 'Ocultar próxima jugada' : 'Mostrar próxima jugada'}>
-          {showNext ? <Eye size={17} aria-hidden="true" /> : <EyeOff size={17} aria-hidden="true" />}
-        </button>
-      </nav>
+      {practicing ? (
+        <nav className="board-controls" aria-label="Controles de la práctica">
+          <button onClick={restart} className="btn-icon" aria-label="Reiniciar la práctica" title="Reiniciar">
+            <RotateCcw size={18} aria-hidden="true" />
+          </button>
+          <span className="board-controls__step" aria-live="polite" aria-atomic="true">
+            {step} / {steps.length}
+          </span>
+          <span className="practice-score" aria-label={`${mistakes} errores, ${hintsUsed} pistas`}>
+            <X size={13} aria-hidden="true" /> {mistakes}
+            <Lightbulb size={13} aria-hidden="true" /> {hintsUsed}
+          </span>
+        </nav>
+      ) : (
+        <nav className="board-controls" aria-label="Navegar la apertura">
+          <button onClick={() => goTo(0)} disabled={step === 0} className="btn-icon" aria-label="Ir al inicio">
+            <ChevronsLeft size={18} aria-hidden="true" />
+          </button>
+          <button onClick={() => goTo(step - 1)} disabled={step === 0} className="btn-icon" aria-label="Jugada anterior">
+            <ChevronLeft size={20} aria-hidden="true" />
+          </button>
+          <span className="board-controls__step" aria-live="polite" aria-atomic="true">
+            {step === 0 ? 'Inicio' : `${step} / ${steps.length}`}
+          </span>
+          <button onClick={() => goTo(step + 1)} disabled={step === steps.length} className="btn-icon" aria-label="Jugada siguiente">
+            <ChevronRight size={20} aria-hidden="true" />
+          </button>
+          <button onClick={() => goTo(steps.length)} disabled={step === steps.length} className="btn-icon" aria-label="Ir al final">
+            <ChevronsRight size={18} aria-hidden="true" />
+          </button>
+          <button onClick={() => setShowNext(v => !v)} className="btn-icon"
+            aria-pressed={showNext} aria-label={showNext ? 'Ocultar la flecha de la próxima jugada' : 'Mostrar la flecha de la próxima jugada'}
+            title={showNext ? 'Ocultar próxima jugada' : 'Mostrar próxima jugada'}>
+            {showNext ? <Eye size={17} aria-hidden="true" /> : <EyeOff size={17} aria-hidden="true" />}
+          </button>
+        </nav>
+      )}
 
       <aside className="side-panel" aria-label="Estudio de aperturas">
-        {/* Selector */}
+        {/* Selector de apertura + modo */}
         <div className="opening-picker">
           {([['Con blancas', whiteOpenings], ['Con negras', blackOpenings]] as const).map(([title, list]) => (
             <div key={title} className="opening-picker__group">
@@ -184,7 +290,74 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
               </div>
             </div>
           ))}
+
+          <div className="mode-switch" role="radiogroup" aria-label="Modo">
+            <button role="radio" aria-checked={mode === 'study'}
+              className={`mode-switch__option${mode === 'study' ? ' mode-switch__option--active' : ''}`}
+              onClick={() => selectMode('study')}>
+              <BookOpen size={14} aria-hidden="true" /> Estudiar
+            </button>
+            <button role="radio" aria-checked={mode === 'practice'}
+              className={`mode-switch__option${mode === 'practice' ? ' mode-switch__option--active' : ''}`}
+              onClick={() => selectMode('practice')}>
+              <Dumbbell size={14} aria-hidden="true" /> Practicar
+            </button>
+          </div>
         </div>
+
+        {/* Estado de la práctica */}
+        {practicing && (
+          <div className={`practice-status${finished ? ' practice-status--done' : feedback.kind === 'wrong' && myTurn ? ' practice-status--wrong' : ''}`}
+            role="status" aria-live="polite">
+            {finished ? (
+              <>
+                <p className="practice-status__title"><Trophy size={16} aria-hidden="true" /> ¡Completaste la línea!</p>
+                <p className="practice-status__text">
+                  {mistakes === 0 && hintsUsed === 0
+                    ? 'Perfecto: sin errores y sin pistas.'
+                    : `Errores: ${mistakes} · Pistas: ${hintsUsed}. Repetila hasta hacerla sin ayuda.`}
+                </p>
+                <div className="practice-status__actions">
+                  <button className="btn-secondary" onClick={restart}><RotateCcw size={13} aria-hidden="true" /> Repetir</button>
+                  <button className="btn-secondary" onClick={() => selectMode('study')}><BookOpen size={13} aria-hidden="true" /> Volver a estudiar</button>
+                </div>
+              </>
+            ) : myTurn ? (
+              <>
+                {feedback.kind === 'wrong' ? (
+                  <p className="practice-status__title">
+                    <X size={16} aria-hidden="true" /> {feedback.san} no es la jugada de la línea. Probá otra vez.
+                  </p>
+                ) : (
+                  <p className="practice-status__title">
+                    {feedback.kind === 'correct' && <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {feedback.label}</span>}
+                    Tu turno: ¿qué jugarías?
+                  </p>
+                )}
+                <div className="practice-status__actions">
+                  <button className="btn-secondary" onClick={giveHint} disabled={hintLevel >= 2}>
+                    <Lightbulb size={13} aria-hidden="true" />
+                    {hintLevel === 0 ? 'Pista: qué pieza mover' : hintLevel === 1 ? 'Mostrar la jugada' : 'Jugada a la vista'}
+                  </button>
+                  {feedback.kind === 'wrong' && (
+                    <button className="btn-secondary" disabled={loadingChat}
+                      onClick={() => ask(
+                        `Practicando esta apertura, acá jugué ${feedback.san} y no es la jugada de la línea. ` +
+                        `¿Por qué ${feedback.san} no es lo mejor? No me digas cuál es la correcta: decime qué principio o idea estoy olvidando.`,
+                      )}>
+                      <HelpCircle size={13} aria-hidden="true" /> ¿Por qué no {feedback.san}?
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <p className="practice-status__title">
+                {feedback.kind === 'correct' && <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {feedback.label}</span>}
+                El rival está por jugar…
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Apertura elegida + jugada actual */}
         <Collapsible accentBorder className="collapsible--tall" title={
@@ -194,7 +367,8 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           </span>
         }>
           <p className="opening-meta">
-            La estudiás con <strong>{sideName}</strong>{opening.against ? <> · contra <strong>{opening.against}</strong></> : null}
+            La {practicing ? 'practicás' : 'estudiás'} con <strong>{sideName}</strong>
+            {opening.against ? <> · contra <strong>{opening.against}</strong></> : null}
           </p>
 
           {error && (
@@ -213,8 +387,11 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             <p className="move-explainer__text">
               {current ? current.explanation : opening.summary}
             </p>
-            {!current && (
+            {!current && !practicing && (
               <p className="move-explainer__hint">Avanzá con → o con los botones debajo del tablero.</p>
+            )}
+            {!current && practicing && opening.side === 'w' && (
+              <p className="move-explainer__hint">Empezás vos: arrastrá la pieza que jugarías.</p>
             )}
             {current && (
               <button className="btn-secondary move-explainer__ask" disabled={loadingChat}
@@ -224,25 +401,28 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             )}
           </div>
 
-          {/* Lista de jugadas */}
-          <ol className="move-list" aria-label="Jugadas de la línea">
-            {steps.map((s, i) => (
-              <li key={i} className="move-list__item">
-                <button
-                  className={[
-                    'move-chip',
-                    s.color === opening.side ? 'move-chip--mine' : '',
-                    i + 1 === step ? 'move-chip--current' : '',
-                    i + 1 > step ? 'move-chip--future' : '',
-                  ].filter(Boolean).join(' ')}
-                  aria-current={i + 1 === step ? 'step' : undefined}
-                  onClick={() => goTo(i + 1)}>
-                  {s.color === 'w' && <span className="move-chip__num">{Math.floor(i / 2) + 1}.</span>}
-                  {s.san}
-                </button>
-              </li>
-            ))}
-          </ol>
+          {/* Lista de jugadas (en práctica, solo las ya jugadas) */}
+          {visibleSteps.length > 0 && (
+            <ol className="move-list" aria-label="Jugadas de la línea">
+              {visibleSteps.map((s, i) => (
+                <li key={i} className="move-list__item">
+                  <button
+                    className={[
+                      'move-chip',
+                      s.color === opening.side ? 'move-chip--mine' : '',
+                      i + 1 === step ? 'move-chip--current' : '',
+                      i + 1 > step ? 'move-chip--future' : '',
+                    ].filter(Boolean).join(' ')}
+                    aria-current={i + 1 === step ? 'step' : undefined}
+                    disabled={practicing}
+                    onClick={() => goTo(i + 1)}>
+                    {s.color === 'w' && <span className="move-chip__num">{Math.floor(i / 2) + 1}.</span>}
+                    {s.san}
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
         </Collapsible>
 
         <Collapsible title="Principios e ideas" defaultOpen={false}>
@@ -254,7 +434,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
         <ChatPanel
           log={chatLog} value={chatInput}
           onChange={setChatInput} onSend={() => ask(chatInput)} loading={loadingChat}
-          emptyText={`Preguntale al coach sobre esta apertura: por qué se juega cada jugada, qué pasa si el rival se desvía, qué planes vienen después…`}
+          emptyText="Preguntale al coach sobre esta apertura: por qué se juega cada jugada, qué pasa si el rival se desvía, qué planes vienen después…"
           placeholder="¿Por qué esta jugada? ¿Y si el rival juega…?"
         />
       </aside>

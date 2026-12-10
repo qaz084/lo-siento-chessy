@@ -3,7 +3,7 @@
 Tablero de ajedrez con un coach que tiene la personalidad de Magnus Carlsen, Hikaru Nakamura o Bobby Fischer.
 **Stockfish** calcula las mejores jugadas y la evaluación. Un LLM vía **Groq** explica las ideas con el estilo del coach y responde preguntas en el chat.
 También podés jugar contra la computadora con blancas o negras, en 8 niveles.
-En la sección **Aperturas** seguís líneas principales paso a paso, con la explicación de cada jugada, y le podés preguntar al coach el porqué de cada movimiento.
+En la sección **Aperturas** seguís líneas principales paso a paso, con la explicación de cada jugada, y le podés preguntar al coach el porqué de cada movimiento. En el modo **Practicar** jugás vos tus jugadas de memoria, el rival responde solo, y tenés pistas si te trabás.
 
 ```
 frontend/  React + Vite + react-chessboard   →  http://localhost:5173
@@ -83,6 +83,10 @@ Si el backend no corre en `localhost:3000`, creá `frontend/.env` a partir de [`
 - Todos validan el FEN con chess.js.
 
 ## Sección Aperturas
+
+Tiene dos modos:
+- **Estudiar**: recorrés la línea con ←/→ y ves la explicación de cada jugada.
+- **Practicar**: movés las piezas de tu color. Si la jugada no es la de la línea, la pieza vuelve y se cuenta un error. Hay dos pistas: primero se marca la pieza a mover y después se muestra la jugada. Al terminar ves cuántos errores cometiste y cuántas pistas usaste.
 
 Las aperturas están en [`frontend/src/openings.ts`](frontend/src/openings.ts). Cada una tiene:
 - `side`: el color con el que se estudia.
