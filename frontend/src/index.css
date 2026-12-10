@@ -913,9 +913,6 @@ p, label, .chat-bubble__text, .panel-body {
 .move-explainer__ask { align-self: flex-start; margin-top: .2rem; font-size: .75rem; }
 .move-explainer__ask:disabled { opacity: .5; cursor: not-allowed; }
 
-.move-list {
-  list-style: none; display: flex; flex-wrap: wrap; gap: .3rem;
-}
 .move-chip {
   display: inline-flex; align-items: baseline; gap: .15rem;
   padding: .2rem .45rem; border-radius: var(--radius-sm);
@@ -1244,3 +1241,75 @@ p, label, .chat-bubble__text, .panel-body {
 .color-picker__option:disabled { opacity: .5; cursor: not-allowed; }
 /* Que las piezas comidas no queden debajo del reloj */
 .board-clocks--timed .captured { padding-right: 5.2rem; }
+
+/* ─── APERTURAS: DISTRIBUCIÓN ─────────────────────────────────────────────── */
+/* Celular: tablero, controles, selector de apertura y después el estudio */
+.app-main--study { grid-template-areas: "board" "controls" "picker" "side"; }
+.study-picker {
+  grid-area: picker;
+  display: flex; flex-direction: column; gap: .75rem;
+  margin-bottom: .75rem;
+}
+
+@media (min-width: 860px), (min-width: 640px) and (orientation: landscape) {
+  /* Dos columnas: el selector baja debajo del tablero; el estudio, a la derecha */
+  .app-main--study { grid-template-areas: "board side" "controls side" "picker side"; }
+
+  /* El panel del estudio ocupa justo el alto de la pantalla y se desplaza por
+     dentro: el tablero nunca sale de vista para leer la explicación o el chat */
+  .study-panel {
+    height: calc(100dvh - var(--header-h) - 2.25rem);
+    min-height: 420px;
+  }
+  .study-panel > * { flex-shrink: 0; }
+  .study-panel > .collapsible--tall {
+    flex: 0 1 auto; min-height: 140px;
+    display: flex; flex-direction: column;
+  }
+  .study-panel > .collapsible--tall .collapsible__body--open {
+    max-height: none; min-height: 0; overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  }
+  .study-panel > .chat-panel { flex: 1 1 0; min-height: 220px; max-height: none; }
+}
+
+/* Pantalla ancha: selector e ideas | tablero | explicación y chat */
+@media (min-width: 1180px) {
+  .app-main--study {
+    --picker-w: clamp(230px, 18vw, 300px);
+    --board-size: max(240px, min(
+      calc(100dvh - var(--header-h) - var(--controls-h) - var(--captured-h) * 2 - 2.5rem),
+      calc(100vw - var(--picker-w) - var(--side-w) - var(--eval-w) - var(--board-gap) - 2.5rem - 3rem - var(--safe-l) - var(--safe-r)),
+      780px
+    ));
+    grid-template-columns: var(--picker-w) auto var(--side-w);
+    grid-template-areas: "picker board side" "picker controls side";
+  }
+  .study-picker {
+    margin-bottom: 0;
+    position: sticky; top: calc(var(--header-h) + 1rem);
+    max-height: calc(100dvh - var(--header-h) - 2.25rem); overflow-y: auto;
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+  }
+  .study-picker .collapsible__body--open { max-height: none; }
+}
+
+/* ─── APERTURAS: JUGADAS DE LA LÍNEA EN COLUMNAS ──────────────────────────── */
+.line-moves {
+  list-style: none;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: .2rem .5rem;
+}
+.line-moves__pair {
+  display: grid; grid-template-columns: 1.8rem 1fr 1fr; align-items: center; gap: .2rem;
+}
+.line-moves__num {
+  font-size: .72rem; color: var(--text-2); text-align: right; padding-right: .15rem;
+  font-variant-numeric: tabular-nums;
+}
+.line-moves .move-chip { justify-content: center; }
+/* Partida en línea: la lista crece con la partida, así que scrollea */
+.line-moves--scroll {
+  max-height: 12rem; overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+}

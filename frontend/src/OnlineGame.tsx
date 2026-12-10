@@ -485,13 +485,15 @@ const OnlineRoom: React.FC<{
         {/* Jugadas */}
         <Collapsible title={`Jugadas${state?.moves.length ? ` (${state.moves.length})` : ''}`}>
           {state && state.moves.length > 0 ? (
-            <ol className="move-list" aria-label="Jugadas de la partida">
-              {state.moves.map((san, i) => (
-                <li key={i} className="move-list__item">
-                  <span className={`move-chip${i === state.moves.length - 1 ? ' move-chip--current' : ''}${you && (i % 2 === 0 ? 'w' : 'b') === you ? ' move-chip--mine' : ''}`}>
-                    {i % 2 === 0 && <span className="move-chip__num">{i / 2 + 1}.</span>}
-                    {san}
-                  </span>
+            <ol className="line-moves line-moves--scroll" aria-label="Jugadas de la partida">
+              {state.moves.filter((_, i) => i % 2 === 0).map((_, p) => (
+                <li key={p} className="line-moves__pair">
+                  <span className="line-moves__num">{p + 1}.</span>
+                  {[p * 2, p * 2 + 1].map(i => i < state.moves.length ? (
+                    <span key={i} className={`move-chip${i === state.moves.length - 1 ? ' move-chip--current' : ''}${you && (i % 2 === 0 ? 'w' : 'b') === you ? ' move-chip--mine' : ''}`}>
+                      {state.moves[i]}
+                    </span>
+                  ) : <span key={i} />)}
                 </li>
               ))}
             </ol>

@@ -5,7 +5,6 @@ import React, {
   useMemo,
   useRef,
   useId,
-  useSyncExternalStore,
   lazy,
   Suspense,
 } from 'react';
@@ -15,6 +14,7 @@ import { Collapsible, ChatPanel } from './ui';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import { roomFromUrl } from './onlineUrl';
 import MoveList from './MoveList';
+import { TWO_COLUMNS_QUERY, WIDE_QUERY, useMediaQuery } from './layout';
 import ChessClock from './ChessClock';
 import { TIME_CONTROLS, timeControlById, tcLabel, quickTip, useChessClock, type TimeControl, type TipInput } from './clock';
 
@@ -316,20 +316,6 @@ const ExportModal: React.FC<{ pgn: string; fen: string; onClose: () => void }> =
     </div>
   );
 };
-
-// ─── HOOK: media query ───────────────────────────────────────────────────────
-const TWO_COLUMNS_QUERY = '(min-width: 860px), (min-width: 640px) and (orientation: landscape)';
-// Lista de jugadas a la izquierda: solo con lugar para tres columnas
-const MOVE_LIST_QUERY = '(min-width: 1180px)';
-
-function useMediaQuery(query: string): boolean {
-  const subscribe = useCallback((onChange: () => void) => {
-    const mql = window.matchMedia(query);
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, [query]);
-  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
-}
 
 // ─── HOOK: menú desplegable (se cierra al tocar afuera o con Escape) ─────────
 function usePopover() {
@@ -967,7 +953,8 @@ const App: React.FC = () => {
 
   // Mismo corte que el CSS de dos columnas (ver .app-main en index.css)
   const twoColumns = useMediaQuery(TWO_COLUMNS_QUERY);
-  const showMoveList = useMediaQuery(MOVE_LIST_QUERY) && view === 'play';
+  // Lista de jugadas a la izquierda: solo con lugar para tres columnas
+  const showMoveList = useMediaQuery(WIDE_QUERY) && view === 'play';
   const vsPanel = (
     <VsComputerPanel
       enabled={vsComputer} level={difficulty}
@@ -1027,7 +1014,7 @@ const App: React.FC = () => {
           <HeaderSettings coachId={coachId} onCoachChange={handleCoachChange} />
         </header>
 
-        <main id="main-content" className={`app-main${showMoveList ? ' app-main--moves' : ''}`}>
+        <main id="main-content" className={`app-main${showMoveList ? ' app-main--moves' : ''}${view === 'study' ? ' app-main--study' : ''}`}>
           {view !== 'play' ? (
             <Suspense fallback={<div className="view-loading" role="status"><Loader2 size={18} className="spin" aria-hidden="true" /> Cargando…</div>}>
               {view === 'online' ? <OnlineGame /> : <OpeningStudy coachId={coachId} />}

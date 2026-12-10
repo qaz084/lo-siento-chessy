@@ -15,6 +15,7 @@ import {
 import { OPENINGS, type Opening } from './openings';
 import { askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
 import { Collapsible, ChatPanel } from './ui';
+import { WIDE_QUERY, useMediaQuery } from './layout';
 
 interface Step {
   fen: string;          // posición DESPUÉS de la jugada
@@ -209,6 +210,41 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const sideName = opening.side === 'w' ? 'blancas' : 'negras';
   // En práctica no se muestran las jugadas que vienen (serían la respuesta)
   const visibleSteps = practicing ? steps.slice(0, step) : steps;
+  // De a pares (1. e4 e5) para mostrarlas en columnas
+  const pairs: { n: number; w?: number; b?: number }[] = [];
+  visibleSteps.forEach((s, i) => {
+    if (s.color === 'w' || pairs.length === 0) pairs.push({ n: Math.floor(i / 2) + 1 });
+    pairs[pairs.length - 1][s.color] = i;
+  });
+  // Pantalla ancha: selector e ideas en una columna a la izquierda del tablero
+  const wide = useMediaQuery(WIDE_QUERY);
+
+  const moveChip = (i: number | undefined) => {
+    if (i === undefined) return <span />;
+    const s = visibleSteps[i];
+    return (
+      <button
+        className={[
+          'move-chip',
+          s.color === opening.side ? 'move-chip--mine' : '',
+          i + 1 === step ? 'move-chip--current' : '',
+          i + 1 > step ? 'move-chip--future' : '',
+        ].filter(Boolean).join(' ')}
+        aria-current={i + 1 === step ? 'step' : undefined}
+        disabled={practicing}
+        onClick={() => goTo(i + 1)}>
+        {s.san}
+      </button>
+    );
+  };
+
+  const ideasPanel = (
+    <Collapsible title="Principios e ideas" defaultOpen={wide}>
+      <ul className="opening-ideas">
+        {opening.ideas.map((idea, i) => <li key={i}>{idea}</li>)}
+      </ul>
+    </Collapsible>
+  );
 
   return (
     <>
@@ -263,7 +299,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
         </nav>
       )}
 
-      <aside className="side-panel" aria-label="Estudio de aperturas">
+      <aside className="study-picker" aria-label="Elegir apertura">
         {/* Selector de apertura + modo */}
         <div className="opening-picker">
           {([['Con blancas', whiteOpenings], ['Con negras', blackOpenings]] as const).map(([title, list]) => (
@@ -295,7 +331,10 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             </button>
           </div>
         </div>
+        {wide && ideasPanel}
+      </aside>
 
+      <aside className="side-panel study-panel" aria-label="Estudio de aperturas">
         {/* Estado de la práctica */}
         {practicing && (
           <div className={`practice-status${finished ? ' practice-status--done' : feedback.kind === 'wrong' && myTurn ? ' practice-status--wrong' : ''}`}
@@ -392,35 +431,21 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             )}
           </div>
 
-          {/* Lista de jugadas (en práctica, solo las ya jugadas) */}
-          {visibleSteps.length > 0 && (
-            <ol className="move-list" aria-label="Jugadas de la línea">
-              {visibleSteps.map((s, i) => (
-                <li key={i} className="move-list__item">
-                  <button
-                    className={[
-                      'move-chip',
-                      s.color === opening.side ? 'move-chip--mine' : '',
-                      i + 1 === step ? 'move-chip--current' : '',
-                      i + 1 > step ? 'move-chip--future' : '',
-                    ].filter(Boolean).join(' ')}
-                    aria-current={i + 1 === step ? 'step' : undefined}
-                    disabled={practicing}
-                    onClick={() => goTo(i + 1)}>
-                    {s.color === 'w' && <span className="move-chip__num">{Math.floor(i / 2) + 1}.</span>}
-                    {s.san}
-                  </button>
+          {/* Lista de jugadas en columnas (en práctica, solo las ya jugadas) */}
+          {pairs.length > 0 && (
+            <ol className="line-moves" aria-label="Jugadas de la línea">
+              {pairs.map(pr => (
+                <li key={pr.n} className="line-moves__pair">
+                  <span className="line-moves__num">{pr.n}.</span>
+                  {moveChip(pr.w)}
+                  {moveChip(pr.b)}
                 </li>
               ))}
             </ol>
           )}
         </Collapsible>
 
-        <Collapsible title="Principios e ideas" defaultOpen={false}>
-          <ul className="opening-ideas">
-            {opening.ideas.map((idea, i) => <li key={i}>{idea}</li>)}
-          </ul>
-        </Collapsible>
+        {!wide && ideasPanel}
 
         <ChatPanel
           log={chatLog} value={chatInput}
