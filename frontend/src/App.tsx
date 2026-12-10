@@ -11,6 +11,8 @@ import { Chess, type Square, type Move } from 'chess.js';
 import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
 import { Collapsible, ChatPanel } from './ui';
 import OpeningStudy from './OpeningStudy';
+import OnlineGame from './OnlineGame';
+import { roomFromUrl } from './onlineUrl';
 import {
   ChevronLeft,
   ChevronRight,
@@ -28,6 +30,7 @@ import {
   Bot,
   User,
   AlertTriangle,
+  Users,
 } from 'lucide-react';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
@@ -364,7 +367,8 @@ const App: React.FC = () => {
   const [loadingChat, setLoadingChat] = useState(false);
   const [showExport, setShowExport]   = useState(false);
   // Sección visible. La partida sigue en memoria mientras estudiás aperturas.
-  const [view, setView]               = useState<'play' | 'study'>('play');
+  // Si abriste un link de partida (?sala=...), arranca en la pestaña En línea
+  const [view, setView]               = useState<'play' | 'study' | 'online'>(() => (roomFromUrl() ? 'online' : 'play'));
 
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [loadingCoach, setLoadingCoach]   = useState(false);
@@ -739,6 +743,10 @@ const App: React.FC = () => {
               aria-current={view === 'study' ? 'page' : undefined} onClick={() => setView('study')}>
               <BookOpen size={14} aria-hidden="true" /> <span>Aperturas</span>
             </button>
+            <button className={`view-tabs__tab${view === 'online' ? ' view-tabs__tab--active' : ''}`}
+              aria-current={view === 'online' ? 'page' : undefined} onClick={() => setView('online')}>
+              <Users size={14} aria-hidden="true" /> <span>En línea</span>
+            </button>
           </nav>
           <HeaderSettings
             coachId={coachId} onCoachChange={handleCoachChange}
@@ -748,7 +756,7 @@ const App: React.FC = () => {
         </header>
 
         <main id="main-content" className="app-main">
-          {view === 'study' ? <OpeningStudy coachId={coachId} /> : (<>
+          {view === 'online' ? <OnlineGame /> : view === 'study' ? <OpeningStudy coachId={coachId} /> : (<>
           <section className="board-section" aria-label="Tablero de ajedrez">
             <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} />
             <div className={`board-wrapper${boardDisabled ? ' board-wrapper--disabled' : ''}`}>

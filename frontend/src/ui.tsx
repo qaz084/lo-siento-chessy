@@ -30,10 +30,12 @@ export const ChatPanel: React.FC<{
   log: ChatMessage[]; value: string;
   onChange: (v: string) => void; onSend: () => void; loading: boolean;
   emptyText?: string; placeholder?: string;
+  title?: string; inputLabel?: string; maxLength?: number;
 }> = ({
   log, value, onChange, onSend, loading,
   emptyText = 'Hacé una pregunta sobre la posición o las sugerencias del coach.',
   placeholder = '¿Por qué esa jugada? ¿Qué hago si…?',
+  title = 'Chat con el coach', inputLabel = 'Pregunta al entrenador', maxLength = 500,
 }) => {
   const bottomRef = useRef<HTMLDivElement>(null);
   const regionId  = useId();
@@ -41,9 +43,9 @@ export const ChatPanel: React.FC<{
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [log]);
 
   return (
-    <section className="chat-panel" aria-label="Chat con el entrenador">
+    <section className="chat-panel" aria-label={title}>
       <header className="chat-panel__header">
-        <span className="chat-panel__title">Chat con el coach</span>
+        <span className="chat-panel__title">{title}</span>
       </header>
       <div id={regionId} role="log" aria-live="polite" className="chat-panel__log">
         {log.length === 0 && <p className="chat-panel__empty">{emptyText}</p>}
@@ -55,12 +57,12 @@ export const ChatPanel: React.FC<{
         <div ref={bottomRef} aria-hidden="true" />
       </div>
       <div className="chat-panel__input-row">
-        <label htmlFor={inputId} className="sr-only">Pregunta al entrenador</label>
+        <label htmlFor={inputId} className="sr-only">{inputLabel}</label>
         <input id={inputId} type="text" value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSend(); } }}
           placeholder={placeholder} disabled={loading}
-          autoComplete="off" spellCheck={false} maxLength={500}
+          autoComplete="off" spellCheck={false} maxLength={maxLength}
           className="chat-panel__input" />
         <button onClick={onSend} disabled={loading || !value.trim()} className="chat-panel__send" aria-label="Enviar">
           {loading ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Send size={16} aria-hidden="true" />}

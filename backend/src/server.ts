@@ -4,20 +4,25 @@ import cors from 'cors';
 import { rateLimit } from 'express-rate-limit';
 import { Chess } from 'chess.js';
 import { StockfishService, EngineUnavailableError, type Suggestion } from './services/StockfishService.js';
+import { createRoom, attachOnline, TooManyRoomsError } from './online.js';
 
 const app = express();
 
 // Detrás de un proxy (Render, etc.) la IP real viene en X-Forwarded-For.
 // Sin esto el rate limit vería a todos los usuarios como una sola IP.
-// TRUST_PROXY = cantidad de proxies delante del servidor (0 = ninguno).
-app.set('trust proxy', parseInt(process.env.TRUST_PROXY ?? '1', 10) || 0);
+// TRUST_PROXY = cantidad de proxies delante del servidor (0 = ninguno), o un
+// valor de Express como "loopback" (lo usa npm run share: túnel → Vite → backend).
+const trustProxy = process.env.TRUST_PROXY ?? '1';
+app.set('trust proxy', /^\d+$/.test(trustProxy) ? parseInt(trustProxy, 10) : trustProxy);
 const allowedOrigins = (process.env.ALLOWED_ORIGINS ?? 'http://localhost:5173')
   .split(',')
   .map(o => o.trim());
 
+const isAllowedOrigin = (origin: string | undefined) => !origin || allowedOrigins.includes(origin);
+
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
+    if (isAllowedOrigin(origin)) {
       callback(null, true);
     } else {
       callback(new Error('CORS no permitido'));
@@ -556,9 +561,22 @@ app.post('/move', async (req, res) => {
   }
 });
 
+// ─── PARTIDAS ONLINE ──────────────────────────────────────────────────────────
+// Crea una sala; el resto (unirse, mover, chat) va por WebSocket en /ws.
+app.post('/rooms', (req, res) => {
+  try {
+    res.json({ id: createRoom(req.body?.color) });
+  } catch (error: any) {
+    if (error instanceof TooManyRoomsError) return res.status(503).json({ error: error.message });
+    console.error('[/rooms] Error:', error.message);
+    res.status(500).json({ error: 'No se pudo crear la partida' });
+  }
+});
+
 // ─── SERVIDOR ─────────────────────────────────────────────────────────────────
 const PORT = process.env.PORT ? parseInt(process.env.PORT) : 3000;
-app.listen(PORT, () => console.log(`🚀 Backend corriendo en puerto ${PORT}`));
+const server = app.listen(PORT, () => console.log(`🚀 Backend corriendo en puerto ${PORT}`));
+attachOnline(server, isAllowedOrigin);
 
 process.on('SIGINT',  () => { stockfish.shutdown(); process.exit(0); });
 process.on('SIGTERM', () => { stockfish.shutdown(); process.exit(0); });

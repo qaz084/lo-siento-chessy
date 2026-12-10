@@ -1,16 +1,29 @@
 // ─── Conexión con el backend (compartido por "Jugar" y "Aperturas") ──────────
 
-const RAW_API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+// Por defecto el front habla con /api y Vite lo reenvía al backend (ver
+// vite.config.ts). En producción, VITE_API_URL apunta al backend publicado.
+const RAW_API_URL = import.meta.env.VITE_API_URL || '/api';
+const DEFAULT_API_URL = '/api';
 
 function sanitizeApiUrl(url: string): string {
+  // Ruta relativa al mismo origen (ej. /api)
+  if (/^\/[\w\-/]*$/.test(url)) return url.replace(/\/$/, '') || DEFAULT_API_URL;
   try {
     const parsed = new URL(url);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return 'http://localhost:3000';
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return DEFAULT_API_URL;
     return parsed.origin + parsed.pathname.replace(/\/$/, '');
-  } catch { return 'http://localhost:3000'; }
+  } catch { return DEFAULT_API_URL; }
 }
 
 export const API_URL = sanitizeApiUrl(RAW_API_URL);
+
+/** URL del WebSocket de partidas online (ws:// o wss:// según la página). */
+export function onlineSocketUrl(): string {
+  const base = new URL(API_URL, window.location.href);
+  base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
+  base.pathname = base.pathname.replace(/\/$/, '') + '/ws';
+  return base.toString();
+}
 
 export type Color = 'w' | 'b';
 

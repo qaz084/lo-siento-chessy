@@ -4,6 +4,7 @@ Tablero de ajedrez con un coach que tiene la personalidad de Magnus Carlsen, Hik
 **Stockfish** calcula las mejores jugadas y la evaluación. Un LLM vía **Groq** explica las ideas con el estilo del coach y responde preguntas en el chat.
 También podés jugar contra la computadora con blancas o negras, en 8 niveles.
 En la sección **Aperturas** seguís líneas principales paso a paso, con la explicación de cada jugada, y le podés preguntar al coach el porqué de cada movimiento. En el modo **Practicar** jugás vos tus jugadas de memoria, el rival responde solo, y tenés pistas si te trabás.
+En la sección **En línea** jugás contra un amigo: creás una partida y le pasás el link.
 
 ```
 frontend/  React + Vite + react-chessboard   →  http://localhost:5173
@@ -61,7 +62,7 @@ npm run dev
 ```
 
 Abrí <http://localhost:5173>.
-Si el backend no corre en `localhost:3000`, creá `frontend/.env` a partir de [`frontend/.env.example`](frontend/.env.example).
+El front le habla a `/api` y Vite lo reenvía al backend en `localhost:3000` (ver [`vite.config.ts`](frontend/vite.config.ts)). Si tu backend corre en otro lado, levantá Vite con `BACKEND_URL=http://host:puerto`.
 
 ### Todo junto con un solo comando
 
@@ -74,6 +75,19 @@ npm run dev     # levanta el backend y el frontend juntos (Ctrl+C corta los dos)
 
 Los dos se recargan solos cuando guardás un archivo, así que no hace falta reiniciarlos.
 
+### Compartir la app con alguien de otra compu
+
+```bash
+npm run share
+```
+
+Levanta el backend y el frontend, y abre un túnel de Cloudflare (gratis, sin cuenta). En la consola aparece un link `https://….trycloudflare.com`: pasáselo a quien quieras y lo abre en el navegador, sin instalar nada.
+
+- Funciona **solo mientras esa consola esté abierta** y tu compu prendida. Ctrl+C corta todo.
+- **El link cambia cada vez** que corrés `npm run share`.
+- Stockfish y el coach corren en tu compu: las consultas de tus amigos usan tu clave de Groq.
+- La primera vez descarga `cloudflared` dentro de `node_modules`.
+
 ## API del backend
 
 | Endpoint             | Usa       | Qué hace                                                       |
@@ -83,12 +97,14 @@ Los dos se recargan solos cuando guardás un archivo, así que no hace falta rei
 | `POST /move-comment` | Groq      | Comentario del coach tras una jugada de la computadora.        |
 | `POST /chat`         | Groq      | Pregunta libre al coach.                                       |
 | `POST /move`         | Stockfish | Jugada de la computadora según el nivel (1–8).                 |
+| `POST /rooms`        | —         | Crea una partida en línea (`color`: `w`, `b` o `random`).      |
+| `WS /ws`             | —         | Partidas en línea: unirse, mover, tablas, revancha y chat.      |
 
 - Los puntajes siempre vienen **desde la perspectiva de las blancas**: `1.3`, `-0.8`, `#3` (blancas dan mate), `#-2` (negras dan mate).
 - El historial se manda como lista de jugadas SAN (`moves: ["e4", "e5", ...]`) desde la posición inicial. El backend las valida reproduciéndolas una vez y verifica que terminen en el `fen`. `playerColor` (`"w"`/`"b"`) indica con qué color jugás contra la PC; en análisis libre no se manda.
 - **Niveles de la PC** (definidos en `LEVELS`, en [StockfishService.ts](backend/src/services/StockfishService.ts)):
-  - **1–2:** el motor calcula sus 10–12 mejores jugadas y se elige una al azar, con más peso cuanto mejor es. Juega jugadas plausibles, pero a veces se equivoca, como un principiante.
-  - **3–7:** `Skill Level` de Stockfish (0, 2, 5, 9 y 14).
+  - **1–4:** el motor calcula sus 9–12 mejores jugadas y se elige una al azar, con más peso cuanto mejor es. Juega jugadas plausibles, pero a veces se equivoca, como un principiante. Cada nivel busca más profundo y se arriesga menos.
+  - **5–7:** `Skill Level` de Stockfish (10, 13 y 16).
   - **8:** fuerza completa.
 - Los endpoints que usan Groq tienen rate limit: 20 por minuto por IP, configurable.
 - Todos validan el FEN con chess.js.
@@ -111,12 +127,22 @@ Las aperturas están en [`frontend/src/openings.ts`](frontend/src/openings.ts). 
 
 Cuando preguntás en el chat de esta sección, el backend recibe la apertura (`opening: { name, side, line }`) y la explicación que estás leyendo. Con eso el coach responde como profesor de aperturas.
 
+## Partidas en línea
+
+Quien crea la partida elige color y recibe un link con `?sala=<id>`. El primero que lo abre juega con el otro color; si entra alguien más, mira la partida.
+
+- El servidor valida cada jugada con chess.js y le manda el estado completo a todos por WebSocket ([`online.ts`](backend/src/online.ts)).
+- Cada navegador tiene un token guardado en `localStorage`: si recargás la página o se corta la conexión, volvés a tu lugar.
+- Hay abandono, oferta de tablas, revancha (con los colores cambiados) y chat entre los jugadores.
+- **Las partidas viven en memoria**: si reiniciás el backend se pierden. Las salas sin actividad se borran a las 6 horas.
+- No hay reloj: cada uno piensa lo que quiera.
+
 ## Deploy
 
 `backend/build.sh` descarga Stockfish para Linux en `backend/bin/stockfish`, instala dependencias y compila.
 Se arranca con `npm start`.
 En el hosting configurá `GROQ_API_KEY` y `ALLOWED_ORIGINS` con la URL del frontend. `STOCKFISH_PATH` no hace falta.
-El frontend se compila con `npm run build`, pasando `VITE_API_URL` con la URL del backend.
+El frontend se compila con `npm run build`, pasando `VITE_API_URL` con la URL del backend. Las partidas en línea usan WebSocket en esa misma URL (`wss://…/ws`): el hosting del backend tiene que soportarlo (Render y Railway lo hacen).
 
 ## Problemas comunes
 
@@ -131,6 +157,12 @@ Groq falló: la key es inválida o vencida, se acabó la cuota, o Groq está ca�
 
 **"No se pudo analizar la posición. Revisá la conexión con el servidor."**
 El backend no está corriendo, o `VITE_API_URL`/`ALLOWED_ORIGINS` no coinciden con las URLs reales.
+
+**`npm run share` dice "Cloudflare pidió esperar"**
+Cloudflare limita cuántos túneles rápidos se piden seguidos (error 429). El script reintenta solo; si no se resuelve, esperá unos minutos y volvé a correrlo.
+
+**`Port 5173 is already in use`**
+Ya hay otro Vite corriendo (quizás de un `npm run dev` anterior). Cerralo: el puerto es fijo porque el túnel apunta a él.
 
 **Git dice `detected dubious ownership in repository`**
 La carpeta figura con otro dueño de Windows, por ejemplo si viene de otro disco o usuario. Corré:

@@ -3,9 +3,11 @@
   "private": true,
   "scripts": {
     "dev": "concurrently -k -n back,front -c yellow,cyan \"npm run dev --prefix backend\" \"npm run dev --prefix frontend\"",
-    "setup": "npm install && npm install --prefix backend && npm install --prefix frontend"
+    "setup": "npm install && npm install --prefix backend && npm install --prefix frontend",
+    "share": "node scripts/share.mjs"
   },
   "devDependencies": {
+    "cloudflared": "^0.9.0",
     "concurrently": "^10.1.0"
   }
 }
