@@ -61,7 +61,7 @@ export const LEVELS: Record<number, LevelConfig> = {
   1: { kind: 'sample', multiPV: 12, depth: 6,  temperatureCp: 150 },
   2: { kind: 'sample', multiPV: 12, depth: 6,  temperatureCp: 100 },
   3: { kind: 'sample', multiPV: 10, depth: 8,  temperatureCp: 60 },
-  4: { kind: 'sample', multiPV: 8,  depth: 10, temperatureCp: 30 },
+  4: { kind: 'sample', multiPV: 9,  depth: 9,  temperatureCp: 45 },
   5: { kind: 'engine', options: { multiPV: 1, skill: 10, elo: null }, movetime: 400 },
   6: { kind: 'engine', options: { multiPV: 1, skill: 13, elo: null }, movetime: 600 },
   7: { kind: 'engine', options: { multiPV: 1, skill: 16, elo: null }, movetime: 900 },
