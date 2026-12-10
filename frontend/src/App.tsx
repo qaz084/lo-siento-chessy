@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useRef,
   useId,
+  useSyncExternalStore,
   lazy,
   Suspense,
 } from 'react';
@@ -13,6 +14,7 @@ import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } fro
 import { Collapsible, ChatPanel } from './ui';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import { roomFromUrl } from './onlineUrl';
+import MoveList from './MoveList';
 
 // Las otras secciones se cargan recién cuando se abren (bundle inicial más chico)
 const OpeningStudy = lazy(() => import('./OpeningStudy'));
@@ -20,6 +22,7 @@ const OnlineGame   = lazy(() => import('./OnlineGame'));
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   RotateCcw,
   Eye,
   EyeOff,
@@ -271,23 +274,68 @@ const ExportModal: React.FC<{ pgn: string; fen: string; onClose: () => void }> =
   );
 };
 
-// ─── COMPONENTE: HeaderSettings ───────────────────────────────────────────────
-const HeaderSettings: React.FC<{
-  coachId: string; onCoachChange: (id: string) => void;
-}> = ({ coachId, onCoachChange }) => {
+// ─── HOOK: media query ───────────────────────────────────────────────────────
+const TWO_COLUMNS_QUERY = '(min-width: 860px), (min-width: 640px) and (orientation: landscape)';
+// Lista de jugadas a la izquierda: solo con lugar para tres columnas
+const MOVE_LIST_QUERY = '(min-width: 1180px)';
+
+function useMediaQuery(query: string): boolean {
+  const subscribe = useCallback((onChange: () => void) => {
+    const mql = window.matchMedia(query);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, [query]);
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
+}
+
+// ─── HOOK: menú desplegable (se cierra al tocar afuera o con Escape) ─────────
+function usePopover() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', h);
-    return () => document.removeEventListener('mousedown', h);
-  }, []);
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('keydown', h);
-    return () => document.removeEventListener('keydown', h);
-  }, []);
+    if (!open) return;
+    const onDown = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  return { open, setOpen, ref };
+}
+
+// ─── COMPONENTE: BoardSettings (tuerca: ayudas visuales del tablero) ─────────
+const BoardSettings: React.FC<{
+  showArrows: boolean; onArrowsChange: (v: boolean) => void;
+  showThreats: boolean; onThreatsChange: (v: boolean) => void;
+}> = ({ showArrows, onArrowsChange, showThreats, onThreatsChange }) => {
+  const { open, setOpen, ref } = usePopover();
+  return (
+    <div ref={ref} className="board-settings">
+      <button onClick={() => setOpen(v => !v)} className={`btn-icon${open ? ' btn-icon--active' : ''}`}
+        aria-label="Configuración del tablero" title="Configuración" aria-haspopup="true" aria-expanded={open}>
+        <Settings size={18} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="board-settings__menu" role="group" aria-label="Ayudas sobre el tablero">
+          <p className="header-settings__section-label board-settings__title">Visualización</p>
+          <ArrowToggle checked={showArrows} onChange={onArrowsChange} label="Mis mejores jugadas" />
+          <ArrowToggle checked={showThreats} onChange={onThreatsChange} label="Amenazas del rival" />
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ─── COMPONENTE: HeaderSettings (elegir entrenador) ───────────────────────────
+const HeaderSettings: React.FC<{
+  coachId: string; onCoachChange: (id: string) => void;
+}> = ({ coachId, onCoachChange }) => {
+  const { open, setOpen, ref } = usePopover();
 
   const coachInfo = COACHES[coachId] ?? COACHES.magnus;
 
@@ -297,7 +345,7 @@ const HeaderSettings: React.FC<{
         aria-label={`Elegir entrenador — actual: ${coachInfo.label}`} onClick={() => setOpen(v => !v)}>
         <span className="coach-avatar" aria-hidden="true">{coachInfo.avatar}</span>
         <span className="header-settings__name">{coachInfo.label}</span>
-        <Settings size={13} aria-hidden="true" className="header-settings__gear" />
+        <ChevronDown size={14} aria-hidden="true" className="header-settings__gear" />
       </button>
       {open && (
         <div className="header-settings__dropdown" role="menu" aria-label="Elegir entrenador">
@@ -614,8 +662,9 @@ const App: React.FC = () => {
   }, [vsComputer, playerColor, game, currentStep, history.length, gameOver, difficulty, doComputerMove]);
 
   // ─── navigate ───────────────────────────────────────────────────────────────
-  const navigate = useCallback((dir: number) => {
-    const next = currentStepRef.current + dir;
+  // goTo: salta a una posición de la partida (0 = inicio). navigate: ±1.
+  const goTo = useCallback((next: number) => {
+    if (next === currentStepRef.current) return;
     if (next < 0 || next >= historyRef.current.length) return;
     const fen = historyRef.current[next];
     const ng  = new Chess(fen);
@@ -627,6 +676,32 @@ const App: React.FC = () => {
     // Pasamos las jugadas hasta ese punto para que el coach sepa qué se jugó
     fetchAnalysis(fen, coachIdRef.current, sanHistoryRef.current.slice(0, next));
   }, [fetchAnalysis]);
+  const navigate = useCallback((dir: number) => goTo(currentStepRef.current + dir), [goTo]);
+
+  // Mientras piensa la PC no se navega (mismo criterio que los botones)
+  const canNavigate = !(vsComputer && isComputerTurn);
+
+  // ─── Teclado: ← → jugada anterior/siguiente, Inicio/Fin ─────────────────────
+  useEffect(() => {
+    if (view !== 'play' || showExport || !canNavigate) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      // No robar las flechas al escribir en el chat ni a un slider/radio enfocado
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="radiogroup"], [role="dialog"]')) return;
+      const last = historyRef.current.length - 1;
+      const target =
+        e.key === 'ArrowLeft'  ? currentStepRef.current - 1 :
+        e.key === 'ArrowRight' ? currentStepRef.current + 1 :
+        e.key === 'Home'       ? 0 :
+        e.key === 'End'        ? last : null;
+      if (target === null) return;
+      e.preventDefault();
+      goTo(Math.max(0, Math.min(last, target)));
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [view, showExport, canNavigate, goTo]);
 
   // ─── handleCoachChange ──────────────────────────────────────────────────────
   const handleCoachChange = useCallback((id: string) => {
@@ -722,6 +797,19 @@ const App: React.FC = () => {
     } catch { return null; }
   }, [history, sanHistory, currentStep]);
 
+  // Mismo corte que el CSS de dos columnas (ver .app-main en index.css)
+  const twoColumns = useMediaQuery(TWO_COLUMNS_QUERY);
+  const showMoveList = useMediaQuery(MOVE_LIST_QUERY) && view === 'play';
+  const vsPanel = (
+    <VsComputerPanel
+      enabled={vsComputer} level={difficulty}
+      onToggle={toggleVsComputer} onLevelChange={setDifficulty}
+      isComputerTurn={isComputerTurn} gameOver={gameOver}
+      playerColor={playerColor} onColorChange={handleColorChange}
+      coachLabel={(COACHES[coachId] ?? COACHES.magnus).label}
+    />
+  );
+
   // El texto del panel del coach: si hay comentario de movimiento de PC, lo mostramos primero
   const coachPanelText = analysisError
     || analysis?.explanation
@@ -753,12 +841,17 @@ const App: React.FC = () => {
           <HeaderSettings coachId={coachId} onCoachChange={handleCoachChange} />
         </header>
 
-        <main id="main-content" className="app-main">
+        <main id="main-content" className={`app-main${showMoveList ? ' app-main--moves' : ''}`}>
           {view !== 'play' ? (
             <Suspense fallback={<div className="view-loading" role="status"><Loader2 size={18} className="spin" aria-hidden="true" /> Cargando…</div>}>
               {view === 'online' ? <OnlineGame /> : <OpeningStudy coachId={coachId} />}
             </Suspense>
           ) : (<>
+          {/* Celular: el panel vs Computadora va arriba del tablero */}
+          {!twoColumns && <div className="play-top">{vsPanel}</div>}
+          {showMoveList && (
+            <MoveList sans={sanHistory} current={currentStep} onSelect={goTo} disabled={!canNavigate} />
+          )}
           <section className="board-section" aria-label="Tablero de ajedrez">
             <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} />
             <Board
@@ -786,6 +879,10 @@ const App: React.FC = () => {
               className="btn-icon" aria-label="Jugada siguiente">
               <ChevronRight size={20} aria-hidden="true" />
             </button>
+            <BoardSettings
+              showArrows={showArrows} onArrowsChange={setShowArrows}
+              showThreats={showThreats} onThreatsChange={setShowThreats}
+            />
             <button onClick={() => setShowExport(true)} className="btn-icon" aria-label="Exportar partida">
               <Download size={18} aria-hidden="true" />
             </button>
@@ -795,18 +892,7 @@ const App: React.FC = () => {
           </nav>
 
           <aside className="side-panel" aria-label="Panel del entrenador">
-            <VsComputerPanel
-              enabled={vsComputer} level={difficulty}
-              onToggle={toggleVsComputer} onLevelChange={setDifficulty}
-              isComputerTurn={isComputerTurn} gameOver={gameOver}
-              playerColor={playerColor} onColorChange={handleColorChange}
-              coachLabel={(COACHES[coachId] ?? COACHES.magnus).label}
-            />
-
-            <div className="view-options" role="group" aria-label="Ayudas sobre el tablero">
-              <ArrowToggle checked={showArrows} onChange={setShowArrows} label="Mis mejores jugadas" />
-              <ArrowToggle checked={showThreats} onChange={setShowThreats} label="Amenazas del rival" />
-            </div>
+            {twoColumns && vsPanel}
 
             <Collapsible
               defaultOpen={false}

@@ -49,10 +49,12 @@
    hasta ~la mitad del ancho y siempre entra en el alto de la pantalla. */
 @media (min-width: 860px), (min-width: 640px) and (orientation: landscape) {
   :root {
+    /* Panel lateral: crece con la pantalla, entre 300 y 420px */
+    --side-w: clamp(300px, 28vw, 420px);
     --board-size: max(240px, min(
       calc(100dvh - var(--header-h) - var(--controls-h) - var(--captured-h) * 2 - 2.5rem),
-      52vw,
-      600px
+      calc(100vw - var(--side-w) - var(--eval-w) - var(--board-gap) - 1.25rem - 3rem - var(--safe-l) - var(--safe-r)),
+      780px
     ));
   }
 }
@@ -223,14 +225,25 @@ p, label, .chat-bubble__text, .panel-body {
   font-size: .68rem; line-height: 1.45; color: var(--text-2);
 }
 
-/* ─── AYUDAS SOBRE EL TABLERO (panel lateral) ─────────────────────────────── */
-.view-options {
-  display: flex; flex-direction: column; gap: .6rem;
-  padding: .75rem 1rem;
+/* ─── PANEL VS COMPUTADORA ARRIBA DEL TABLERO (celular) ───────────────────── */
+.play-top { grid-area: top; margin-bottom: .75rem; }
+
+/* ─── MENÚ DE LA TUERCA: AYUDAS SOBRE EL TABLERO ──────────────────────────── */
+.board-settings { position: relative; }
+.btn-icon--active { background: var(--bg-3); color: var(--gold); border-color: var(--gold-dim); }
+
+/* Se abre hacia arriba: debajo de los controles puede no haber lugar */
+.board-settings__menu {
+  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  width: max-content; min-width: 230px; max-width: calc(100vw - 2 * var(--board-pad));
+  display: flex; flex-direction: column; gap: .5rem;
+  padding: 0 .75rem .75rem;
   background: var(--bg-2); border: 1px solid var(--border);
   border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
-  animation: fadeUp .2s ease both;
+  z-index: 300;
+  animation: fadeIn .12s ease both;
 }
+.board-settings__title { padding: .75rem .25rem .1rem; }
 
 .vs-computer-panel__style { font-size: .75rem; color: var(--text-2); }
 .vs-computer-panel__style strong { color: var(--text-1); font-weight: 600; }
@@ -250,15 +263,17 @@ p, label, .chat-bubble__text, .panel-body {
 .app-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "board" "controls" "side";
+  grid-template-areas: "top" "board" "controls" "side";
   padding: .75rem calc(var(--board-pad) + var(--safe-r)) calc(2rem + var(--safe-b)) calc(var(--board-pad) + var(--safe-l));
   gap: 0;
 }
 
 @media (min-width: 860px), (min-width: 640px) and (orientation: landscape) {
   .app-main {
-    grid-template-columns: auto minmax(0, 1fr);
+    /* Tablero + panel, centrados en la pantalla */
+    grid-template-columns: auto var(--side-w);
     grid-template-areas: "board side" "controls side";
+    justify-content: center;
     gap: 0 1.25rem;
     align-items: start;
     padding-top: 1.25rem;
@@ -1114,3 +1129,82 @@ p, label, .chat-bubble__text, .panel-body {
   .modal-backdrop { align-items: flex-end; padding: 0; }
   .modal { max-width: none; border-radius: var(--radius-lg) var(--radius-lg) 0 0; padding-bottom: var(--safe-b); }
 }
+
+/* ─── LISTA DE JUGADAS (columna izquierda, pantallas anchas) ──────────────── */
+@media (min-width: 1180px) {
+  .app-main--moves {
+    --moves-w: clamp(220px, 17vw, 280px);
+    /* El tablero cede el ancho de la lista */
+    --board-size: max(240px, min(
+      calc(100dvh - var(--header-h) - var(--controls-h) - var(--captured-h) * 2 - 2.5rem),
+      calc(100vw - var(--moves-w) - var(--side-w) - var(--eval-w) - var(--board-gap) - 2.5rem - 3rem - var(--safe-l) - var(--safe-r)),
+      780px
+    ));
+    grid-template-columns: var(--moves-w) auto var(--side-w);
+    grid-template-areas: "moves board side" "moves controls side";
+  }
+}
+
+.move-list {
+  grid-area: moves;
+  /* Mismo alto que el tablero con sus filas de piezas comidas */
+  height: calc(var(--board-size) + var(--captured-h) * 2);
+  position: sticky; top: calc(var(--header-h) + 1rem);
+  display: flex; flex-direction: column;
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
+  overflow: hidden; animation: fadeUp .2s ease both;
+}
+
+.move-list__header {
+  display: flex; align-items: center; gap: .45rem;
+  padding: .7rem .9rem; border-bottom: 1px solid var(--border);
+  font-size: .65rem; font-weight: 700; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--gold);
+}
+.move-list__hint {
+  margin-left: auto; font-size: .7rem; letter-spacing: 0;
+  color: var(--text-2); font-weight: 500;
+}
+
+.move-list__body { position: relative; flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+.move-list__empty { padding: 1rem .9rem; font-size: .8rem; color: var(--text-2); }
+
+.move-list__rows { list-style: none; }
+.move-list__row {
+  display: grid; grid-template-columns: 2.6rem 1fr 1fr; align-items: center;
+  padding: .12rem .5rem .12rem 0;
+}
+.move-list__row:nth-child(odd) { background: rgba(255, 255, 255, .025); }
+
+.move-list__num {
+  padding-left: .9rem; font-size: .78rem; color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.move-list__move {
+  justify-self: start;
+  display: inline-flex; align-items: baseline; gap: .1rem;
+  padding: .28rem .45rem; border-radius: var(--radius-sm);
+  font-size: .875rem; font-weight: 600; color: var(--text-1);
+  cursor: pointer; transition: background .12s, color .12s;
+}
+.move-list__move:not(:disabled):hover { background: var(--bg-3); color: var(--text-0); }
+.move-list__move:disabled { cursor: default; }
+.move-list__move--active,
+.move-list__move--active:not(:disabled):hover {
+  background: rgba(201, 168, 76, .18); color: var(--gold);
+  box-shadow: inset 0 -2px 0 var(--gold-dim);
+}
+
+.move-list__figurine {
+  font-size: 1.05em; line-height: 1;
+  font-family: 'Segoe UI Symbol', 'Noto Sans Symbols 2', 'DejaVu Sans', 'Apple Symbols', serif;
+  font-variant-emoji: text;
+}
+
+.move-list__nav {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem;
+  padding: .6rem; border-top: 1px solid var(--border);
+}
+.move-list__nav .btn-icon { width: 100%; }
