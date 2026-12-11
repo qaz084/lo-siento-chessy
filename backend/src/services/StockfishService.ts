@@ -12,7 +12,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  *  "1.3"  → blancas +1.3     "-0.8" → negras mejor
  *  "#3"   → blancas dan mate en 3     "#-2" → negras dan mate en 2
  */
-export interface Suggestion { uci: string; san: string; score: string; }
+export interface Suggestion {
+  uci: string; san: string; score: string;
+  /** Línea principal en SAN (primeras jugadas), empezando por esta jugada. */
+  pv?: string[];
+}
 
 /** Opciones UCI que cambian entre búsquedas (análisis vs. jugada de la PC). */
 interface EngineOptions {
@@ -115,6 +119,7 @@ const envInt = (name: string, fallback: number) => {
 
 // Pedidos en espera por motor. Pasado esto se responde 503 enseguida en vez
 // de acumular requests que van a tardar minutos (o vencer en el cliente).
+const PV_PLIES = 10;
 const MAX_QUEUE = envInt('STOCKFISH_MAX_QUEUE', 64);
 // Una búsqueda nunca debería tardar esto (la más larga es movetime 1500 ms o
 // depth 12). Si pasa, el motor se colgó: se reinicia y el pedido se resuelve.
@@ -467,7 +472,13 @@ export class StockfishService {
           to: uciMove.substring(2, 4),
           promotion: uciMove[4] ?? 'q',
         });
-        suggestions.push({ uci: uciMove, san: moveObj.san, score });
+        const pv = [moveObj.san];
+        for (const u of parts[1].trim().split(/\s+/).slice(1, PV_PLIES)) {
+          try {
+            pv.push(tempGame.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san);
+          } catch { break; }
+        }
+        suggestions.push({ uci: uciMove, san: moveObj.san, score, pv });
       } catch {
         suggestions.push({ uci: uciMove, san: uciMove, score });
       }

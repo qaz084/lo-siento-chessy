@@ -7,7 +7,8 @@ import { Chess } from 'chess.js';
 import {
   StockfishPool, EngineUnavailableError, EngineBusyError, scoreToCpForSide, type Suggestion,
 } from './services/StockfishService.js';
-import { buildBoardFacts } from './boardFacts.js';
+import { buildBoardFacts, lastMoveFacts } from './boardFacts.js';
+import { buildReview, describeLine, fensOf, parseGameSans, CLASS_LABEL, MOVE_CLASSES, type GameReview, type MoveClass } from './gameReview.js';
 import { botThinkMs, formatTimeControl, parseReviewInput, parseTimeControl, summarizeTimeUsage } from './timeControl.js';
 import { bookMoves, pickBookMove, pickStyleMove, styleBias, type CoachId } from './coachStyle.js';
 import { createRoom, attachOnline, onlineStats, TooManyRoomsError } from './online.js';
@@ -638,6 +639,153 @@ No inventes datos que no estén arriba.`,
   ], 450);
   if (answer === null) return res.status(503).json({ error: COACH_UNAVAILABLE_MSG });
   res.json({ review: answer });
+});
+
+// ─── ENDPOINT 7: Revisión de la partida (motor, sin LLM) ─────────────────────
+// Analiza cada posición, clasifica cada jugada (brillante, error, omisión…) y
+// calcula la precisión de cada bando. Las posiciones ya analizadas durante la
+// partida salen de la caché del motor.
+const reviewLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: envInt('REVIEW_RATE_LIMIT_PER_MIN', 8),
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Pediste muchas revisiones seguidas. Esperá un minuto.' },
+});
+const reviewCache = new LruCache<Promise<GameReview>>(envInt('REVIEW_CACHE_SIZE', 200));
+
+const REVIEW_DEPTH = Math.min(20, envInt('REVIEW_DEPTH', 12));
+
+async function runReview(sans: string[]): Promise<GameReview> {
+  const fens = fensOf(sans);
+  const analyses: Suggestion[][] = new Array(fens.length).fill([]);
+  // Un trabajador por motor: no llenamos la cola de golpe y no le quitamos
+  // el motor a los demás usuarios más de lo necesario
+  let next = 0;
+  const worker = async () => {
+    while (next < fens.length) {
+      const i = next++;
+      if (new Chess(fens[i]).isGameOver()) continue;
+      analyses[i] = await analyzeCached(fens[i], REVIEW_DEPTH);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, stockfish.size) }, worker));
+  const incomplete = fens.some((f, i) => analyses[i].length === 0 && !new Chess(f).isGameOver());
+  return { ...buildReview({ sans, analyses }), incomplete };
+}
+
+app.post('/review', reviewLimiter, async (req, res) => {
+  const sans = parseGameSans(req.body?.moves);
+  if (!sans) return res.status(400).json({ error: 'Jugadas inválidas' });
+  try {
+    // Una revisión con posiciones sin analizar (motor reiniciado) no se guarda
+    const review = await memoizeAsync(reviewCache, sans.join(' '), () => runReview(sans),
+      r => !r.incomplete);
+    res.json(review);
+  } catch (error) {
+    sendEngineError(res, '/review', error, 'No se pudo revisar la partida');
+  }
+});
+
+/** "1.3" / "#-2" (perspectiva blancas) → situación en palabras (sin números). */
+function evalText(score: string | undefined): string {
+  if (!score) return 'sin datos';
+  if (score.startsWith('#')) {
+    const n = parseInt(score.slice(1), 10);
+    return `${n > 0 ? 'Blancas' : 'Negras'} tienen mate forzado`;
+  }
+  const v = parseFloat(score);
+  const side = v > 0 ? 'Blancas' : 'Negras';
+  const a = Math.abs(v);
+  return a < 0.35 ? 'posición pareja'
+    : a < 1 ? `${side} un poco mejor`
+    : a < 2.5 ? `clara ventaja de ${side}`
+    : `ventaja decisiva de ${side}`;
+}
+
+const GOOD_CLASSES: MoveClass[] = ['book', 'brilliant', 'great', 'best', 'excellent', 'good'];
+
+// ─── ENDPOINT 8: El coach explica una jugada de la revisión (LLM) ────────────
+app.post('/review-explain', coachLimiter, async (req, res) => {
+  const sans = parseGameSans(req.body?.moves);
+  const cls = MOVE_CLASSES.find(c => c === req.body?.cls);
+  if (!sans || !cls) return res.status(400).json({ error: 'Parámetros inválidos' });
+
+  const coachId     = parseCoachId(req.body?.coachId);
+  const playerColor = parsePlayerColor(req.body?.playerColor);
+  const coach       = personalities[coachId];
+  // Nombre de la apertura (lo calcula el front): solo letras y signos comunes
+  const opening     = clip(req.body?.opening, 80).replace(/[^\p{L}\p{N} ().,'…-]/gu, '').trim();
+  const fens        = fensOf(sans);
+  const fenBefore   = fens[fens.length - 2];
+  const fenAfter    = fens[fens.length - 1];
+  const played      = sans[sans.length - 1];
+  const n           = Math.floor((sans.length - 1) / 2) + 1;
+  const mover: Color = fenBefore.split(' ')[1] === 'b' ? 'b' : 'w';
+  const label       = `${n}${mover === 'w' ? '.' : '...'}${played}`;
+
+  try {
+    const text = await coachCached(`review4|${coachId}|${cls}|${playerColor ?? '-'}|${opening}|${fenBefore}|${played}`, async () => {
+      const over = new Chess(fenAfter).isGameOver();
+      const missing = [fenBefore, over ? null : fenAfter]
+        .filter((f): f is string => !!f && !engineCache.get(`12|${f}`)).length;
+      if (missing > 0) stockfish.reserve(missing);
+      const [before, after] = await Promise.all([
+        analyzeCached(fenBefore, 12),
+        over ? Promise.resolve([] as Suggestion[]) : analyzeCached(fenAfter, 12),
+      ]);
+      const best = before[0];
+      const isBest = !!best && best.san === played;
+      const playedMoves: PlayedMove[] = sans.map((san, i) => ({ san, color: i % 2 === 0 ? 'w' : 'b' }));
+
+      const bestFacts = best && !isBest
+        ? lastMoveFacts([...sans.slice(0, -1), best.san])?.replace(
+          /^EFECTOS DE LA ÚLTIMA JUGADA/, 'EFECTOS DE LA MEJOR JUGADA (NO SE JUGÓ)')
+        : null;
+      const system = buildCoachSystem(coachId, fenAfter, playedMoves, playerColor)
+        + (bestFacts ? `\n\n${bestFacts}` : '');
+
+      const reply = after[0];
+      const engineInfo = [
+        opening ? `- Apertura: ${opening}.` : '',
+        `- Situación antes de ${played}: ${evalText(best?.score)}.`,
+        `- Situación después de ${played}: ${over ? 'la partida terminó' : evalText(reply?.score)}.`,
+        best && !isBest ? `- Mejor jugada según el motor: ${best.san}. Su línea: ${describeLine(fenBefore, best.pv ?? [best.san])}` : '',
+        reply && !over ? `- Mejor respuesta del rival tras ${played}: ${reply.san}. Su línea: ${describeLine(fenAfter, reply.pv ?? [reply.san])}` : '',
+      ].filter(Boolean).join('\n');
+
+      const good = GOOD_CLASSES.includes(cls);
+      const task = cls === 'book'
+        ? `Contá en 2 frases qué idea tiene ${played} dentro de ${opening || 'la apertura'} (qué busca, qué plan típico prepara), como se lo explicarías a un alumno.`
+        : good
+        ? `Contá en 2 o 3 frases qué logra ${played} en concreto y por qué está bien jugada.${best && !isBest ? ` Mencioná al pasar que ${best.san} era todavía un poco más precisa y qué agregaba.` : ''}`
+        : `Contá en 2 o 3 frases qué problema tiene ${played} (qué consigue el rival después, según la línea del motor)${best ? ` y qué lograba ${best.san} en su lugar` : ''}. Cerrá con un consejo corto para no repetir este tipo de ${cls === 'miss' ? 'oportunidad perdida' : 'error'}.`;
+
+      return tryCallGroq('/review-explain', [
+        { role: 'system', content: system },
+        {
+          role: 'user',
+          content: `Estamos repasando juntos una partida ya terminada, jugada por jugada. Ahora miramos ${label} (de ${colorName(mover)}), que fue ${CLASS_LABEL[cls]}.
+
+DATOS DEL MOTOR (exactos):
+${engineInfo}
+
+Como ${coach.name}: ${task}
+CÓMO HABLAR:
+- Como un entrenador en una clase, con tu personalidad: frases cortas, naturales y cercanas, en prosa (nada de listas ni numeración). Máximo 70 palabras.
+- Antes de afirmar algo sobre una pieza, verificá en los hechos del tablero dónde está y qué ataca. Si no estás seguro de un detalle, no lo menciones: mejor una idea simple y correcta que una larga y dudosa.
+- Nada de números de evaluación ni puntajes (no digas "+0,3", "-1,2", "centipeones" ni "la evaluación pasa de…"). Hablá de ideas: piezas, casillas, planes, material.
+- No repitas la clasificación ("es un error", "es la mejor") al principio: eso ya lo ve el jugador.
+- Basate SOLO en estos datos y en los hechos del tablero: no inventes capturas, amenazas, diagonales, columnas ni piezas que "se abren". Si una línea no gana material, no digas que gana material.
+- Español rioplatense; los bandos son Blancas y Negras.`,
+        },
+      ], 300);
+    });
+
+    res.json({ explanation: text ?? '', coachAvailable: text !== null });
+  } catch (error) {
+    sendEngineError(res, '/review-explain', error, 'No se pudo explicar la jugada');
+  }
 });
 
 // ─── PARTIDAS ONLINE ──────────────────────────────────────────────────────────

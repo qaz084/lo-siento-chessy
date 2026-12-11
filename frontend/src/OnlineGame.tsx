@@ -8,11 +8,12 @@ import { Chess, type Square } from 'chess.js';
 import Board, { type PromotionPiece } from './Board';
 import {
   Link2, Copy, Check, Flag, Handshake, RotateCcw, LogOut, Users, Loader2,
-  WifiOff, Circle, Plus,
+  WifiOff, Circle, Plus, Microscope,
 } from 'lucide-react';
 import { API_URL, onlineSocketUrl, type Color, type ChatMessage } from './api';
 import { Collapsible, ChatPanel } from './ui';
 import { roomFromUrl, setRoomInUrl, roomLink } from './onlineUrl';
+import type { ReviewRequest } from './review';
 
 // ─── Tipos del protocolo (espejo de backend/src/online.ts) ────────────────────
 type ResultReason =
@@ -86,7 +87,7 @@ function resultText(result: NonNullable<RoomState['result']>, state: RoomState):
 }
 
 // ─── Componente principal: lobby o sala ──────────────────────────────────────
-const OnlineGame: React.FC = () => {
+const OnlineGame: React.FC<{ onReview?: (req: ReviewRequest) => void }> = ({ onReview }) => {
   const [token] = useState(loadToken);
   const [name, setName] = useState(loadName);
   const [roomId, setRoomId] = useState<string | null>(roomFromUrl);
@@ -111,7 +112,7 @@ const OnlineGame: React.FC = () => {
   }, []);
 
   if (roomId && nameConfirmed) {
-    return <OnlineRoom key={roomId} roomId={roomId} token={token} name={name || 'Jugador'} onLeave={leaveRoom} />;
+    return <OnlineRoom key={roomId} roomId={roomId} token={token} name={name || 'Jugador'} onLeave={leaveRoom} onReview={onReview} />;
   }
   return (
     <Lobby
@@ -219,7 +220,8 @@ const Lobby: React.FC<{
 // ─── Sala: tablero + estado + chat ───────────────────────────────────────────
 const OnlineRoom: React.FC<{
   roomId: string; token: string; name: string; onLeave: () => void;
-}> = ({ roomId, token, name, onLeave }) => {
+  onReview?: (req: ReviewRequest) => void;
+}> = ({ roomId, token, name, onLeave, onReview }) => {
   const [state, setState]           = useState<RoomState | null>(null);
   const [conn, setConn]             = useState<ConnStatus>('connecting');
   const [fatal, setFatal]           = useState<string | null>(null);
@@ -459,6 +461,16 @@ const OnlineRoom: React.FC<{
                 <button className="btn-secondary" onClick={onLeave}><Plus size={13} aria-hidden="true" /> Nueva partida</button>
               </div>
             </div>
+          )}
+
+          {over && state && state.moves.length > 0 && onReview && (
+            <button className="btn-primary review-cta" onClick={() => onReview({
+              moves: state.moves,
+              players: { w: state.players.w?.name ?? 'Blancas', b: state.players.b?.name ?? 'Negras' },
+              orientation: you ?? 'w', playerColor: null, result: status,
+            })}>
+              <Microscope size={16} aria-hidden="true" /> Revisar partida
+            </button>
           )}
 
           {notice && <p className="online-status__hint">{notice}</p>}

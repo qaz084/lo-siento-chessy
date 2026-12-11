@@ -16,11 +16,15 @@ import { roomFromUrl } from './onlineUrl';
 import MoveList from './MoveList';
 import { TWO_COLUMNS_QUERY, WIDE_QUERY, useMediaQuery } from './layout';
 import ChessClock from './ChessClock';
+import EvalBar from './EvalBar';
+import { scoreToPawns } from './score';
 import { TIME_CONTROLS, timeControlById, tcLabel, quickTip, useChessClock, type TimeControl, type TipInput } from './clock';
 
 // Las otras secciones se cargan recién cuando se abren (bundle inicial más chico)
 const OpeningStudy = lazy(() => import('./OpeningStudy'));
 const OnlineGame   = lazy(() => import('./OnlineGame'));
+const GameReview   = lazy(() => import('./GameReview'));
+import type { ReviewRequest } from './review';
 import {
   ChevronLeft,
   ChevronRight,
@@ -41,6 +45,7 @@ import {
   AlertTriangle,
   Users,
   Timer,
+  Microscope,
 } from 'lucide-react';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
@@ -116,39 +121,8 @@ function useCoachRequests() {
   return { begin, invalidate };
 }
 
-// ─── UTILIDAD: puntaje (perspectiva blancas) → peones ────────────────────────
-function scoreToPawns(score: string): number {
-  if (score === '1-0') return 20;
-  if (score === '0-1') return -20;
-  if (score.startsWith('#')) {
-    const m = parseInt(score.slice(1), 10);
-    return m > 0 ? 20 : m < 0 ? -20 : 0;
-  }
-  const n = parseFloat(score);
-  return Number.isFinite(n) ? n : 0;
-}
-
 const COACH_UNAVAILABLE_TEXT =
   'El coach no está disponible en este momento. Las jugadas de Stockfish siguen disponibles en "Mejores jugadas".';
-
-// ─── COMPONENTE: EvalBar ──────────────────────────────────────────────────────
-const EvalBar: React.FC<{ score: string; loading: boolean; flipped?: boolean }> = ({ score, loading, flipped }) => {
-  // El relleno blanco crece desde el lado de las blancas (abajo, o arriba si el
-  // tablero está dado vuelta): ventaja blanca (n > 0) → más blanco.
-  const n = scoreToPawns(score);
-  const whitePct = Math.max(5, Math.min(95, 50 + n * 5));
-  return (
-    <div role="meter" aria-label={`Evaluación: ${score}`}
-      aria-valuenow={Math.max(-10, Math.min(10, n))} aria-valuemin={-10} aria-valuemax={10} className="eval-bar">
-      <div className="eval-bar__fill"
-        style={{
-          height: `${whitePct}%`, opacity: loading ? 0.5 : 1,
-          ...(flipped ? { top: 0, bottom: 'auto' } : {}),
-        }} aria-hidden="true" />
-      <span className="eval-bar__label" aria-hidden="true">{loading ? '…' : score}</span>
-    </div>
-  );
-};
 
 // ─── COMPONENTE: SuggestionRow ────────────────────────────────────────────────
 const SuggestionRow: React.FC<{ suggestion: Suggestion; rank: number; isThreat?: boolean }> = ({ suggestion, rank, isThreat }) => (
@@ -504,7 +478,14 @@ const App: React.FC = () => {
   const [showExport, setShowExport]   = useState(false);
   // Sección visible. La partida sigue en memoria mientras estudiás aperturas.
   // Si abriste un link de partida (?sala=...), arranca en la pestaña En línea
-  const [view, setView]               = useState<'play' | 'study' | 'online'>(() => (roomFromUrl() ? 'online' : 'play'));
+  const [view, setView]               = useState<'play' | 'study' | 'online' | 'review'>(() => (roomFromUrl() ? 'online' : 'play'));
+  // Revisión abierta: la partida y a qué vista se vuelve al cerrarla
+  const [reviewing, setReviewing]     = useState<{ req: ReviewRequest; from: 'play' | 'online'; key: number } | null>(null);
+  const openReview = useCallback((req: ReviewRequest, from: 'play' | 'online') => {
+    setReviewing({ req, from, key: Date.now() });
+    setView('review');
+    window.scrollTo({ top: 0 });
+  }, []);
 
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [loadingCoach, setLoadingCoach]   = useState(false);
@@ -951,6 +932,20 @@ const App: React.FC = () => {
     } catch { return null; }
   }, [history, sanHistory, currentStep]);
 
+  // Revisión de la partida de "Jugar" (siempre la partida completa)
+  const canReview = sanHistory.length > 0 && !timedRunning && !isComputerTurn;
+  const reviewPlay = () => {
+    if (!canReview) return;
+    const other: Color = playerColor === 'w' ? 'b' : 'w';
+    const players = vsComputer
+      ? { [playerColor]: 'Vos', [other]: `Computadora (${DIFFICULTY_LABELS[difficulty] ?? difficulty})` } as Record<Color, string>
+      : { w: 'Blancas', b: 'Negras' };
+    openReview({
+      moves: sanHistory, players, orientation,
+      playerColor: vsComputer ? playerColor : null, result: gameOver,
+    }, 'play');
+  };
+
   // Mismo corte que el CSS de dos columnas (ver .app-main en index.css)
   const twoColumns = useMediaQuery(TWO_COLUMNS_QUERY);
   // Lista de jugadas a la izquierda: solo con lugar para tres columnas
@@ -1017,7 +1012,13 @@ const App: React.FC = () => {
         <main id="main-content" className={`app-main${showMoveList ? ' app-main--moves' : ''}${view === 'study' ? ' app-main--study' : ''}`}>
           {view !== 'play' ? (
             <Suspense fallback={<div className="view-loading" role="status"><Loader2 size={18} className="spin" aria-hidden="true" /> Cargando…</div>}>
-              {view === 'online' ? <OnlineGame /> : <OpeningStudy coachId={coachId} />}
+              {view === 'review' && reviewing ? (
+                <GameReview key={reviewing.key} request={reviewing.req} coachId={coachId}
+                  coachName={(COACHES[coachId] ?? COACHES.magnus).label}
+                  coachAvatar={(COACHES[coachId] ?? COACHES.magnus).avatar}
+                  onClose={() => setView(reviewing.from)} />
+              ) : view === 'online' ? <OnlineGame onReview={req => openReview(req, 'online')} />
+                : <OpeningStudy coachId={coachId} />}
             </Suspense>
           ) : (<>
           {/* Celular: el panel vs Computadora va arriba del tablero */}
@@ -1064,6 +1065,10 @@ const App: React.FC = () => {
               showArrows={showArrows} onArrowsChange={setShowArrows}
               showThreats={showThreats} onThreatsChange={setShowThreats}
             />
+            <button onClick={reviewPlay} disabled={!canReview} className="btn-icon"
+              aria-label="Revisar la partida" title="Revisar la partida">
+              <Microscope size={18} aria-hidden="true" />
+            </button>
             <button onClick={() => setShowExport(true)} className="btn-icon" aria-label="Exportar partida">
               <Download size={18} aria-hidden="true" />
             </button>
@@ -1074,6 +1079,12 @@ const App: React.FC = () => {
 
           <aside className="side-panel" aria-label="Panel del entrenador">
             {twoColumns && vsPanel}
+
+            {gameOver && canReview && (
+              <button className="btn-primary review-cta" onClick={reviewPlay}>
+                <Microscope size={16} aria-hidden="true" /> Revisar partida
+              </button>
+            )}
 
             <Collapsible
               defaultOpen={false}

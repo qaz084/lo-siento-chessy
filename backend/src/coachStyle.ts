@@ -167,6 +167,28 @@ const BOOKS: Record<CoachId, Book> = {
   hikaru:  buildBook(REPERTOIRES.hikaru),
 };
 
+// Teoría: TODAS las jugadas de todas las líneas (de ambos bandos), para marcar
+// jugadas "teóricas" al revisar una partida.
+const THEORY: Set<string> = (() => {
+  const set = new Set<string>();
+  for (const rep of Object.values(REPERTOIRES)) {
+    for (const line of [...rep.white, ...rep.black]) {
+      const g = new Chess();
+      for (const san of line.split(' ')) {
+        const key = positionKey(g.fen());
+        const m = g.move(san);
+        set.add(key + '|' + m.from + m.to + (m.promotion ?? ''));
+      }
+    }
+  }
+  return set;
+})();
+
+/** ¿La jugada (UCI) en esta posición es parte de alguna línea teórica conocida? */
+export function isTheoryMove(fen: string, uci: string): boolean {
+  return THEORY.has(positionKey(fen) + '|' + uci);
+}
+
 /** Jugadas de repertorio del coach en esta posición (UCI). Vacío = fuera del libro. */
 export function bookMoves(coach: CoachId, fen: string): string[] {
   return BOOKS[coach].get(positionKey(fen)) ?? [];

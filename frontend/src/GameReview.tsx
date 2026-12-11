@@ -1,0 +1,413 @@
+// ─── Revisión de la partida ──────────────────────────────────────────────────
+//
+// Al terminar (o cuando quieras), el motor analiza cada jugada: precisión de
+// cada bando, cuántas jugadas brillantes, errores, omisiones… Después se
+// repasa jugada por jugada con el coach: qué fue cada una, cuál era la mejor
+// y, a pedido, la explicación de por qué.
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { Chess, type Square } from 'chess.js';
+import {
+  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Lightbulb, Star,
+  ArrowRight, Loader2, X, RefreshCw, ArrowDownUp, AlertTriangle, BookOpen,
+} from 'lucide-react';
+import Board, { type BoardArrow } from './Board';
+import { openingAt } from './openingNames';
+import EvalBar from './EvalBar';
+import type { Color } from './api';
+import { formatScore } from './score';
+import {
+  CLASS_INFO, NOTABLE, SHOW_BEST, SUMMARY_ORDER, badgeImage, fetchMoveExplanation, fetchReview,
+  moveComment, summaryComment,
+  type GameReviewData, type MoveClass, type ReviewRequest, type ReviewedMove,
+} from './review';
+
+interface Props {
+  request: ReviewRequest;
+  coachId: string;
+  coachName: string;
+  coachAvatar: string;
+  onClose: () => void;
+}
+
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'error'; error: string }
+  | { status: 'done'; data: GameReviewData };
+
+const BEST_ARROW = 'rgba(111, 174, 63, 0.9)';
+
+const uciParts = (uci: string) =>
+  ({ from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square, promotion: uci[4] });
+
+const plyLabel = (ply: number, san: string) =>
+  `${Math.floor((ply - 1) / 2) + 1}${ply % 2 === 1 ? '.' : '...'}${san}`;
+
+// ─── Distintivo de clasificación ─────────────────────────────────────────────
+const ClassBadge: React.FC<{ cls: MoveClass; size?: 'sm' | 'md' }> = ({ cls, size = 'sm' }) => {
+  const info = CLASS_INFO[cls];
+  return (
+    <span className={`class-badge class-badge--${size}`} style={{ background: info.color }}
+      title={info.name} aria-label={info.name}>
+      {cls === 'book' ? <BookOpen size={size === 'sm' ? 9 : 12} aria-hidden="true" />
+        : cls === 'best' ? <Star size={size === 'sm' ? 9 : 12} fill="currentColor" aria-hidden="true" />
+        : <span aria-hidden="true">{info.symbol}</span>}
+    </span>
+  );
+};
+
+// ─── Gráfico de evaluación ───────────────────────────────────────────────────
+const EvalGraph: React.FC<{
+  data: GameReviewData; ply: number; flipped: boolean; onSelect: (ply: number) => void;
+}> = ({ data, ply, flipped, onSelect }) => {
+  const n = data.positions.length - 1;
+  const W = Math.max(1, n) * 10;
+  // y: 0 arriba. El área clara es la ventaja de blancas (o de negras si está dado vuelta)
+  const y = (win: number) => (flipped ? win : 100 - win);
+  const points = data.positions.map((p, i) => `${i * 10},${y(p.win).toFixed(2)}`).join(' ');
+  const area = `0,100 ${points} ${n * 10},100`;
+
+  const pick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    onSelect(Math.round(((e.clientX - rect.left) / rect.width) * n));
+  };
+
+  return (
+    <div className="eval-graph" onClick={pick} role="img"
+      aria-label="Gráfico de la evaluación a lo largo de la partida. Hacé click para ir a una jugada.">
+      <svg viewBox={`0 0 ${W} 100`} preserveAspectRatio="none" aria-hidden="true">
+        <polygon points={area} className="eval-graph__area" />
+        <line x1="0" y1="50" x2={W} y2="50" className="eval-graph__mid" />
+      </svg>
+      {n > 0 && <span className="eval-graph__cursor" style={{ left: `${(ply / n) * 100}%` }} aria-hidden="true" />}
+      {data.moves.map((m, i) => NOTABLE.has(m.cls) && (
+        <span key={i} className="eval-graph__dot" aria-hidden="true"
+          style={{
+            left: `${((i + 1) / Math.max(1, n)) * 100}%`,
+            top: `${y(data.positions[i + 1].win)}%`,
+            background: CLASS_INFO[m.cls].color,
+          }} />
+      ))}
+    </div>
+  );
+};
+
+// ─── Componente principal ────────────────────────────────────────────────────
+const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar, onClose }) => {
+  const { moves, players, playerColor, result } = request;
+  const [load, setLoad] = useState<LoadState>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const [phase, setPhase] = useState<'summary' | 'review'>('summary');
+  const [ply, setPly] = useState(moves.length);
+  const [showBest, setShowBest] = useState(false);
+  const [orientation, setOrientation] = useState<Color>(request.orientation);
+  const [autoExplain, setAutoExplain] = useState(false);
+  const [explanations, setExplanations] = useState<Record<number, { loading: boolean; text?: string; failed?: boolean }>>({});
+  const requested = useRef(new Set<number>());
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetchReview(moves, ctrl.signal)
+      .then(data => setLoad({ status: 'done', data }))
+      .catch(err => {
+        if (err?.name !== 'AbortError') setLoad({ status: 'error', error: err?.message ?? 'No se pudo revisar la partida.' });
+      });
+    return () => ctrl.abort();
+  }, [moves, attempt]);
+
+  const retry = () => { setLoad({ status: 'loading' }); setAttempt(a => a + 1); };
+
+  const fens = useMemo(() => {
+    const g = new Chess();
+    return [g.fen(), ...moves.map(s => { g.move(s); return g.fen(); })];
+  }, [moves]);
+
+  const data = load.status === 'done' ? load.data : null;
+  const n = moves.length;
+  const move: ReviewedMove | null = data && ply > 0 ? data.moves[ply - 1] : null;
+  const canShowBest = !!move?.best && SHOW_BEST.has(move.cls) && move.best.uci !== move.uci;
+
+  // ─── Explicaciones del coach (a pedido, una vez por jugada) ─────────────────
+  const explain = useCallback((p: number) => {
+    if (!data || p < 1 || requested.current.has(p)) return;
+    requested.current.add(p);
+    setExplanations(prev => ({ ...prev, [p]: { loading: true } }));
+    fetchMoveExplanation({
+      moves: moves.slice(0, p), cls: data.moves[p - 1].cls, coachId, playerColor,
+      opening: openingAt(moves, p)?.name,
+    })
+      .then(({ ok, text }) => {
+        // Si falló (p. ej. límite de consultas), se puede volver a pedir
+        if (!ok) requested.current.delete(p);
+        setExplanations(prev => ({ ...prev, [p]: { loading: false, text, failed: !ok } }));
+      });
+  }, [data, moves, coachId, playerColor]);
+
+  // Automático solo en errores y jugadas destacadas: cada explicación gasta
+  // cuota del modelo, y las jugadas normales se entienden con el comentario base
+  const isNotable = useCallback((p: number) =>
+    !!data && p > 0 && NOTABLE.has(data.moves[p - 1].cls), [data]);
+
+  const goTo = useCallback((p: number) => {
+    const next = Math.max(0, Math.min(n, p));
+    setPly(next);
+    setShowBest(false);
+    setPhase('review');
+    if (autoExplain && isNotable(next)) explain(next);
+  }, [n, autoExplain, explain, isNotable]);
+
+  const toggleAuto = (on: boolean) => {
+    setAutoExplain(on);
+    if (on && phase === 'review' && isNotable(ply)) explain(ply);
+  };
+
+  const startReview = () => goTo(0);
+
+  // Flechas del teclado (en la revisión)
+  useEffect(() => {
+    if (!data) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      if (e.key === 'ArrowLeft') goTo(ply - 1);
+      else if (e.key === 'ArrowRight') goTo(ply + 1);
+      else if (e.key === 'Home') goTo(0);
+      else if (e.key === 'End') goTo(n);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [data, ply, n, goTo]);
+
+  // La lista acompaña a la jugada actual (scrolleando solo la lista, no la página)
+  const listRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const list = listRef.current;
+    const el = list?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!list || !el) { if (list && ply === 0) list.scrollTop = 0; return; }
+    const top = el.offsetTop;
+    if (top < list.scrollTop) list.scrollTop = top - 6;
+    else if (top + el.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = top + el.offsetHeight - list.clientHeight + 6;
+    }
+  }, [ply, phase]);
+
+  // ─── Tablero ────────────────────────────────────────────────────────────────
+  const bestPreview = useMemo(() => {
+    if (!showBest || !canShowBest || !move?.best) return null;
+    try {
+      const g = new Chess(fens[ply - 1]);
+      const m = g.move(uciParts(move.best.uci));
+      return { fen: g.fen(), from: m.from as Square, to: m.to as Square };
+    } catch { return null; }
+  }, [showBest, canShowBest, move, fens, ply]);
+
+  const boardFen = bestPreview?.fen ?? fens[ply];
+
+  const squareStyles = useMemo(() => {
+    const styles: Record<string, React.CSSProperties> = {};
+    const mark = (from: Square, to: Square, cls: MoveClass) => {
+      const color = CLASS_INFO[cls].color;
+      styles[from] = { backgroundColor: `${color}55` };
+      styles[to] = {
+        backgroundColor: `${color}77`, backgroundImage: badgeImage(cls),
+        backgroundSize: '38%', backgroundPosition: 'top 3% right 3%', backgroundRepeat: 'no-repeat',
+      };
+    };
+    if (bestPreview) mark(bestPreview.from, bestPreview.to, 'best');
+    else if (move) { const { from, to } = uciParts(move.uci); mark(from, to, move.cls); }
+    return styles;
+  }, [bestPreview, move]);
+
+  const arrows = useMemo<BoardArrow[]>(() => {
+    if (bestPreview || !canShowBest || !move?.best || phase !== 'review') return [];
+    const { from, to } = uciParts(move.best.uci);
+    return [[from, to, BEST_ARROW]];
+  }, [bestPreview, canShowBest, move, phase]);
+
+  const evalNow = bestPreview && move?.best ? move.best.score : data?.positions[ply]?.eval ?? '0.0';
+
+  // ─── Panel ──────────────────────────────────────────────────────────────────
+  const expl = explanations[ply];
+  let bubble: React.ReactNode;
+  if (load.status === 'loading') {
+    bubble = <p className="review-bubble__text"><Loader2 size={13} className="spin" aria-hidden="true" /> Estoy analizando las {n} jugadas con el motor…</p>;
+  } else if (load.status === 'error') {
+    bubble = (
+      <>
+        <p className="review-bubble__text"><AlertTriangle size={13} aria-hidden="true" /> {load.error}</p>
+        <button className="btn-secondary" onClick={retry}><RefreshCw size={13} aria-hidden="true" /> Reintentar</button>
+      </>
+    );
+  } else if (phase === 'summary') {
+    bubble = <p className="review-bubble__text">{summaryComment(load.data, playerColor)}</p>;
+  } else if (!move) {
+    bubble = <p className="review-bubble__text">Posición inicial. Avanzá con <strong>Siguiente</strong> o con las flechas del teclado.</p>;
+  } else {
+    bubble = (
+      <>
+        <div className="review-bubble__head">
+          <ClassBadge cls={bestPreview ? 'best' : move.cls} size="md" />
+          <span className="review-bubble__title">
+            {bestPreview && move.best
+              ? <>{move.best.san} era la mejor</>
+              : <>{move.san} es {CLASS_INFO[move.cls].phrase}</>}
+          </span>
+          <span className="review-bubble__eval">{formatScore(evalNow)}</span>
+        </div>
+        <p className="review-bubble__text" aria-live="polite">
+          {bestPreview && move.best
+            ? <>Línea del motor: <strong>{move.best.pv.join(' ')}</strong>. Compará con lo que se jugó ({move.san}).</>
+            : expl?.text ?? moveComment(move, ply - 1, {
+              sans: moves, fens,
+              prev: ply > 1 ? load.data.moves[ply - 2] : null,
+            })}
+        </p>
+        {expl?.loading && <p className="review-bubble__hint"><Loader2 size={12} className="spin" aria-hidden="true" /> {coachName} está pensando la explicación…</p>}
+      </>
+    );
+  }
+
+  const names = (c: Color) => players[c];
+
+  return (
+    <>
+      <section className="board-section" aria-label="Tablero de la revisión">
+        <EvalBar score={evalNow} loading={!data} flipped={orientation === 'b'} />
+        <div className="board-clocks">
+          <Board
+            fen={boardFen}
+            orientation={orientation}
+            movable={null}
+            arrows={arrows}
+            squareStyles={squareStyles}
+            lastMove={null}
+            animationDuration={180}
+          />
+        </div>
+      </section>
+
+      <nav className="board-controls" aria-label="Navegación de la revisión">
+        <button className="btn-icon" onClick={() => goTo(0)} disabled={!data || ply === 0} aria-label="Al inicio">
+          <ChevronsLeft size={18} aria-hidden="true" />
+        </button>
+        <button className="btn-icon" onClick={() => goTo(ply - 1)} disabled={!data || ply === 0} aria-label="Jugada anterior">
+          <ChevronLeft size={20} aria-hidden="true" />
+        </button>
+        <span className="board-controls__step" aria-live="polite" aria-atomic="true">
+          {ply === 0 ? 'Inicio' : `${ply} / ${n}`}
+        </span>
+        <button className="btn-icon" onClick={() => goTo(ply + 1)} disabled={!data || ply === n} aria-label="Jugada siguiente">
+          <ChevronRight size={20} aria-hidden="true" />
+        </button>
+        <button className="btn-icon" onClick={() => goTo(n)} disabled={!data || ply === n} aria-label="Al final">
+          <ChevronsRight size={18} aria-hidden="true" />
+        </button>
+        <button className="btn-icon" onClick={() => setOrientation(o => (o === 'w' ? 'b' : 'w'))}
+          aria-label="Dar vuelta el tablero" title="Dar vuelta el tablero">
+          <ArrowDownUp size={17} aria-hidden="true" />
+        </button>
+        <button className="btn-icon" onClick={onClose} aria-label="Cerrar la revisión" title="Volver">
+          <X size={18} aria-hidden="true" />
+        </button>
+      </nav>
+
+      <aside className="side-panel review-panel" aria-label="Revisión de la partida">
+        <div className="review-panel__header">
+          <h2 className="review-panel__title">Revisión de la partida</h2>
+          {result && <span className="review-panel__result">{result}</span>}
+        </div>
+
+        <div className="review-bubble">
+          <span className="review-bubble__avatar" aria-hidden="true">{coachAvatar}</span>
+          <div className="review-bubble__body">{bubble}</div>
+        </div>
+
+        {data && phase === 'review' && (
+          <div className="review-actions">
+            <button className="btn-secondary" onClick={() => { setShowBest(false); explain(ply); }}
+              disabled={ply === 0 || (!!expl && !expl.failed && !showBest)}>
+              <Lightbulb size={14} aria-hidden="true" /> Explicar
+            </button>
+            {canShowBest && (
+              <button className={`btn-secondary${showBest ? ' btn-secondary--active' : ''}`}
+                onClick={() => setShowBest(v => !v)} aria-pressed={showBest}>
+                <Star size={14} aria-hidden="true" /> Mejor
+              </button>
+            )}
+            <button className="btn-primary review-actions__next" onClick={() => (ply < n ? goTo(ply + 1) : setPhase('summary'))}>
+              {ply < n ? <>Siguiente <ArrowRight size={14} aria-hidden="true" /></> : 'Ver resumen'}
+            </button>
+          </div>
+        )}
+        {data && phase === 'review' && (
+          <label className="review-auto">
+            <input type="checkbox" checked={autoExplain} onChange={e => toggleAuto(e.target.checked)} />
+            Que {coachName.split(' ')[0]} explique solo los errores y las jugadas destacadas al llegar
+          </label>
+        )}
+
+        {data && <EvalGraph data={data} ply={phase === 'review' ? ply : n} flipped={orientation === 'b'} onSelect={goTo} />}
+
+        {data && phase === 'summary' && (
+          <>
+            <table className="review-summary">
+              <thead>
+                <tr>
+                  <th scope="col"><span className="sr-only">Jugada</span></th>
+                  <th scope="col">{names('w')}</th>
+                  <th scope="col" aria-hidden="true" />
+                  <th scope="col">{names('b')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="review-summary__accuracy">
+                  <th scope="row">Precisión</th>
+                  <td><span className="accuracy-box accuracy-box--w">{data.accuracy.w.toFixed(1)}</span></td>
+                  <td />
+                  <td><span className="accuracy-box accuracy-box--b">{data.accuracy.b.toFixed(1)}</span></td>
+                </tr>
+                {SUMMARY_ORDER.map(cls => (
+                  <tr key={cls}>
+                    <th scope="row">{CLASS_INFO[cls].name}</th>
+                    <td style={{ color: CLASS_INFO[cls].color }}>{data.counts.w[cls]}</td>
+                    <td><ClassBadge cls={cls} /></td>
+                    <td style={{ color: CLASS_INFO[cls].color }}>{data.counts.b[cls]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <button className="btn-primary review-start" onClick={startReview}>Empezar revisión</button>
+          </>
+        )}
+
+        {data && phase === 'review' && (
+          <ol ref={listRef} className="review-moves" aria-label="Jugadas">
+            {Array.from({ length: Math.ceil(n / 2) }, (_, row) => (
+              <li key={row} className="review-moves__row">
+                <span className="review-moves__num">{row + 1}.</span>
+                {[0, 1].map(k => {
+                  const p = row * 2 + k + 1;
+                  const m = data.moves[p - 1];
+                  if (!m) return <span key={k} />;
+                  const marked = NOTABLE.has(m.cls) || m.cls === 'book' || m.cls === 'best';
+                  return (
+                    <button key={k} className={`review-moves__move${p === ply ? ' review-moves__move--active' : ''}`}
+                      onClick={() => goTo(p)} aria-current={p === ply ? 'step' : undefined}
+                      aria-label={`${plyLabel(p, m.san)}, ${CLASS_INFO[m.cls].name}`}>
+                      {marked ? <ClassBadge cls={m.cls} /> : <span className="class-badge-space" />}
+                      <span style={NOTABLE.has(m.cls) ? { color: CLASS_INFO[m.cls].color } : undefined}>{m.san}</span>
+                    </button>
+                  );
+                })}
+              </li>
+            ))}
+          </ol>
+        )}
+      </aside>
+    </>
+  );
+};
+
+export default GameReview;
