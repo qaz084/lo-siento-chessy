@@ -1,6 +1,9 @@
 // ─── Sección "Aperturas": estudiar una línea paso a paso, o practicarla ──────
 //
 // Estudiar: recorrés la línea con explicaciones (flechas, teclado, lista).
+// Variantes (al estudiar): movés cualquier pieza y, si no es la jugada de la
+//   línea, se abre una variante desde ahí. El motor sugiere las mejores
+//   jugadas con flechas y un botón te devuelve a la línea principal.
 // Practicar: movés vos las piezas de tu color y el rival responde solo según
 //   la línea. Si te desviás, la pieza vuelve y podés pedir pistas o
 //   preguntarle al coach qué principio estás olvidando.
@@ -10,10 +13,10 @@ import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
   Eye, EyeOff, HelpCircle, AlertTriangle, RotateCcw, Lightbulb,
-  BookOpen, Dumbbell, Check, X, Trophy,
+  BookOpen, Dumbbell, Check, X, Trophy, GitBranch, CornerUpLeft, Cpu, Loader2,
 } from 'lucide-react';
 import { OPENINGS, type Opening } from './openings';
-import { askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
+import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
 import { Collapsible, ChatPanel } from './ui';
 import { WIDE_QUERY, useMediaQuery } from './layout';
 
@@ -28,6 +31,46 @@ interface Step {
 }
 
 type Mode = 'study' | 'practice';
+
+/** Jugada de una variante (fuera de la línea principal). */
+interface VarMove { fen: string; san: string; from: Square; to: Square; color: Color; label: string; }
+
+/** Variante abierta: sale de la línea después de `branch` jugadas. */
+interface Variation { branch: number; moves: VarMove[]; cursor: number; }
+
+interface EngineMove { uci: string; san: string; score: string; }
+
+/** Etiqueta "6.e4" / "6...Nc6" para la jugada número `ply` (0 = la primera). */
+const plyLabel = (ply: number, san: string) =>
+  `${Math.floor(ply / 2) + 1}${ply % 2 === 0 ? '.' : '...'}${san}`;
+
+const ENGINE_ARROWS = ['rgba(100, 220, 100, 0.85)', 'rgba(100, 200, 100, 0.5)', 'rgba(100, 180, 100, 0.28)'];
+
+/**
+ * Mejores jugadas del motor para `fen` (null = apagado). Guarda lo ya
+ * analizado: volver a una posición de la variante no repite el pedido.
+ */
+function useEngineMoves(fen: string | null) {
+  const [results, setResults] = useState<Record<string, EngineMove[] | 'error'>>({});
+  const known = fen ? results[fen] : undefined;
+  useEffect(() => {
+    if (!fen || known !== undefined) return;
+    const ctrl = new AbortController();
+    fetch(`${API_URL}/analyze`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fen }), signal: ctrl.signal,
+    })
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then(d => setResults(prev => ({ ...prev, [fen]: Array.isArray(d?.suggestions) ? d.suggestions : [] })))
+      .catch(err => { if (err?.name !== 'AbortError') setResults(prev => ({ ...prev, [fen]: 'error' })); });
+    return () => ctrl.abort();
+  }, [fen, known]);
+  return {
+    moves: Array.isArray(known) ? known : [],
+    loading: !!fen && known === undefined,
+    error: known === 'error',
+  };
+}
 
 /** Resultado de tu último intento en modo práctica. */
 type Feedback =
@@ -70,6 +113,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const [mode, setMode]           = useState<Mode>('study');
   const [step, setStep]           = useState(0);   // jugadas ya hechas (0 = posición inicial)
   const [showNext, setShowNext]   = useState(true);
+  const [variation, setVariation] = useState<Variation | null>(null);
 
   // Modo práctica
   const [feedback, setFeedback]   = useState<Feedback>({ kind: 'none' });
@@ -88,6 +132,14 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const next    = step < steps.length ? steps[step] : null;
   const fen     = current?.fen ?? START_FEN;
 
+  // Variante: posición que se ve y jugadas hasta ahí (línea + variante)
+  const inVar     = mode === 'study' && variation !== null;
+  const branchFen = variation ? (variation.branch > 0 ? steps[variation.branch - 1].fen : START_FEN) : fen;
+  const varMove   = variation && variation.cursor > 0 ? variation.moves[variation.cursor - 1] : null;
+  const viewFen   = inVar ? (varMove?.fen ?? branchFen) : fen;
+  const lineNextAtBranch = variation ? steps[variation.branch] ?? null : null;
+  const engine    = useEngineMoves(inVar ? viewFen : null);
+
   const practicing = mode === 'practice';
   const myTurn     = practicing && next !== null && next.color === opening.side;
   const rivalTurn  = practicing && next !== null && next.color !== opening.side;
@@ -96,6 +148,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   /** Vuelve al inicio de la línea y borra el progreso de la práctica. */
   const restart = useCallback(() => {
     setStep(0);
+    setVariation(null);
     setFeedback({ kind: 'none' });
     setHintLevel(0);
     setMistakes(0);
@@ -116,24 +169,78 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     restart();
   }, [mode, restart]);
 
+  // Ir a una jugada de la línea principal (cierra la variante, si había)
   const goTo = useCallback((s: number) => {
+    setVariation(null);
     setStep(Math.max(0, Math.min(steps.length, s)));
   }, [steps.length]);
 
+  /** Moverse dentro de la variante (0 = el punto donde sale de la línea). */
+  const varGoTo = useCallback((c: number) => {
+    setVariation(v => (v ? { ...v, cursor: Math.max(0, Math.min(v.moves.length, c)) } : v));
+  }, []);
+
+  /** Vuelve a la línea principal, en el punto donde salió la variante. */
+  const backToLine = useCallback(() => {
+    if (variation) setStep(variation.branch);
+    setVariation(null);
+  }, [variation]);
+
+  /**
+   * Estudiar: una jugada en el tablero. Si es la de la línea, avanza; si no,
+   * abre (o continúa) una variante desde la posición que se está viendo.
+   */
+  const studyMove = useCallback((san: string, from: Square, to: Square, after: Chess) => {
+    const v = variation;
+    // En la línea (o al principio de la variante) y es la jugada de la línea: seguir la línea
+    const atLine = !v || v.cursor === 0;
+    const lineStep = v ? v.branch : step;
+    if (atLine && steps[lineStep]?.san === san) {
+      setVariation(null);
+      setStep(lineStep + 1);
+      return;
+    }
+    const branch = v ? v.branch : step;
+    const kept = v ? v.moves.slice(0, v.cursor) : [];
+    const ply = branch + kept.length;
+    const move: VarMove = {
+      fen: after.fen(), san, from, to, color: ply % 2 === 0 ? 'w' : 'b', label: plyLabel(ply, san),
+    };
+    setVariation({ branch, moves: [...kept, move], cursor: kept.length + 1 });
+  }, [variation, step, steps]);
+
+  /** Jugar una sugerencia del motor (UCI) en la variante. */
+  const playEngine = useCallback((uci: string) => {
+    const g = new Chess(viewFen);
+    try {
+      const m = g.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] ?? 'q' });
+      studyMove(m.san, m.from, m.to, g);
+    } catch { /* la posición cambió: se ignora */ }
+  }, [viewFen, studyMove]);
+
   // Estudiar: navegación con el teclado (←/→, Inicio/Fin), salvo mientras escribís
+  // (dentro de una variante, las flechas recorren la variante)
   useEffect(() => {
     if (mode !== 'study') return;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
-      if (e.key === 'ArrowRight') { e.preventDefault(); setStep(s => Math.min(steps.length, s + 1)); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); setStep(s => Math.max(0, s - 1)); }
-      else if (e.key === 'Home') { e.preventDefault(); setStep(0); }
-      else if (e.key === 'End') { e.preventDefault(); setStep(steps.length); }
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const keys: Record<string, (n: number, max: number) => number> = {
+        ArrowRight: (n, max) => Math.min(max, n + 1),
+        ArrowLeft: n => Math.max(0, n - 1),
+        Home: () => 0,
+        End: (_n, max) => max,
+      };
+      const f = keys[e.key];
+      if (!f) return;
+      e.preventDefault();
+      if (variation) varGoTo(f(variation.cursor, variation.moves.length));
+      else setStep(s => f(s, steps.length));
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [mode, steps.length]);
+  }, [mode, steps.length, variation, varGoTo]);
 
   // Practicar: el rival juega solo su jugada de la línea, tras una pausa breve
   useEffect(() => {
@@ -144,6 +251,16 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
 
   // Practicar: tu intento. Si coincide con la línea avanza; si no, la pieza vuelve.
   const onMove = useCallback((from: Square, to: Square, promotion?: PromotionPiece): boolean => {
+    if (mode === 'study') {
+      const g = new Chess(viewFen);
+      try {
+        const m = g.move({ from, to, promotion });
+        studyMove(m.san, m.from, m.to, g);
+        return true;
+      } catch {
+        return false;
+      }
+    }
     if (!myTurn || !next) return false;
     const game = new Chess(fen);
 
@@ -163,7 +280,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     setMistakes(m => m + 1);
     setFeedback({ kind: 'wrong', san });
     return false;
-  }, [myTurn, next, fen]);
+  }, [mode, viewFen, studyMove, myTurn, next, fen]);
 
   const giveHint = useCallback(() => {
     setHintLevel(l => Math.min(2, l + 1));
@@ -178,32 +295,57 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     setChatLog(updated);
     setChatInput('');
     setLoadingChat(true);
+    // En una variante, el coach ve la posición de la variante y sabe de dónde salió
+    const v = mode === 'study' ? variation : null;
+    const played = v
+      ? [...steps.slice(0, v.branch).map(s => s.san), ...v.moves.slice(0, v.cursor).map(m => m.san)]
+      : steps.slice(0, step).map(s => s.san);
+    const context = v
+      ? `El jugador salió de la línea principal para probar una VARIANTE: después de ${v.branch > 0 ? steps[v.branch - 1].label : 'la posición inicial'}, ` +
+        `la línea sigue con ${steps[v.branch]?.label ?? '(fin de la línea)'}, pero se jugó ${v.moves.slice(0, Math.max(1, v.cursor)).map(m => m.label).join(' ')}. ` +
+        `La posición actual es la de esa variante: explicá qué cambia respecto de la línea y cómo conviene seguir.`
+      : current?.explanation ?? opening.summary;
     const answer = await askCoach({
-      fen,
+      fen: v ? viewFen : fen,
       question: q,
       history: updated,
       coachId,
-      moves: steps.slice(0, step).map(s => s.san),
-      lastExplanation: current?.explanation ?? opening.summary,
+      moves: played,
+      lastExplanation: context,
       opening: { name: opening.name, side: opening.side, line: steps.map(s => s.san) },
     });
     setChatLog(prev => [...prev, { role: 'coach', text: answer }]);
     setLoadingChat(false);
-  }, [chatLog, loadingChat, fen, coachId, steps, step, current, opening]);
+  }, [chatLog, loadingChat, fen, viewFen, mode, variation, coachId, steps, step, current, opening]);
 
   // ─── Tablero ───────────────────────────────────────────────────────────────
   const arrows = useMemo<BoardArrow[]>(() => {
+    // Variante: las mejores jugadas del motor (y, en el punto de quiebre, la de la línea)
+    if (inVar && variation) {
+      const out: BoardArrow[] = engine.moves.slice(0, 3).map((m, i) =>
+        [m.uci.slice(0, 2) as Square, m.uci.slice(2, 4) as Square, ENGINE_ARROWS[i]]);
+      if (variation.cursor === 0 && lineNextAtBranch && showNext) {
+        out.push([lineNextAtBranch.from, lineNextAtBranch.to, NEXT_ARROW_COLOR]);
+      }
+      return out;
+    }
     if (!next) return [];
     const visible = practicing ? (myTurn && hintLevel >= 2) : showNext;
     return visible ? [[next.from, next.to, NEXT_ARROW_COLOR]] : [];
-  }, [next, practicing, myTurn, hintLevel, showNext]);
+  }, [inVar, variation, engine.moves, lineNextAtBranch, next, practicing, myTurn, hintLevel, showNext]);
 
   const squareStyles = useMemo(() => {
     const styles: Record<string, React.CSSProperties> = {};
     if (myTurn && next && hintLevel >= 1) styles[next.from] = HINT_STYLE;
     return styles;
   }, [myTurn, next, hintLevel]);
-  const lastMove = useMemo(() => current && { from: current.from, to: current.to }, [current]);
+  const lastMove = useMemo(() => {
+    const m = inVar && variation
+      ? varMove ?? (variation.branch > 0 ? steps[variation.branch - 1] : null)
+      : current;
+    return m && { from: m.from, to: m.to };
+  }, [inVar, variation, varMove, steps, current]);
+  const viewTurn: Color = viewFen.split(' ')[1] === 'b' ? 'b' : 'w';
 
   const whiteOpenings = OPENINGS.filter(o => o.side === 'w');
   const blackOpenings = OPENINGS.filter(o => o.side === 'b');
@@ -250,9 +392,10 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     <>
       <section className="board-section" aria-label="Tablero de la apertura">
         <Board
-          fen={fen}
+          fen={viewFen}
           orientation={opening.side}
-          movable={myTurn ? opening.side : null}
+          // Estudiando, se mueve cualquier pieza (para probar variantes)
+          movable={practicing ? (myTurn ? opening.side : null) : 'both'}
           onMove={onMove}
           arrows={arrows}
           squareStyles={squareStyles}
@@ -273,6 +416,21 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             <X size={13} aria-hidden="true" /> {mistakes}
             <Lightbulb size={13} aria-hidden="true" /> {hintsUsed}
           </span>
+        </nav>
+      ) : inVar && variation ? (
+        <nav className="board-controls" aria-label="Navegar la variante">
+          <button onClick={backToLine} className="btn-icon btn-icon--active" aria-label="Volver a la línea principal" title="Volver a la línea">
+            <CornerUpLeft size={18} aria-hidden="true" />
+          </button>
+          <button onClick={() => varGoTo(variation.cursor - 1)} disabled={variation.cursor === 0} className="btn-icon" aria-label="Jugada anterior de la variante">
+            <ChevronLeft size={20} aria-hidden="true" />
+          </button>
+          <span className="board-controls__step" aria-live="polite" aria-atomic="true">
+            Variante {variation.cursor} / {variation.moves.length}
+          </span>
+          <button onClick={() => varGoTo(variation.cursor + 1)} disabled={variation.cursor === variation.moves.length} className="btn-icon" aria-label="Jugada siguiente de la variante">
+            <ChevronRight size={20} aria-hidden="true" />
+          </button>
         </nav>
       ) : (
         <nav className="board-controls" aria-label="Navegar la apertura">
@@ -389,6 +547,70 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           </div>
         )}
 
+        {/* Variante abierta */}
+        {inVar && variation && (
+          <section className="variation-card" aria-label="Variante">
+            <header className="variation-card__header">
+              <GitBranch size={14} aria-hidden="true" />
+              <span className="variation-card__title">Variante</span>
+              <span className="variation-card__from">
+                desde {variation.branch > 0 ? steps[variation.branch - 1].label : 'el inicio'}
+              </span>
+              <button className="btn-secondary variation-card__back" onClick={backToLine}>
+                <CornerUpLeft size={13} aria-hidden="true" /> Volver a la línea
+              </button>
+            </header>
+
+            {lineNextAtBranch && variation.moves[0] && (
+              <p className="variation-card__note">
+                La línea sigue con <strong>{lineNextAtBranch.label}</strong>; acá probás <strong>{variation.moves[0].label}</strong>.
+              </p>
+            )}
+
+            <div className="variation-card__moves" role="list" aria-label="Jugadas de la variante">
+              {variation.moves.map((m, i) => (
+                <button key={i} role="listitem"
+                  className={['move-chip', i + 1 === variation.cursor ? 'move-chip--current' : '', i + 1 > variation.cursor ? 'move-chip--future' : ''].filter(Boolean).join(' ')}
+                  aria-current={i + 1 === variation.cursor ? 'step' : undefined}
+                  onClick={() => varGoTo(i + 1)}>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="variation-card__engine" aria-live="polite">
+              <p className="variation-card__engine-title">
+                <Cpu size={13} aria-hidden="true" /> El motor sugiere para {viewTurn === 'w' ? 'blancas' : 'negras'}
+                {engine.loading && <Loader2 size={12} className="spin" aria-hidden="true" />}
+              </p>
+              {engine.error ? (
+                <p className="variation-card__empty">No se pudo analizar la posición.</p>
+              ) : !engine.loading && engine.moves.length === 0 ? (
+                <p className="variation-card__empty">No hay jugadas: la partida terminó en esta posición.</p>
+              ) : (
+                engine.moves.slice(0, 3).map((m, i) => (
+                  <button key={m.uci} className="engine-move" onClick={() => playEngine(m.uci)}
+                    title="Jugar esta jugada">
+                    <span className="engine-move__rank" style={{ background: ENGINE_ARROWS[i] }} aria-hidden="true" />
+                    <span className="engine-move__san">{m.san}</span>
+                    <span className="engine-move__score">{m.score}</span>
+                  </button>
+                ))
+              )}
+            </div>
+
+            <button className="btn-secondary variation-card__ask" disabled={loadingChat}
+              onClick={() => ask(lineNextAtBranch && variation.moves[0]
+                ? `En vez de ${lineNextAtBranch.label}, probé ${variation.moves[0].label}. ¿Qué cambia respecto de la línea y cómo conviene seguir con ${sideName}?`
+                : `¿Cómo evaluás esta variante y cómo conviene seguir con ${sideName}?`)}>
+              <HelpCircle size={13} aria-hidden="true" /> ¿Qué cambia con esta variante?
+            </button>
+            <p className="variation-card__hint">
+              Seguí moviendo piezas de cualquier color o tocá una sugerencia. ←/→ recorren la variante.
+            </p>
+          </section>
+        )}
+
         {/* Apertura elegida + jugada actual */}
         <Collapsible accentBorder className="collapsible--tall" title={
           <span className="opening-title">
@@ -419,6 +641,11 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             </p>
             {!current && !practicing && (
               <p className="move-explainer__hint">Avanzá con → o con los botones debajo del tablero.</p>
+            )}
+            {!practicing && !inVar && (
+              <p className="move-explainer__hint">
+                <GitBranch size={12} aria-hidden="true" /> ¿Y si se juega otra cosa? Mové cualquier pieza para abrir una variante: el motor te sugiere cómo seguir.
+              </p>
             )}
             {!current && practicing && opening.side === 'w' && (
               <p className="move-explainer__hint">Empezás vos: arrastrá la pieza que jugarías.</p>

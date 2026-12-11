@@ -1313,3 +1313,48 @@ p, label, .chat-bubble__text, .panel-body {
   max-height: 12rem; overflow-y: auto;
   scrollbar-width: thin; scrollbar-color: var(--border) transparent;
 }
+
+/* ─── APERTURAS: VARIANTES ────────────────────────────────────────────────── */
+.variation-card {
+  display: flex; flex-direction: column; gap: .6rem;
+  padding: .75rem 1rem .85rem;
+  background: var(--bg-2); border: 1px solid rgba(100, 200, 100, .45);
+  border-left: 3px solid rgba(100, 220, 100, .85);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-card);
+  animation: fadeUp .2s ease both;
+}
+.variation-card__header { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; color: rgb(134, 239, 172); }
+.variation-card__title {
+  font-size: .65rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+}
+.variation-card__from { font-size: .75rem; color: var(--text-2); }
+.variation-card__back { margin-left: auto; font-size: .75rem; }
+.variation-card__note { font-size: .8rem; color: var(--text-1); line-height: 1.45; }
+.variation-card__note strong { color: var(--text-0); }
+.variation-card__moves { display: flex; flex-wrap: wrap; gap: .3rem; }
+
+.variation-card__engine {
+  display: flex; flex-direction: column; gap: .25rem;
+  padding: .55rem .6rem; border-radius: var(--radius-md); background: var(--bg-1);
+}
+.variation-card__engine-title {
+  display: flex; align-items: center; gap: .35rem;
+  font-size: .7rem; font-weight: 600; color: var(--text-2); margin-bottom: .1rem;
+}
+.variation-card__empty { font-size: .78rem; color: var(--text-2); font-style: italic; }
+
+.engine-move {
+  display: grid; grid-template-columns: .5rem 1fr auto; align-items: center; gap: .55rem;
+  padding: .35rem .5rem; border-radius: var(--radius-sm);
+  border: 1px solid transparent; color: var(--text-1); text-align: left; cursor: pointer;
+  transition: background .12s, border-color .12s;
+}
+.engine-move:hover, .engine-move:focus-visible { background: var(--bg-3); border-color: var(--border); }
+.engine-move__rank { width: .5rem; height: .5rem; border-radius: 50%; }
+.engine-move__san { font-size: .875rem; font-weight: 700; color: var(--text-0); }
+.engine-move__score { font-size: .75rem; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+.variation-card__ask { align-self: flex-start; font-size: .75rem; }
+.variation-card__ask:disabled { opacity: .5; cursor: not-allowed; }
+.variation-card__hint { font-size: .7rem; color: var(--text-2); font-style: italic; }
+.move-explainer__hint svg { vertical-align: -2px; margin-right: .2rem; }
