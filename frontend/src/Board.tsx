@@ -224,6 +224,20 @@ const Board: React.FC<BoardProps> = ({
     return null;
   }, [game, turn]);
 
+  // react-chessboard identifica cada flecha por origen-destino: dos flechas
+  // iguales (p. ej. la del motor y la de la línea) chocan en el key de React y
+  // una queda dibujada para siempre. Nos quedamos con la primera de cada par.
+  const uniqueArrows = useMemo(() => {
+    if (!arrows) return arrows;
+    const seen = new Set<string>();
+    return arrows.filter(([from, to]) => {
+      const k = from + to;
+      if (from === to || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }, [arrows]);
+
   const mergedStyles = useMemo(() => {
     const s: Record<string, React.CSSProperties> = {};
     const lm = pending ? pending : lastMove;
@@ -264,7 +278,7 @@ const Board: React.FC<BoardProps> = ({
         onPromotionCheck={() => false}
         isDraggablePiece={isDraggablePiece}
         arePiecesDraggable={!dimmed && movable !== null && !!onMove}
-        customArrows={arrows}
+        customArrows={uniqueArrows}
         customSquareStyles={mergedStyles}
         customDarkSquareStyle={DARK_SQUARE}
         customLightSquareStyle={LIGHT_SQUARE}

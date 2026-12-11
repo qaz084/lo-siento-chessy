@@ -325,7 +325,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
       const out: BoardArrow[] = engine.moves.slice(0, 3).map((m, i) =>
         [m.uci.slice(0, 2) as Square, m.uci.slice(2, 4) as Square, ENGINE_ARROWS[i]]);
       if (variation.cursor === 0 && lineNextAtBranch && showNext) {
-        out.push([lineNextAtBranch.from, lineNextAtBranch.to, NEXT_ARROW_COLOR]);
+        out.unshift([lineNextAtBranch.from, lineNextAtBranch.to, NEXT_ARROW_COLOR]);
       }
       return out;
     }
