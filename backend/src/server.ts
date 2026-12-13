@@ -593,7 +593,7 @@ Respondé como un profesor de aperturas, con tu estilo:
 - Explicá el PORQUÉ con 2 o 3 ideas concretas (desarrollo, centro, seguridad del rey, estructura, plan típico). Cada idea, una sola vez: no repitas con otras palabras lo que ya dijiste.
 - Toda afirmación concreta (qué defiende, qué ataca, quién protege a quién, si ya puede enrocar) sale de los EFECTOS DE LA ÚLTIMA JUGADA y los HECHOS DEL TABLERO. Si ahí dice que todavía falta sacar una pieza para enrocar, no digas que el rey está listo para enrocar.
 - No especules sobre qué pasaría si no se jugara la jugada, ni sobre otras alternativas, salvo que el jugador lo pregunte explícitamente.
-- Sé coherente con la explicación de arriba: ampliala, no la contradigas ni la repitas.
+- Ampliá la explicación de arriba sin repetirla. Si alguna afirmación suya choca con los HECHOS DEL TABLERO (por ejemplo, dice que una pieza defiende o apoya una casilla que los hechos no muestran), mandan los hechos: no la repitas ni la justifiques; si el jugador pregunta por eso, aclarale que no es así.
 - Si el jugador pregunta por jugadas del motor o por qué el motor recomienda algo, usá el ANÁLISIS DEL MOTOR: el motor tiene razón; explicá por qué (por ejemplo, material ganado al final de los cambios) en vez de contradecirlo.
 - Máximo 4 frases cortas, sin cerrar con un resumen.${engineFacts ? `\n\n${engineFacts}` : ''}`;
 

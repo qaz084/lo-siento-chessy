@@ -207,7 +207,9 @@ export function lastMoveFacts(moves: string[]): string | null {
   for (const row of after.board()) for (const c of row) {
     if (!c || c.color !== me || c.square === to || c.type === 'p' || c.type === 'k') continue;
     const prev = new Set(controlled(before, c.square));
-    const extra = controlled(after, c.square).filter(sq => !prev.has(sq));
+    // Solo casillas a las que podría ir: "la dama ahora ve a8" con su propia
+    // torre en a8 hacía que el modelo dijera "libera la dama hacia a8"
+    const extra = controlled(after, c.square).filter(sq => !prev.has(sq) && after.get(sq)?.color !== me);
     if (extra.length) opened.push(`${describe(after, c.square)} ahora ve ${extra.join(' ')}`);
   }
 
