@@ -13,6 +13,7 @@ import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } fro
 import { Collapsible, ChatPanel } from './ui';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import { roomFromUrl } from './onlineUrl';
+import { useSoundEnabled } from './sounds';
 import MoveList from './MoveList';
 import { TWO_COLUMNS_QUERY, WIDE_QUERY, useMediaQuery } from './layout';
 import ChessClock from './ChessClock';
@@ -46,6 +47,8 @@ import {
   Users,
   Timer,
   Microscope,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
@@ -331,6 +334,18 @@ const BoardSettings: React.FC<{
         </div>
       )}
     </div>
+  );
+};
+
+// ─── COMPONENTE: SoundToggle (sonido de las piezas) ──────────────────────────
+const SoundToggle: React.FC = () => {
+  const [on, setOn] = useSoundEnabled();
+  const label = on ? 'Silenciar el sonido de las piezas' : 'Activar el sonido de las piezas';
+  return (
+    <button onClick={() => setOn(!on)} className="btn-icon btn-icon--header"
+      aria-label={label} title={label} aria-pressed={on}>
+      {on ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
+    </button>
   );
 };
 
@@ -1006,6 +1021,7 @@ const App: React.FC = () => {
               <Users size={14} aria-hidden="true" /> <span>En línea</span>
             </button>
           </nav>
+          <SoundToggle />
           <HeaderSettings coachId={coachId} onCoachChange={handleCoachChange} />
         </header>
 

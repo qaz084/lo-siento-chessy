@@ -16,6 +16,7 @@ import { TouchBackend } from 'react-dnd-touch-backend';
 import { Chess, type Square, type PieceSymbol } from 'chess.js';
 import type { Color } from './api';
 import CapturedRow from './CapturedPieces';
+import { playMoveSound, soundForTransition } from './sounds';
 
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
 export type BoardArrow = [Square, Square, string?];
@@ -132,10 +133,27 @@ const Board: React.FC<BoardProps> = ({
     return onMove(from, to);
   }, [game, onMove, setSelected, setPending]);
 
+  // Sonido de cada jugada, venga de donde venga (el usuario, la PC, el rival
+  // en línea o navegar la lista). Si la pieza ya quedó en su casilla (soltada
+  // al arrastrar o coronada), suena ya; si no, cuando termina la animación.
+  const placedRef = useRef(false);
+  const prevFenRef = useRef(fen);
+  useEffect(() => {
+    const prev = prevFenRef.current;
+    prevFenRef.current = fen;
+    const placed = placedRef.current;
+    placedRef.current = false;
+    const kind = soundForTransition(prev, fen);
+    if (!kind) return;
+    if (placed || animationDuration <= 0) { playMoveSound(kind); return; }
+    const id = setTimeout(() => playMoveSound(kind), animationDuration);
+    return () => clearTimeout(id);
+  }, [fen, animationDuration]);
+
   const choosePromotion = useCallback((piece: PromotionPiece | null) => {
     const p = pending;
     setPending(null);
-    if (p && piece) onMove?.(p.from, p.to, piece);
+    if (p && piece) placedRef.current = !!onMove?.(p.from, p.to, piece);
   }, [pending, onMove, setPending]);
 
   // Teclado en el selector: Escape cancela, foco inicial en la dama
@@ -147,7 +165,11 @@ const Board: React.FC<BoardProps> = ({
     return () => document.removeEventListener('keydown', h);
   }, [pending, choosePromotion]);
 
-  const onPieceDrop = useCallback((from: Square, to: Square): boolean => attempt(from, to), [attempt]);
+  const onPieceDrop = useCallback((from: Square, to: Square): boolean => {
+    const ok = attempt(from, to);
+    if (ok) placedRef.current = true;
+    return ok;
+  }, [attempt]);
 
   const onSquareClick = useCallback((square: Square) => {
     if (pending) return;
