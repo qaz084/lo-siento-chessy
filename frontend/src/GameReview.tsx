@@ -344,7 +344,7 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
         {data && phase === 'review' && (
           <label className="review-auto">
             <input type="checkbox" checked={autoExplain} onChange={e => toggleAuto(e.target.checked)} />
-            Que {coachName.split(' ')[0]} explique solo los errores y las jugadas destacadas al llegar
+            Que {coachName} explique solo los errores y las jugadas destacadas al llegar
           </label>
         )}
 

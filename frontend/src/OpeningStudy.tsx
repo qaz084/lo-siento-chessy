@@ -16,6 +16,7 @@ import {
   BookOpen, Dumbbell, Check, X, Trophy, GitBranch, CornerUpLeft, Cpu, Loader2, Flag,
 } from 'lucide-react';
 import { OPENINGS, type Opening } from './openings';
+import { useProgress, openingMastery, recordOpeningMove, recordOpeningLineClean } from './progress';
 import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
 import { Collapsible, ChatPanel } from './ui';
 import { WIDE_QUERY, useMediaQuery } from './layout';
@@ -121,6 +122,9 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const [hintLevel, setHintLevel] = useState(0);   // 0 = sin pista, 1 = pieza, 2 = flecha
   const [mistakes, setMistakes]   = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
+  // Esta jugada ya tuvo un error o una pista: no cuenta como dominada
+  const [stepMissed, setStepMissed] = useState(false);
+  const progress = useProgress();
 
   const [chatLog, setChatLog]         = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput]     = useState('');
@@ -155,6 +159,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     setHintLevel(0);
     setMistakes(0);
     setHintsUsed(0);
+    setStepMissed(false);
   }, []);
 
   const selectOpening = useCallback((id: string) => {
@@ -274,20 +279,30 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     }
 
     if (san === next.san) {
+      recordOpeningMove(opening.id, step, !stepMissed && hintLevel === 0);
+      setStepMissed(false);
       setStep(s => s + 1);
       setFeedback({ kind: 'correct', label: next.label });
       setHintLevel(0);
       return true;
     }
     setMistakes(m => m + 1);
+    setStepMissed(true);
+    recordOpeningMove(opening.id, step, false);
     setFeedback({ kind: 'wrong', san });
     return false;
-  }, [mode, viewFen, studyMove, myTurn, next, fen]);
+  }, [mode, viewFen, studyMove, myTurn, next, fen, opening.id, step, stepMissed, hintLevel]);
 
   const giveHint = useCallback(() => {
     setHintLevel(l => Math.min(2, l + 1));
     setHintsUsed(h => h + 1);
-  }, []);
+    setStepMissed(true);
+    recordOpeningMove(opening.id, step, false);
+  }, [opening.id, step]);
+
+  // Línea completa sin errores ni pistas: suma a la racha y al desafío del día
+  const cleanFinish = finished && mistakes === 0 && hintsUsed === 0;
+  useEffect(() => { if (cleanFinish) recordOpeningLineClean(); }, [cleanFinish]);
 
   // ─── Chat con el coach ─────────────────────────────────────────────────────
   const ask = useCallback(async (raw: string) => {
@@ -472,6 +487,13 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
                     onClick={() => selectOpening(o.id)}>
                     {o.name.replace(/^(Apertura|Defensa) /, '')}
                     {o.against && <span className="opening-chip__against">vs {o.against}</span>}
+                    {(() => {
+                      const m = openingMastery(progress, o.id,
+                        o.moves.map((_, i) => i).filter(i => (i % 2 === 0) === (o.side === 'w')));
+                      return m.done > 0 && (
+                        <span className="opening-chip__mastery" title="Jugadas dominadas en la práctica">{m.done}/{m.total}</span>
+                      );
+                    })()}
                   </button>
                 ))}
               </div>

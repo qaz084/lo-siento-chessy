@@ -3,20 +3,20 @@
 // Dos piezas, usadas tanto por la PC (cuando jugás contra ella) como por el
 // coach (cuando te recomienda una jugada):
 //
-//  1. Repertorio de aperturas: las líneas que cada jugador eligió de verdad en
-//     su carrera (Fischer: 1.e4, Ruy López, Najdorf, India de Rey; Carlsen:
-//     repertorio universal, Berlinesa, Sveshnikov; Nakamura: 1.e4/Londres,
-//     India de Rey, Najdorf, Berlinesa; Kasparov: 1.d4/1.e4, Najdorf, India
-//     de Rey, Grünfeld; Karpov: 1.e4 con Ruy López, Caro-Kann, Ortodoxa;
-//     Capablanca: Gambito de Dama, Ruy López, 1...e5). Mientras la partida siga dentro del
+//  1. Repertorio de aperturas: líneas clásicas que encajan con el carácter de
+//     cada arquetipo (Clásico: 1.e4, Ruy López, Najdorf, India de Rey; Estratega:
+//     repertorio universal, Berlinesa, Sveshnikov; Táctico: 1.e4/Londres,
+//     India de Rey, Najdorf, Berlinesa; Tormenta: 1.d4/1.e4, Najdorf, India
+//     de Rey, Grünfeld; Boa: 1.e4 con Ruy López, Caro-Kann, Ortodoxa;
+//     Purista: Gambito de Dama, Ruy López, 1...e5). Mientras la partida siga dentro del
 //     repertorio, se juega de ahí.
 //  2. Preferencias de jugada: entre jugadas de calidad parecida según
-//     Stockfish, un sesgo (en centipeones) hacia lo que ese jugador elegiría.
+//     Stockfish, un sesgo (en centipeones) hacia lo que ese arquetipo elegiría.
 //     El sesgo es chico a propósito: cambia el CARÁCTER de la partida sin
 //     regalar material ni bajar la fuerza del nivel elegido.
 import { Chess, type Square, type PieceSymbol, type Color } from 'chess.js';
 
-export type CoachId = 'magnus' | 'hikaru' | 'fischer' | 'kasparov' | 'karpov' | 'capablanca';
+export type CoachId = 'estratega' | 'tactico' | 'clasico' | 'tormenta' | 'boa' | 'purista';
 
 // ─── 1. REPERTORIOS ─────────────────────────────────────────────────────────
 // Cada línea es una secuencia de jugadas en SAN desde la posición inicial.
@@ -25,9 +25,9 @@ export type CoachId = 'magnus' | 'hikaru' | 'fischer' | 'kasparov' | 'karpov' | 
 interface Repertoire { white: string[]; black: string[]; }
 
 const REPERTOIRES: Record<CoachId, Repertoire> = {
-  fischer: {
+  clasico: {
     white: [
-      // "1.e4 — best by test". Ruy López, incluida la Variante del Cambio que popularizó
+      // 1.e4 siempre. Ruy López, incluida la Variante del Cambio
       'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3',
       'e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 O-O',
       'e4 e5 Nf3 Nc6 Bb5 Nf6 O-O',
@@ -47,7 +47,7 @@ const REPERTOIRES: Record<CoachId, Repertoire> = {
       'e4 d6 d4 Nf6 Nc3 g6 Nf3',
     ],
     black: [
-      // Najdorf, incluido el "peón envenenado" (Qb6) que defendió toda su carrera
+      // Najdorf, incluido el "peón envenenado" (Qb6)
       'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Bg5 e6 f4 Qb6',
       'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be3 e5',
       'e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6 Be2 e5',
@@ -68,7 +68,7 @@ const REPERTOIRES: Record<CoachId, Repertoire> = {
       'Nf3 Nf6 c4 g6',
     ],
   },
-  magnus: {
+  estratega: {
     white: [
       // Universal: e4, d4, Nf3 y c4. Busca posiciones jugables, no teoría forzada
       'e4 e5 Nf3 Nc6 Bb5 Nf6 d3',
@@ -104,9 +104,9 @@ const REPERTOIRES: Record<CoachId, Repertoire> = {
       'c4 e5 Nc3 Nf6',
     ],
   },
-  hikaru: {
+  tactico: {
     white: [
-      // 1.e4 con Italiana/Ruy López, y el Sistema Londres que usa mucho en blitz
+      // 1.e4 con Italiana/Ruy López, y el Sistema Londres (práctico para el blitz)
       'e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3',
       'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1',
       'e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 Re1',
@@ -133,10 +133,10 @@ const REPERTOIRES: Record<CoachId, Repertoire> = {
       'Nf3 Nf6 c4 g6',
     ],
   },
-  kasparov: {
+  tormenta: {
     white: [
       // Sobre todo 1.d4 (con el sistema Petrosian contra la India de Dama) y,
-      // en su madurez, 1.e4 con el Ataque Inglés y la Escocesa que revivió
+      // también 1.e4 con el Ataque Inglés y la Escocesa
       'd4 Nf6 c4 e6 Nf3 b6 a3',
       'd4 Nf6 c4 e6 Nc3 Bb4 Qc2',
       'd4 Nf6 c4 e6 Nf3 d5 Nc3 Be7 Bf4',
@@ -172,7 +172,7 @@ const REPERTOIRES: Record<CoachId, Repertoire> = {
       'Nf3 Nf6 c4 g6',
     ],
   },
-  karpov: {
+  boa: {
     white: [
       // 1.e4 clásico: Ruy López cerrada, Siciliana abierta con Nb5/c4 para
       // ahogar, Tarrasch contra la Francesa; después también 1.d4
@@ -208,10 +208,10 @@ const REPERTOIRES: Record<CoachId, Repertoire> = {
       'Nf3 Nf6 c4 e6',
     ],
   },
-  capablanca: {
+  purista: {
     white: [
       // Gambito de Dama con el plan de liberación clásico, la Nimzoindia con
-      // Qc2 (que lleva su nombre) y 1.e4 con Ruy López
+      // Qc2 y 1.e4 con Ruy López
       'd4 d5 Nf3 Nf6 c4 e6 Bg5 Nbd7 e3 Be7 Nc3 O-O Rc1',
       'd4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 Nbd7 Rc1 c6 Bd3 dxc4 Bxc4',
       'd4 d5 c4 c6 Nf3 Nf6 e3',
@@ -273,12 +273,12 @@ function buildBook(rep: Repertoire): Book {
 }
 
 const BOOKS: Record<CoachId, Book> = {
-  fischer: buildBook(REPERTOIRES.fischer),
-  magnus:  buildBook(REPERTOIRES.magnus),
-  hikaru:  buildBook(REPERTOIRES.hikaru),
-  kasparov:   buildBook(REPERTOIRES.kasparov),
-  karpov:     buildBook(REPERTOIRES.karpov),
-  capablanca: buildBook(REPERTOIRES.capablanca),
+  clasico: buildBook(REPERTOIRES.clasico),
+  estratega:  buildBook(REPERTOIRES.estratega),
+  tactico:  buildBook(REPERTOIRES.tactico),
+  tormenta:   buildBook(REPERTOIRES.tormenta),
+  boa:     buildBook(REPERTOIRES.boa),
+  purista: buildBook(REPERTOIRES.purista),
 };
 
 // Teoría: TODAS las jugadas de todas las líneas (de ambos bandos), para marcar
@@ -464,9 +464,9 @@ export function styleBias(coach: CoachId, fen: string, uci: string, evalCp = 0):
   let b = 0;
 
   switch (coach) {
-    // Carlsen: mejorar piezas sin apuro, estructura sana, simplificar cuando va
+    // Estratega: mejorar piezas sin apuro, estructura sana, simplificar cuando va
     // ganando y exprimir el final; nada de jaques o aventuras sin motivo.
-    case 'magnus':
+    case 'estratega':
       b += Math.max(-2, Math.min(2, f.centralize)) * 5;
       if (f.kingActivity) b += 14;
       if (evalCp >= 60 && f.equalTrade) b += 12;
@@ -478,9 +478,9 @@ export function styleBias(coach: CoachId, fen: string, uci: string, evalCp = 0):
       if (f.castle) b += 8;
       break;
 
-    // Nakamura: jugadas forzadas primero (jaques, capturas, amenazas), ir al
+    // Táctico: jugadas forzadas primero (jaques, capturas, amenazas), ir al
     // rey, mantener piezas en el tablero y no retroceder si se puede evitar.
-    case 'hikaru':
+    case 'tactico':
       if (f.check) b += 20;
       if (f.captured) b += 8;
       b += Math.min(2, f.threats) * 12;
@@ -492,9 +492,9 @@ export function styleBias(coach: CoachId, fen: string, uci: string, evalCp = 0):
       else if (f.equalTrade) b -= 5;
       break;
 
-    // Fischer: desarrollo rápido y enroque, centro con peones, la pareja de
+    // Clásico: desarrollo rápido y enroque, centro con peones, la pareja de
     // alfiles como tesoro, torres a columnas abiertas y presión directa.
-    case 'fischer':
+    case 'clasico':
       if (f.development) b += 12;
       if (f.castle) b += 14;
       if (f.centralPawn) b += 10;
@@ -509,9 +509,9 @@ export function styleBias(coach: CoachId, fen: string, uci: string, evalCp = 0):
       b -= f.weaknessDelta * 6;
       break;
 
-    // Kasparov: iniciativa a cualquier precio, desarrollo rápido, rupturas de
+    // Tormenta: iniciativa a cualquier precio, desarrollo rápido, rupturas de
     // peón, piezas activas contra el rey; nunca una retirada pasiva.
-    case 'kasparov':
+    case 'tormenta':
       if (f.development) b += 10;
       if (f.check) b += 12;
       b += Math.min(2, f.threats) * 10;
@@ -524,9 +524,9 @@ export function styleBias(coach: CoachId, fen: string, uci: string, evalCp = 0):
       if (f.queenTrade) b -= 10;
       break;
 
-    // Karpov: profilaxis y restricción ("la boa"): mejorar piezas, columnas
+    // Boa: profilaxis y restricción ("la boa"): mejorar piezas, columnas
     // abiertas, cero debilidades propias; cambiar cuando va mejor.
-    case 'karpov':
+    case 'boa':
       b += Math.max(-2, Math.min(2, f.centralize)) * 6;
       b -= f.weaknessDelta * 12;
       if (f.openFileRook) b += 10;
@@ -540,9 +540,9 @@ export function styleBias(coach: CoachId, fen: string, uci: string, evalCp = 0):
       if (f.threats) b += 4;
       break;
 
-    // Capablanca: sencillez y claridad: desarrollar, simplificar en cuanto hay
+    // Purista: sencillez y claridad: desarrollar, simplificar en cuanto hay
     // ventaja, rey activo y técnica de finales; nada de complicaciones gratis.
-    case 'capablanca':
+    case 'purista':
       if (f.development) b += 8;
       if (f.castle) b += 8;
       if (evalCp >= 40 && f.equalTrade) b += 14;

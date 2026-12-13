@@ -1,9 +1,11 @@
 # Lo siento, Chessy ♟️
 
-Tablero de ajedrez con un coach que tiene la personalidad de Magnus Carlsen, Hikaru Nakamura o Bobby Fischer.
+Tablero de ajedrez con coaches de IA: personajes originales, cada uno con su estilo de juego (El Estratega, El Táctico, El Clásico, La Tormenta, La Boa y El Purista).
 **Stockfish** calcula las mejores jugadas y la evaluación. Un LLM vía **Groq** explica las ideas con el estilo del coach y responde preguntas en el chat.
-También podés jugar contra la computadora con blancas o negras, en 8 niveles.
+Al entrar, la pantalla de **Inicio** ofrece tres caminos: jugar contra un coach (con blancas o negras, en 8 niveles), aprender aperturas o desafiar a un amigo.
+El progreso queda guardado en el navegador: la partida en curso, el historial de partidas, un ELO estimado (solo cuentan las partidas sin flechas de ayuda ni volver atrás), la racha diaria con un desafío del día y las jugadas dominadas de cada apertura.
 En la sección **Aperturas** seguís líneas principales paso a paso, con la explicación de cada jugada, y le podés preguntar al coach el porqué de cada movimiento. En el modo **Practicar** jugás vos tus jugadas de memoria, el rival responde solo, y tenés pistas si te trabás.
+En la sección **Profilaxis** entrenás a pensar en la respuesta del rival antes de mover: ejercicios en 9 niveles de dificultad, corregidos con Stockfish.
 En la sección **En línea** jugás contra un amigo: creás una partida y le pasás el link.
 
 ```
@@ -118,7 +120,7 @@ Levanta el backend y el frontend, y abre un túnel de Cloudflare (gratis, sin cu
 - **Watchdog**: si una búsqueda se cuelga, el motor se reinicia y la request responde igual.
 - **Cachés LRU** de análisis y de textos del coach. Dos pedidos simultáneos de la misma posición comparten el trabajo.
 - **Partidas en línea**: el estado se serializa una vez por color y no una vez por cliente. Hay topes de sockets en total y por IP.
-- **Frontend**: las secciones Aperturas y En línea se cargan recién cuando las abrís.
+- **Frontend**: las secciones Aperturas, Profilaxis y En línea se cargan recién cuando las abrís.
 
 Todas las variables están en [`backend/.env.example`](backend/.env.example).
 
@@ -158,6 +160,23 @@ Las aperturas están en [`frontend/src/openings.ts`](frontend/src/openings.ts). 
 - Si una jugada es ilegal, la sección muestra la línea hasta ahí y un aviso.
 
 Cuando preguntás en el chat de esta sección, el backend recibe la apertura (`opening: { name, side, line }`) y la explicación que estás leyendo. Con eso el coach responde como profesor de aperturas.
+
+## Sección Profilaxis
+
+Ejercicios de "el rival también juega": en cada posición hay una jugada que tienta (una captura o un jaque que parece gratis) y que pierde por una respuesta del rival. La solución es siempre una jugada tranquila.
+
+- **Niveles 1–4**: primero marcás la amenaza del rival (movés una pieza suya como si le tocara) y después elegís tu jugada.
+- **Niveles 5–9**: directo a tu jugada. La amenaza queda como pista.
+- Si tu jugada pierde, el tablero muestra cómo la castiga el rival, cuánto perdés, y volvés a intentar. Hay dos pistas: la amenaza (o la jugada peligrosa) y la pieza a mover.
+- Un nivel se supera resolviendo el 60% de sus ejercicios al primer intento y sin pistas; eso abre el siguiente. En los niveles altos la tolerancia es menor: hay que encontrar la jugada precisa. El progreso se guarda en el navegador.
+
+Los ejercicios están en [`frontend/src/prophylaxisExercises.json`](frontend/src/prophylaxisExercises.json), con la evaluación de Stockfish de **todas** las jugadas legales: el front corrige cualquier intento sin llamar al motor. Se generan con [`backend/scripts/mineProphylaxis.ts`](backend/scripts/mineProphylaxis.ts): autojuego desde las aperturas del repertorio, buscando posiciones con una trampa y una solución tranquila, y reparte en 9 niveles según lo escondida que está la refutación.
+
+```bash
+cd backend
+npx tsx scripts/mineProphylaxis.ts 200   # mina 200 partidas (tarda; guarda los candidatos en scripts/prophylaxis-candidates.json, que no se sube al repo)
+npx tsx scripts/mineProphylaxis.ts 0     # solo rearma los niveles con los candidatos guardados
+```
 
 ## Tablero en el celular
 

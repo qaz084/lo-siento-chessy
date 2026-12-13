@@ -14,3 +14,8 @@ frontend/.env
 # Logs y misc
 *.log
 .DS_Store
+# Candidatos del generador de ejercicios de profilaxis (se regeneran)
+backend/scripts/prophylaxis-candidates.json
+
+# Fotos originales de los coaches (no se publican)
+avatares/

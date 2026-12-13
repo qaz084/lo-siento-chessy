@@ -20,11 +20,19 @@ import ChessClock from './ChessClock';
 import EvalBar from './EvalBar';
 import { scoreToPawns } from './score';
 import { TIME_CONTROLS, timeControlById, tcLabel, quickTip, useChessClock, type TimeControl, type TipInput } from './clock';
+import { COACH_LIST, DEFAULT_COACH, coachInfo, isCoachId } from './coaches';
+import { DIFFICULTY_LABELS } from './levels';
+import Home, { type PlaySetup } from './Home';
+import {
+  loadSavedGame, saveGame, loadCoachId, saveCoachId, recordGame, useProgress,
+  type SavedGame, type GameRecord, type GameResult,
+} from './progress';
 
 // Las otras secciones se cargan recién cuando se abren (bundle inicial más chico)
 const OpeningStudy = lazy(() => import('./OpeningStudy'));
 const OnlineGame   = lazy(() => import('./OnlineGame'));
 const GameReview   = lazy(() => import('./GameReview'));
+const Prophylaxis  = lazy(() => import('./Prophylaxis'));
 import type { ReviewRequest } from './review';
 import {
   ChevronLeft,
@@ -49,6 +57,9 @@ import {
   Microscope,
   Volume2,
   VolumeX,
+  ShieldAlert,
+  Flag,
+  Home as HomeIcon,
 } from 'lucide-react';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
@@ -63,20 +74,32 @@ interface AnalysisResponse {
 }
 
 // ─── CONSTANTES ───────────────────────────────────────────────────────────────
-const avatarUrl = (id: string) => `${import.meta.env.BASE_URL}avatars/${id}.jpg`;
-const COACHES: Record<string, { label: string; avatar: string; blurb: string }> = {
-  magnus:     { label: 'Magnus Carlsen',       avatar: avatarUrl('magnus'),     blurb: 'Posicional, práctico, exprime los finales' },
-  hikaru:     { label: 'Hikaru Nakamura',      avatar: avatarUrl('hikaru'),     blurb: 'Táctico, jugadas forzadas, iniciativa' },
-  fischer:    { label: 'Bobby Fischer',        avatar: avatarUrl('fischer'),    blurb: 'Clásico, 1.e4, pareja de alfiles, precisión' },
-  kasparov:   { label: 'Garry Kasparov',       avatar: avatarUrl('kasparov'),   blurb: 'Dinámico, iniciativa, ataque al rey' },
-  karpov:     { label: 'Anatoly Karpov',       avatar: avatarUrl('karpov'),     blurb: 'Profilaxis, restricción, "la boa"' },
-  capablanca: { label: 'José Raúl Capablanca', avatar: avatarUrl('capablanca'), blurb: 'Simple y natural, maestro de los finales' },
-};
-
-const DIFFICULTY_LABELS: Record<number, string> = {
-  1: 'Principiante', 2: 'Fácil', 3: 'Fácil+', 4: 'Intermedio',
-  5: 'Intermedio+',  6: 'Avanzado', 7: 'Experto', 8: 'Maestro',
-};
+/** Partida guardada → estado inicial del tablero (o partida nueva). */
+function restoreGame() {
+  const saved = loadSavedGame();
+  const fresh = { saved: null as SavedGame | null, fens: [new Chess().fen()], sans: [] as string[] };
+  if (!saved) return fresh;
+  // Una partida con reloj a medio jugar no se puede retomar (el reloj no corre
+  // con la página cerrada): se conserva la configuración, no las jugadas.
+  const timedMidGame = saved.vsComputer && saved.timeControlId !== 'none' && !saved.gameOver;
+  const g = new Chess();
+  const fens = [g.fen()];
+  const sans: string[] = [];
+  if (!timedMidGame) {
+    for (const san of saved.moves) {
+      try { sans.push(g.move(san).san); fens.push(g.fen()); } catch { break; }
+    }
+  }
+  return {
+    saved: {
+      ...saved,
+      moves: sans,
+      step: Math.max(0, Math.min(sans.length, saved.step ?? sans.length)),
+      gameOver: timedMidGame ? null : saved.gameOver,
+    },
+    fens, sans,
+  };
+}
 
 const ARROW_COLORS_OWN = [
   'rgba(100, 220, 100, 0.85)',
@@ -167,10 +190,17 @@ const VsComputerPanel: React.FC<{
   timeControlId: string; onTimeControlChange: (id: string) => void;
   /** Partida con reloj en curso: no se cambia el reloj ni el color. */
   locked: boolean;
+  /** Partida en curso sin ayudas (suma al ELO estimado). */
+  rated: boolean;
+  canResign: boolean;
+  onResign: () => void;
+  /** La partida recién terminada, ya registrada en el historial. */
+  lastRecord: GameRecord | null;
 }> = ({
   enabled, level, onToggle, onLevelChange, isComputerTurn, gameOver, playerColor, onColorChange, coachLabel,
-  timeControlId, onTimeControlChange, locked,
+  timeControlId, onTimeControlChange, locked, rated, canResign, onResign, lastRecord,
 }) => {
+  const progress = useProgress();
   const clockId = useId();
   return (
   <div className="vs-computer-panel">
@@ -187,7 +217,12 @@ const VsComputerPanel: React.FC<{
     </div>
     {enabled && (
       <div className="vs-computer-panel__body">
-        <p className="vs-computer-panel__style">Juega al estilo de <strong>{coachLabel}</strong></p>
+        <p className="vs-computer-panel__style">Tu rival: <strong>{coachLabel}</strong></p>
+        <p className={`rated-badge${rated ? ' rated-badge--on' : ''}`}>
+          {rated
+            ? <>Puntuable · tu ELO estimado: <strong>{progress.rating}</strong></>
+            : 'Con ayudas (flechas o volver atrás): no suma al ELO'}
+        </p>
         <div className="vs-computer-panel__level-row">
           <label className="vs-computer-panel__level-label">
             Nivel: <strong>{DIFFICULTY_LABELS[level]}</strong>
@@ -232,7 +267,21 @@ const VsComputerPanel: React.FC<{
             La computadora está pensando…
           </div>
         )}
-        {gameOver && <div className="vs-computer-panel__gameover" role="status">{gameOver}</div>}
+        {gameOver && (
+          <div className="vs-computer-panel__gameover" role="status">
+            {gameOver}
+            {lastRecord?.rated && (
+              <span className="vs-computer-panel__elo">
+                ELO estimado: {progress.rating} ({lastRecord.ratingDelta >= 0 ? '+' : ''}{lastRecord.ratingDelta})
+              </span>
+            )}
+          </div>
+        )}
+        {canResign && (
+          <button className="btn-secondary vs-computer-panel__resign" onClick={onResign}>
+            <Flag size={13} aria-hidden="true" /> Rendirse
+          </button>
+        )}
       </div>
     )}
   </div>
@@ -359,20 +408,20 @@ const HeaderSettings: React.FC<{
 }> = ({ coachId, onCoachChange }) => {
   const { open, setOpen, ref } = usePopover();
 
-  const coachInfo = COACHES[coachId] ?? COACHES.magnus;
+  const current = coachInfo(coachId);
 
   return (
     <div ref={ref} className="header-settings">
       <button className="header-settings__trigger" aria-haspopup="true" aria-expanded={open}
-        aria-label={`Elegir entrenador — actual: ${coachInfo.label}`} onClick={() => setOpen(v => !v)}>
-        <img className="coach-avatar" src={coachInfo.avatar} alt="" aria-hidden="true" />
-        <span className="header-settings__name">{coachInfo.label}</span>
+        aria-label={`Elegir entrenador — actual: ${current.label}`} onClick={() => setOpen(v => !v)}>
+        <img className="coach-avatar" src={current.avatar} alt="" aria-hidden="true" />
+        <span className="header-settings__name">{current.label}</span>
         <ChevronDown size={14} aria-hidden="true" className="header-settings__gear" />
       </button>
       {open && (
         <div className="header-settings__dropdown" role="menu" aria-label="Elegir entrenador">
           <p className="header-settings__section-label">Entrenador</p>
-          {Object.entries(COACHES).map(([id, { label, avatar, blurb }]) => (
+          {COACH_LIST.map(({ id, label, avatar, blurb }) => (
             <button key={id} role="menuitem"
               className={`header-settings__option${coachId === id ? ' header-settings__option--active' : ''}`}
               onClick={() => { onCoachChange(id); setOpen(false); }}>
@@ -384,7 +433,7 @@ const HeaderSettings: React.FC<{
             </button>
           ))}
           <p className="header-settings__note">
-            Entrenadores de IA inspirados en el estilo de cada jugador. Contra la computadora, la PC juega con el estilo del entrenador elegido.
+            Personajes de IA, cada uno con su estilo de juego. Contra la computadora, la PC juega con el estilo del entrenador elegido.
           </p>
         </div>
       )}
@@ -394,35 +443,53 @@ const HeaderSettings: React.FC<{
 
 // ─── APP PRINCIPAL ────────────────────────────────────────────────────────────
 const App: React.FC = () => {
-  const [game, setGame]               = useState(() => new Chess());
+  // Partida guardada (se retoma al recargar la página)
+  const [restored] = useState(restoreGame);
+  const saved = restored.saved;
+  const [game, setGame]               = useState(() => new Chess(restored.fens[saved?.step ?? 0]));
   const gameRef                       = useRef(game);
-  const [history, setHistory]         = useState<string[]>([new Chess().fen()]);
-  const historyRef                    = useRef<string[]>([new Chess().fen()]);
+  const [history, setHistory]         = useState<string[]>(restored.fens);
+  const historyRef                    = useRef<string[]>(restored.fens);
   // Jugadas en SAN, en paralelo a `history`: sanHistory[i] lleva de history[i]
   // a history[i + 1]. Es lo que se manda al backend (no se reconstruye de FENs).
-  const [sanHistory, setSanHistory]   = useState<string[]>([]);
-  const sanHistoryRef                 = useRef<string[]>([]);
-  const [currentStep, setCurrentStep] = useState(0);
-  const currentStepRef                = useRef(0);
+  const [sanHistory, setSanHistory]   = useState<string[]>(restored.sans);
+  const sanHistoryRef                 = useRef<string[]>(restored.sans);
+  const [currentStep, setCurrentStep] = useState(saved?.step ?? 0);
+  const currentStepRef                = useRef(saved?.step ?? 0);
 
-  const [coachId, setCoachId]         = useState('magnus');
-  const coachIdRef                    = useRef('magnus');
+  const [coachId, setCoachId]         = useState<string>(() => { const c = loadCoachId(); return isCoachId(c) ? c : DEFAULT_COACH; });
+  const coachIdRef                    = useRef(coachId);
   const [analysis, setAnalysis]       = useState<AnalysisResponse | null>(null);
   const analysisRef                   = useRef<AnalysisResponse | null>(null);
   const [loadingAnalysis, setLoadingAnalysis] = useState(false);
-  const [showArrows, setShowArrows]   = useState(true);
-  const [showThreats, setShowThreats] = useState(true);
+  // Contra la PC, las flechas arrancan apagadas: así la partida suma al ELO
+  const [showArrows, setShowArrows]   = useState(() => !(saved?.vsComputer ?? true));
+  const [showThreats, setShowThreats] = useState(() => !(saved?.vsComputer ?? true));
+  const showArrowsRef                 = useRef(showArrows);
+  const showThreatsRef                = useRef(showThreats);
 
 
-  // Modo vs Computadora
-  const [vsComputer, setVsComputer]         = useState(false);
-  const vsComputerRef                       = useRef(false);
+  // Modo vs Computadora (es el modo por defecto; sin él, análisis libre)
+  const [vsComputer, setVsComputer]         = useState(saved?.vsComputer ?? true);
+  const vsComputerRef                       = useRef(vsComputer);
   useEffect(() => { vsComputerRef.current = vsComputer; }, [vsComputer]);
-  const [playerColor, setPlayerColor]       = useState<Color>('w');
-  const playerColorRef                      = useRef<Color>('w');
+  const [playerColor, setPlayerColor]       = useState<Color>(saved?.playerColor ?? 'w');
+  const playerColorRef                      = useRef<Color>(playerColor);
   useEffect(() => { playerColorRef.current = playerColor; }, [playerColor]);
-  const [difficulty, setDifficulty]         = useState(4);
-  const [gameOver, setGameOver]             = useState<string | null>(null);
+  const [difficulty, setDifficulty]         = useState(saved?.difficulty ?? 4);
+  const difficultyRef                       = useRef(difficulty);
+  useEffect(() => { difficultyRef.current = difficulty; }, [difficulty]);
+  const [gameOver, setGameOver]             = useState<string | null>(saved?.gameOver ?? null);
+  // Partida con ayudas (flechas, volver atrás, cambiar de color): no suma al ELO
+  const [assisted, setAssisted]             = useState(saved?.assisted ?? false);
+  const assistedRef                         = useRef(assisted);
+  const markAssisted = useCallback(() => { assistedRef.current = true; setAssisted(true); }, []);
+  // Ya quedó en el historial (no registrar dos veces la misma partida)
+  const recordedRef                         = useRef(saved?.recorded ?? false);
+  // Nivel más bajo que usó la PC en esta partida (cambiar a un nivel fácil al
+  // final no cuenta como victoria contra el difícil)
+  const minLevelRef                         = useRef<number>(saved?.difficulty ?? 4);
+  const [lastRecord, setLastRecord]         = useState<GameRecord | null>(null);
   // Le toca a la PC: se deriva del tablero (no es un estado aparte que se
   // pueda desincronizar). Solo en la última posición de la partida.
   const isComputerTurn = vsComputer && !gameOver && !game.isGameOver()
@@ -433,7 +500,7 @@ const App: React.FC = () => {
   const boardVersionRef                     = useRef(0);
 
   // ─── Partidas con reloj (solo vs Computadora) ──────────────────────────────
-  const [timeControlId, setTimeControlId]   = useState('none');
+  const [timeControlId, setTimeControlId]   = useState(saved?.timeControlId ?? 'none');
   // timeControlById devuelve siempre el mismo objeto: referencia estable
   const timeControl: TimeControl | null     = vsComputer ? timeControlById(timeControlId) : null;
   const timed                               = !!timeControl;
@@ -474,18 +541,40 @@ const App: React.FC = () => {
     }
   }, []);
 
+  // Partida terminada contra la PC: al historial (y al ELO, si fue sin ayudas)
+  const timeControlIdRef = useRef(timeControlId);
+  useEffect(() => { timeControlIdRef.current = timeControlId; }, [timeControlId]);
+  const recordFinish = useCallback((text: string, winner: Color | null) => {
+    if (!vsComputerRef.current || recordedRef.current) return;
+    const moves = sanHistoryRef.current;
+    const me = playerColorRef.current;
+    const myMoves = me === 'w' ? Math.ceil(moves.length / 2) : Math.floor(moves.length / 2);
+    if (myMoves < 1) return; // no jugaste nada: no cuenta
+    recordedRef.current = true;
+    const result: GameResult = winner === null ? 'draw' : winner === me ? 'win' : 'loss';
+    const coach = coachIdRef.current;
+    setLastRecord(recordGame({
+      coachId: isCoachId(coach) ? coach : DEFAULT_COACH,
+      level: Math.min(minLevelRef.current, difficultyRef.current),
+      playerColor: me, result, endText: text, moves: [...moves],
+      timeControlId: timeControlIdRef.current, rated: !assistedRef.current,
+    }));
+  }, []);
+
   // Se acabó el tiempo de `c`
   const handleFlag = useCallback((c: Color) => {
     boardVersionRef.current += 1; // descarta un /move en vuelo
     computerMovingRef.current = false;
     const winner: Color = c === 'w' ? 'b' : 'w';
     const who = c === playerColorRef.current ? 'Se te acabó el tiempo' : 'A la computadora se le acabó el tiempo';
-    const text = canStillWin(gameRef.current, winner)
+    const canWin = canStillWin(gameRef.current, winner);
+    const text = canWin
       ? `${who}. Ganan ${winner === 'w' ? 'Blancas' : 'Negras'}.`
       : `${who}, pero ${winner === 'w' ? 'Blancas' : 'Negras'} no tienen material para dar mate: tablas.`;
     setGameOver(text);
+    recordFinish(text, canWin ? winner : null);
     requestReview(text, c);
-  }, [requestReview]);
+  }, [requestReview, recordFinish]);
 
   const {
     state: clockState, timeLeft: clockTimeLeft, press: clockPress, stop: clockStop, reset: clockReset,
@@ -497,10 +586,10 @@ const App: React.FC = () => {
   const [showExport, setShowExport]   = useState(false);
   // Sección visible. La partida sigue en memoria mientras estudiás aperturas.
   // Si abriste un link de partida (?sala=...), arranca en la pestaña En línea
-  const [view, setView]               = useState<'play' | 'study' | 'online' | 'review'>(() => (roomFromUrl() ? 'online' : 'play'));
+  const [view, setView]               = useState<'home' | 'play' | 'study' | 'prophylaxis' | 'online' | 'review'>(() => (roomFromUrl() ? 'online' : 'home'));
   // Revisión abierta: la partida y a qué vista se vuelve al cerrarla
-  const [reviewing, setReviewing]     = useState<{ req: ReviewRequest; from: 'play' | 'online'; key: number } | null>(null);
-  const openReview = useCallback((req: ReviewRequest, from: 'play' | 'online') => {
+  const [reviewing, setReviewing]     = useState<{ req: ReviewRequest; from: 'home' | 'play' | 'online'; key: number } | null>(null);
+  const openReview = useCallback((req: ReviewRequest, from: 'home' | 'play' | 'online') => {
     setReviewing({ req, from, key: Date.now() });
     setView('review');
     window.scrollTo({ top: 0 });
@@ -626,7 +715,7 @@ const App: React.FC = () => {
   }, [coachRequests]);
 
   useEffect(() => {
-    fetchAnalysis(gameRef.current.fen(), coachId, []);
+    fetchAnalysis(gameRef.current.fen(), coachId, sanHistoryRef.current.slice(0, currentStepRef.current));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -648,6 +737,8 @@ const App: React.FC = () => {
     const newHist = [...historyRef.current.slice(0, step + 1), newFen];
     const newSans = [...sanHistoryRef.current.slice(0, step), san];
     const newStep = newHist.length - 1;
+    // Contra la PC, jugar desde una posición vieja es volver atrás
+    if (vsComputerRef.current && step < historyRef.current.length - 1) markAssisted();
 
     boardVersionRef.current += 1;
     gameRef.current        = after;
@@ -667,17 +758,19 @@ const App: React.FC = () => {
     setSanHistory(newSans);
     setCurrentStep(newStep);
     const over = checkGameOver(after);
+    if (over) recordFinish(over, after.isCheckmate() ? mover : null);
     if (over && timeControlRef.current) {
       clockStop();
       requestReview(over);
     }
     return { newFen, newSans, spent };
-  }, [checkGameOver, clockPress, clockStop, requestReview]);
+  }, [checkGameOver, clockPress, clockStop, requestReview, recordFinish, markAssisted]);
 
   // ─── doComputerMove: mueve la PC y luego pide comentario del coach ─────────
   const doComputerMove = useCallback(async (fen: string, level: number) => {
     if (computerMovingRef.current) return;
     computerMovingRef.current = true;
+    minLevelRef.current = Math.min(minLevelRef.current, level);
     const boardVersion = boardVersionRef.current;
     const stillValid = () => boardVersion === boardVersionRef.current;
 
@@ -759,6 +852,8 @@ const App: React.FC = () => {
       const copy = new Chess(before.fen());
       const move = copy.move({ from, to, promotion });
 
+      // Jugada tuya con las flechas prendidas: ya no es puntuable
+      if (vsComputer && (showArrowsRef.current || showThreatsRef.current)) markAssisted();
       const { newFen, newSans, spent } = commitMove(copy, move.san);
 
       // Partida con reloj: consejo de manejo del tiempo, al instante
@@ -781,7 +876,7 @@ const App: React.FC = () => {
       fetchAnalysis(newFen, coachIdRef.current, newSans, { kind: vsPcTurn ? 'none' : 'explain' });
       return true;
     } catch { return false; }
-  }, [vsComputer, isComputerTurn, gameOver, fetchAnalysis, commitMove, clockTimeLeft]);
+  }, [vsComputer, isComputerTurn, gameOver, fetchAnalysis, commitMove, clockTimeLeft, markAssisted]);
 
   // ─── Turno de la PC ─────────────────────────────────────────────────────────
   // Mueve cuando le toca en la última posición de la partida: después de tu
@@ -847,6 +942,7 @@ const App: React.FC = () => {
   const handleCoachChange = useCallback((id: string) => {
     setCoachId(id);
     coachIdRef.current = id;
+    saveCoachId(id);
     fetchAnalysis(gameRef.current.fen(), id, sanHistoryRef.current.slice(0, currentStepRef.current));
   }, [fetchAnalysis]);
 
@@ -857,17 +953,28 @@ const App: React.FC = () => {
     if (c === playerColorRef.current) return;
     boardVersionRef.current += 1; // descarta un /move en vuelo
     computerMovingRef.current = false;
+    // Cambiar de bando a mitad de partida: deja de ser puntuable
+    if (sanHistoryRef.current.length > 0) markAssisted();
     playerColorRef.current = c;
     setPlayerColor(c);
-  }, []);
+  }, [markAssisted]);
 
   // ─── toggleVsComputer ───────────────────────────────────────────────────────
   const toggleVsComputer = useCallback(() => {
     boardVersionRef.current += 1; // descarta un /move en vuelo
     computerMovingRef.current = false;
+    // En análisis libre movés los dos bandos: esta partida ya no es puntuable
+    if (sanHistoryRef.current.length > 0) markAssisted();
     setGameOver(null);
     setVsComputer(v => !v);
-  }, []);
+  }, [markAssisted]);
+
+  // Flechas de ayuda durante una partida contra la PC: deja de ser puntuable
+  const setArrowHelp = (kind: 'own' | 'threat', on: boolean) => {
+    if (kind === 'own') { showArrowsRef.current = on; setShowArrows(on); }
+    else { showThreatsRef.current = on; setShowThreats(on); }
+    if (on && vsComputer && !gameOver && sanHistory.length > 0) markAssisted();
+  };
 
   // ─── sendChat: envía historial completo + lo que el coach dijo ──────────────
   const sendChat = useCallback(async () => {
@@ -896,8 +1003,31 @@ const App: React.FC = () => {
     setLoadingChat(false);
   }, [chatInput, chatLog, loadingChat]);
 
+  // Partida contra la PC en curso, con jugadas tuyas, todavía sin terminar
+  const myMoveCount = playerColor === 'w' ? Math.ceil(sanHistory.length / 2) : Math.floor(sanHistory.length / 2);
+  const gameInProgress = vsComputer && !gameOver && myMoveCount >= 1;
+
+  // ─── resign: rendirse (cuenta como derrota) ───────────────────────────────
+  const resign = useCallback(() => {
+    if (!gameInProgress) return;
+    boardVersionRef.current += 1; // descarta un /move en vuelo
+    computerMovingRef.current = false;
+    const text = `Te rendiste. Ganó ${coachInfo(coachIdRef.current).label}.`;
+    clockStop();
+    setGameOver(text);
+    recordFinish(text, playerColorRef.current === 'w' ? 'b' : 'w');
+    if (timeControlRef.current) requestReview(text);
+  }, [gameInProgress, clockStop, recordFinish, requestReview]);
+
   // ─── resetGame ──────────────────────────────────────────────────────────────
-  const resetGame = () => {
+  // Una partida contra la PC a medio jugar se abandona: cuenta como derrota
+  // (si no, reiniciar sería una forma de no perder nunca). Devuelve false si
+  // el usuario prefiere seguir jugando.
+  const resetGame = (): boolean => {
+    if (gameInProgress && myMoveCount >= 2) {
+      if (!window.confirm('¿Abandonar la partida en curso? Cuenta como derrota.')) return false;
+      recordFinish('Abandonaste la partida.', playerColorRef.current === 'w' ? 'b' : 'w');
+    }
     const fresh = new Chess();
     boardVersionRef.current += 1; // descarta un /move en vuelo
     coachRequests.invalidate();   // y cualquier /analyze o /move-comment pendiente
@@ -923,15 +1053,61 @@ const App: React.FC = () => {
     lastTipRef.current = null;
     setQuickTipText(null);
     setReview(null);
+    // Progreso de la partida nueva
+    assistedRef.current = false;
+    setAssisted(false);
+    recordedRef.current = false;
+    minLevelRef.current = difficultyRef.current;
+    setLastRecord(null);
     // Si jugás con negras, el efecto "Turno de la PC" hace la primera jugada
     fetchAnalysis(fresh.fen(), coachIdRef.current, []);
+    return true;
   };
 
   // Cambiar el reloj empieza una partida nueva
   const handleTimeControlChange = (id: string) => {
+    if (!resetGame()) return;
     setTimeControlId(id);
-    resetGame();
+    timeControlIdRef.current = id;
   };
+
+  // ─── Inicio: empezar una partida contra un coach ──────────────────────────
+  const startGame = (setup: PlaySetup) => {
+    if (!resetGame()) return;
+    handleCoachChange(setup.coachId);
+    const color: Color = setup.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : setup.color;
+    playerColorRef.current = color;
+    setPlayerColor(color);
+    difficultyRef.current = setup.level;
+    minLevelRef.current = setup.level;
+    setDifficulty(setup.level);
+    vsComputerRef.current = true;
+    setVsComputer(true);
+    // Partida puntuable: sin flechas (se pueden prender, pero deja de sumar)
+    setArrowHelp('own', false);
+    setArrowHelp('threat', false);
+    setView('play');
+    window.scrollTo({ top: 0 });
+  };
+
+  // Análisis libre: tablero sin rival, con todas las ayudas
+  const openAnalysis = () => {
+    if (vsComputer) {
+      if (!resetGame()) return;
+      toggleVsComputer();
+    }
+    setArrowHelp('own', true);
+    setArrowHelp('threat', true);
+    setView('play');
+  };
+
+  // ─── Guardar la partida en curso (se retoma al recargar) ──────────────────
+  useEffect(() => {
+    saveGame(sanHistory.length === 0 && !vsComputer ? null : {
+      moves: sanHistory, step: currentStep, vsComputer, playerColor, difficulty,
+      timeControlId, gameOver, assisted, recorded: recordedRef.current,
+    });
+  }, [sanHistory, currentStep, vsComputer, playerColor, difficulty, timeControlId, gameOver, assisted]);
 
   // En mate no hay líneas de Stockfish: el resultado lo da el propio tablero
   const evalScore     = game.isCheckmate()
@@ -957,12 +1133,22 @@ const App: React.FC = () => {
     if (!canReview) return;
     const other: Color = playerColor === 'w' ? 'b' : 'w';
     const players = vsComputer
-      ? { [playerColor]: 'Vos', [other]: `Computadora (${DIFFICULTY_LABELS[difficulty] ?? difficulty})` } as Record<Color, string>
+      ? { [playerColor]: 'Vos', [other]: `${coachInfo(coachId).label} (${DIFFICULTY_LABELS[difficulty] ?? difficulty})` } as Record<Color, string>
       : { w: 'Blancas', b: 'Negras' };
     openReview({
       moves: sanHistory, players, orientation,
       playerColor: vsComputer ? playerColor : null, result: gameOver,
     }, 'play');
+  };
+
+  // Revisión de una partida del historial
+  const reviewRecord = (g: GameRecord) => {
+    const other: Color = g.playerColor === 'w' ? 'b' : 'w';
+    openReview({
+      moves: g.moves,
+      players: { [g.playerColor]: 'Vos', [other]: `${coachInfo(g.coachId).label} (${DIFFICULTY_LABELS[g.level] ?? g.level})` } as Record<Color, string>,
+      orientation: g.playerColor, playerColor: g.playerColor, result: g.endText,
+    }, 'home');
   };
 
   // Mismo corte que el CSS de dos columnas (ver .app-main en index.css)
@@ -975,9 +1161,10 @@ const App: React.FC = () => {
       onToggle={toggleVsComputer} onLevelChange={setDifficulty}
       isComputerTurn={isComputerTurn} gameOver={gameOver}
       playerColor={playerColor} onColorChange={handleColorChange}
-      coachLabel={(COACHES[coachId] ?? COACHES.magnus).label}
+      coachLabel={coachInfo(coachId).label}
       timeControlId={timeControlId} onTimeControlChange={handleTimeControlChange}
       locked={timedRunning}
+      rated={!assisted} canResign={gameInProgress} onResign={resign} lastRecord={lastRecord}
     />
   );
 
@@ -1002,16 +1189,22 @@ const App: React.FC = () => {
     || analysis?.explanation
     || analysis?.coachNotice
     || (analysis?.coachAvailable === false ? COACH_UNAVAILABLE_TEXT : null)
-    || 'Realizá un movimiento para recibir feedback.';
+    || (vsComputer ? `Partida contra ${coachInfo(coachId).label}. Hacé tu jugada.` : 'Mové una pieza para que el coach analice la posición.');
 
   return (
     <>
       <a href="#main-content" className="skip-link">Saltar al contenido principal</a>
       <div className="app-shell">
         <header className="app-header" role="banner">
-          <Target size={18} aria-hidden="true" className="app-header__icon" />
-          <h1 className="app-header__title">Chess Coach</h1>
+          <button className="app-header__brand" onClick={() => setView('home')} aria-label="Ir al inicio">
+            <Target size={18} aria-hidden="true" className="app-header__icon" />
+            <h1 className="app-header__title">Chess Coach</h1>
+          </button>
           <nav className="view-tabs" aria-label="Secciones">
+            <button className={`view-tabs__tab${view === 'home' ? ' view-tabs__tab--active' : ''}`}
+              aria-current={view === 'home' ? 'page' : undefined} onClick={() => setView('home')}>
+              <HomeIcon size={14} aria-hidden="true" /> <span>Inicio</span>
+            </button>
             <button className={`view-tabs__tab${view === 'play' ? ' view-tabs__tab--active' : ''}`}
               aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}>
               <Swords size={14} aria-hidden="true" /> <span>Jugar</span>
@@ -1019,6 +1212,10 @@ const App: React.FC = () => {
             <button className={`view-tabs__tab${view === 'study' ? ' view-tabs__tab--active' : ''}`}
               aria-current={view === 'study' ? 'page' : undefined} onClick={() => setView('study')}>
               <BookOpen size={14} aria-hidden="true" /> <span>Aperturas</span>
+            </button>
+            <button className={`view-tabs__tab${view === 'prophylaxis' ? ' view-tabs__tab--active' : ''}`}
+              aria-current={view === 'prophylaxis' ? 'page' : undefined} onClick={() => setView('prophylaxis')}>
+              <ShieldAlert size={14} aria-hidden="true" /> <span>Profilaxis</span>
             </button>
             <button className={`view-tabs__tab${view === 'online' ? ' view-tabs__tab--active' : ''}`}
               aria-current={view === 'online' ? 'page' : undefined} onClick={() => setView('online')}>
@@ -1029,15 +1226,29 @@ const App: React.FC = () => {
           <HeaderSettings coachId={coachId} onCoachChange={handleCoachChange} />
         </header>
 
-        <main id="main-content" className={`app-main${showMoveList ? ' app-main--moves' : ''}${view === 'study' ? ' app-main--study' : ''}`}>
-          {view !== 'play' ? (
+        <main id="main-content" className={`app-main${showMoveList ? ' app-main--moves' : ''}${view === 'study' || view === 'prophylaxis' ? ' app-main--study' : ''}`}>
+          {view === 'home' ? (
+            <Home
+              coachId={coachId}
+              onCoachChange={handleCoachChange}
+              onPlay={startGame}
+              resumable={gameInProgress ? { coachId, moves: sanHistory.length, level: difficulty } : null}
+              onResume={() => setView('play')}
+              onOpenings={() => setView('study')}
+              onOnline={() => setView('online')}
+              onProphylaxis={() => setView('prophylaxis')}
+              onAnalysis={openAnalysis}
+              onReviewGame={reviewRecord}
+            />
+          ) : view !== 'play' ? (
             <Suspense fallback={<div className="view-loading" role="status"><Loader2 size={18} className="spin" aria-hidden="true" /> Cargando…</div>}>
               {view === 'review' && reviewing ? (
                 <GameReview key={reviewing.key} request={reviewing.req} coachId={coachId}
-                  coachName={(COACHES[coachId] ?? COACHES.magnus).label}
-                  coachAvatar={(COACHES[coachId] ?? COACHES.magnus).avatar}
+                  coachName={coachInfo(coachId).label}
+                  coachAvatar={coachInfo(coachId).avatar}
                   onClose={() => setView(reviewing.from)} />
               ) : view === 'online' ? <OnlineGame onReview={req => openReview(req, 'online')} />
+                : view === 'prophylaxis' ? <Prophylaxis coachId={coachId} />
                 : <OpeningStudy coachId={coachId} />}
             </Suspense>
           ) : (<>
@@ -1082,8 +1293,8 @@ const App: React.FC = () => {
               <ChevronRight size={20} aria-hidden="true" />
             </button>
             <BoardSettings
-              showArrows={showArrows} onArrowsChange={setShowArrows}
-              showThreats={showThreats} onThreatsChange={setShowThreats}
+              showArrows={showArrows} onArrowsChange={v => setArrowHelp('own', v)}
+              showThreats={showThreats} onThreatsChange={v => setArrowHelp('threat', v)}
             />
             <button onClick={reviewPlay} disabled={!canReview} className="btn-icon"
               aria-label="Revisar la partida" title="Revisar la partida">
@@ -1106,7 +1317,7 @@ const App: React.FC = () => {
               </button>
             )}
 
-            <Collapsible
+            {!(vsComputer && !gameOver && !showArrows) && <Collapsible
               defaultOpen={false}
               title={
                 loadingAnalysis
@@ -1133,7 +1344,7 @@ const App: React.FC = () => {
                   </div>
                 </>
               )}
-            </Collapsible>
+            </Collapsible>}
 
             <Collapsible title={coachPanelTitle} defaultOpen={true} accentBorder={true}>
               <p className="panel-body" aria-live="polite" aria-atomic="true">

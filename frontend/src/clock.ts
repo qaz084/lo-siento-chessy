@@ -132,32 +132,32 @@ export interface TipInput {
 }
 
 const DEFAULT_TIPS: Record<string, string[]> = {
-  magnus: [
+  estratega: [
     'Jugá la primera jugada que te parezca sana y usá el reloj solo para verificar que no cuelga nada.',
     'En partidas rápidas gana el que comete menos errores, no el que juega las mejores jugadas: mantené la posición simple.',
     'Si no hay nada urgente, mejorá tu peor pieza y seguí. No hace falta encontrar la jugada perfecta.',
   ],
-  hikaru: [
+  tactico: [
     'Primero jaques, capturas y amenazas, de los dos lados. Si no hay nada forzado, jugá rápido algo útil.',
     'En blitz los patrones valen más que el cálculo: si la jugada se ve natural, probablemente sea buena. Jugala.',
     'Poné problemas: una amenaza obliga al rival a gastar tiempo pensando la respuesta.',
   ],
-  kasparov: [
+  tormenta: [
     'Gastá el tiempo en los momentos críticos, cuando la posición se abre. En las jugadas de desarrollo, jugá rápido.',
     'Con iniciativa, el reloj del rival corre más: cada amenaza lo obliga a pensar a él.',
     'Prepará tus aperturas: el tiempo que no gastás al principio es el que tenés para el ataque.',
   ],
-  karpov: [
+  boa: [
     'Antes de cada jugada, una pregunta rápida: ¿qué quiere hacer el rival? Impedirlo suele ser la jugada.',
     'No hace falta calcular variantes largas en posiciones tranquilas: mejorá una pieza y pasale el turno.',
     'Con ventaja, jugá simple y seguro. Sin riesgos, el reloj no te puede traicionar.',
   ],
-  capablanca: [
+  purista: [
     'Jugá la jugada natural: casi siempre es la correcta y no cuesta tiempo encontrarla.',
     'Si vas mejor, simplificá: un final claro se juega rápido y sin sustos.',
     'No busques complicaciones con poco reloj. La claridad ahorra tiempo.',
   ],
-  fischer: [
+  clasico: [
     'Desarrollá, enrocá y ocupá el centro sin pensar de más: los principios te ahorran tiempo.',
     'No juegues "por las dudas": cada jugada tiene que tener un propósito claro, y eso se decide rápido.',
     'Conocé bien tus aperturas: cada jugada que sale de memoria es tiempo que te queda para el medio juego.',
@@ -196,6 +196,6 @@ export function quickTip(t: TipInput): string {
   if (t.evalDrop !== null && t.evalDrop >= 2) {
     return `Pensaste y aun así se escapó algo. Ordená la búsqueda: primero las amenazas del rival, después tus jugadas forzadas, recién ahí las tranquilas.`;
   }
-  const tips = DEFAULT_TIPS[t.coachId] ?? DEFAULT_TIPS.magnus;
+  const tips = DEFAULT_TIPS[t.coachId] ?? DEFAULT_TIPS.estratega;
   return tips[t.moveNumber % tips.length];
 }
