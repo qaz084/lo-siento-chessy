@@ -45,6 +45,7 @@
   --control-h:       48px;
   --control-labeled-w: 58px;
   --bottom-nav-h:    60px;
+  --lobby-board:     min(440px, 36vw, calc(100dvh - var(--header-h) - 6rem));
   --presence-ring:   3px;
   --presence-anim:   300ms;
   --mood-neutral:    var(--border);
@@ -1996,3 +1997,28 @@ p, label, .chat-bubble__text, .panel-body {
   .path-card--main .path-card__text, .rival-card--home .rival-card__blurb { display: none; }
   .path-card--main { gap: .6rem; padding: .9rem; }
 }
+
+/* ─── EN LÍNEA: LOBBY EN DOS COLUMNAS E INVITACIÓN PROTAGONISTA ───────────── */
+.online-lobby__preview { display: none; }
+@media (min-width: 860px), (min-width: 640px) and (orientation: landscape) {
+  .online-lobby { align-items: center; gap: 2.5rem; padding-top: 2rem; }
+  .online-lobby__preview {
+    display: block; pointer-events: none; user-select: none;
+    --board-size: var(--lobby-board);
+    filter: saturate(.9); opacity: .95;
+  }
+}
+.online-invite--hero {
+  gap: .7rem; padding: 1rem;
+  background: color-mix(in srgb, var(--gold) 9%, var(--bg-2));
+  border: 1px solid var(--gold-dim); border-radius: var(--radius-lg);
+}
+.online-invite__title { display: flex; align-items: center; gap: .45rem; font-size: var(--fs-lg); font-weight: 700; color: var(--text-0); }
+.online-invite__title svg { color: var(--gold); }
+.online-invite__link--hero {
+  width: 100%; padding: .7rem .8rem; font-size: var(--fs-base);
+  color: var(--text-0); border-color: var(--gold-dim); font-variant-ligatures: none;
+}
+.online-invite__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.online-invite__actions > * { flex: 1 1 auto; justify-content: center; }
+.online-invite--hero .online-invite__link { order: 0; flex-basis: auto; }

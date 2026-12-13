@@ -8,14 +8,17 @@ import { Chess, type Square } from 'chess.js';
 import Board, { type PromotionPiece } from './Board';
 import {
   Link2, Copy, Check, Flag, Handshake, RotateCcw, LogOut, Users, Loader2,
-  WifiOff, Circle, Plus, ClipboardCheck, Timer,
+  WifiOff, Circle, Plus, ClipboardCheck, Share2, Timer,
 } from 'lucide-react';
 import ChessClock from './ChessClock';
 import { TIME_CONTROLS, timeControlById, tcLabel, type TimeControl } from './clock';
 import { API_URL, onlineSocketUrl, type Color, type ChatMessage } from './api';
 import { Collapsible, ChatPanel } from './ui';
 import { roomFromUrl, setRoomInUrl, roomLink } from './onlineUrl';
+import { useMediaQuery, TWO_COLUMNS_QUERY } from './layout';
 import type { ReviewRequest } from './review';
+
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 // ─── Tipos del protocolo (espejo de backend/src/online.ts) ────────────────────
 type ResultReason =
@@ -176,6 +179,10 @@ const Lobby: React.FC<{
 
   return (
     <section className="online-lobby" aria-label={joining ? 'Entrar a la partida' : 'Nueva partida en línea'}>
+      {/* Decorativo: la posición inicial con el tema elegido */}
+      <div className="online-lobby__preview" aria-hidden="true" inert>
+        <Board fen={START_FEN} orientation={color === 'b' ? 'b' : 'w'} movable={null} showCaptures={false} animationDuration={0} />
+      </div>
       <div className="online-card">
         <h2 className="online-card__title">
           <Users size={18} aria-hidden="true" />
@@ -260,6 +267,7 @@ const OnlineRoom: React.FC<{
   const [chatInput, setChatInput]   = useState('');
   const [copied, setCopied]         = useState(false);
   const [confirmResign, setConfirmResign] = useState(false);
+  const twoColumns = useMediaQuery(TWO_COLUMNS_QUERY);
   const wsRef = useRef<WebSocket | null>(null);
 
   // Conexión con reconexión automática (backoff hasta 10 s)
@@ -362,6 +370,12 @@ const OnlineRoom: React.FC<{
   const inCheck  = useMemo(() => new Chess(fen).inCheck(), [fen]);
 
   const link = roomLink(roomId);
+  const waiting = !!state && !rival && !!you && !state.result;
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const shareLink = () => {
+    navigator.share({ title: 'Partida de ajedrez', text: '¿Jugamos una partida?', url: link })
+      .catch(() => { /* cancelado: no pasa nada */ });
+  };
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(link);
@@ -416,6 +430,28 @@ const OnlineRoom: React.FC<{
   const rivalWantsRematch  = !!you && !!state?.rematch.includes(other(you));
   const myTurnNow          = canMove;
 
+  // Recién creada: el link es lo principal (en celular, justo debajo del tablero)
+  const inviteHero = waiting && (
+        <section className="online-invite online-invite--hero" aria-labelledby="invite-title">
+          <h2 id="invite-title" className="online-invite__title"><Link2 size={16} aria-hidden="true" /> Invitá a tu amigo</h2>
+          <p className="online-invite__text">Pasale este link: al abrirlo, juega con el otro color.</p>
+          <input className="online-invite__link online-invite__link--hero" readOnly value={link}
+            onFocus={(e) => e.currentTarget.select()} aria-label="Link de la partida" />
+          <div className="online-invite__actions">
+            <button className="btn-primary" onClick={copyLink}>
+              {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+              {copied ? '¡Copiado!' : 'Copiar link'}
+            </button>
+            {canShare && (
+              <button className="btn-secondary" onClick={shareLink}>
+                <Share2 size={15} aria-hidden="true" /> Compartir
+              </button>
+            )}
+          </div>
+          <p className="sr-only" aria-live="polite">{copied ? 'Link copiado' : ''}</p>
+        </section>
+  );
+
   return (
     <>
       <section className="board-section" aria-label="Tablero de la partida en línea">
@@ -437,6 +473,8 @@ const OnlineRoom: React.FC<{
           )}
         </div>
       </section>
+
+      {!twoColumns && inviteHero && <div className="play-presence">{inviteHero}</div>}
 
       <nav className="board-controls" aria-label="Acciones de la partida">
         {!over && you && (
@@ -541,8 +579,10 @@ const OnlineRoom: React.FC<{
           {notice && <p className="online-status__hint">{notice}</p>}
         </div>
 
-        {/* Invitación */}
-        <Collapsible title="Invitar" defaultOpen={!!state && !rival && !!you}>
+        {twoColumns && inviteHero}
+
+        {/* Invitación (ya hay rival: queda a mano para mandarle a alguien que mire) */}
+        {!waiting && <Collapsible title="Invitar" defaultOpen={false}>
           <div className="online-invite">
             <p className="online-invite__text">
               Mandale este link a tu amigo. Si ya hay dos jugadores, el que entre mira la partida.
@@ -557,7 +597,7 @@ const OnlineRoom: React.FC<{
               </button>
             </div>
           </div>
-        </Collapsible>
+        </Collapsible>}
 
         {/* Jugadas */}
         <Collapsible title={`Jugadas${state?.moves.length ? ` (${state.moves.length})` : ''}`}>
