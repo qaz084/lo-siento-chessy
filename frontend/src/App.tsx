@@ -1598,7 +1598,8 @@ const App: React.FC = () => {
             <MoveList sans={sanHistory} current={currentStep} onSelect={goTo} disabled={!canNavigate} />
           )}
           <section className="board-section" aria-label="Tablero de ajedrez">
-            <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} hidden={quietCoach} />
+            <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} hidden={quietCoach}
+              flashKey={!quietCoach && liveMove && liveMove.drop >= 2 && currentStep > liveMove.ply && currentStep - liveMove.ply <= 2 ? liveMove.key : null} />
             <div className={`board-clocks${timeControl ? ' board-clocks--timed' : ''}`}>
             <Board
               fen={fen}

@@ -33,7 +33,9 @@
   --fs-base: 1rem;
   --fs-lg:   1.125rem;
 
-  --eval-w:      18px;
+  --eval-w:      19px;   /* celular; 28px en escritorio */
+  --eval-anim:   400ms;
+  --eval-drop:   #ef4444;
 
   /* Coach pegado al tablero */
   --presence-avatar: 60px;
@@ -278,6 +280,10 @@ p, label, .chat-bubble__text, .panel-body {
 
 .coach-avatar--sm { width: 32px; height: 32px; font-size: var(--fs-xs); }
 
+@media (min-width: 860px), (min-width: 640px) and (orientation: landscape) {
+  :root { --eval-w: 28px; }
+}
+
 /* ─── COACH PEGADO AL TABLERO (CoachPresence) ─────────────────────────────── */
 .play-presence { grid-area: presence; margin-top: .5rem; }
 .coach-presence {
@@ -490,15 +496,37 @@ p, label, .chat-bubble__text, .panel-body {
 .eval-bar__fill {
   position: absolute; bottom: 0; left: 0; right: 0;
   background: #e2e8f0;
-  transition: height .6s cubic-bezier(.4,0,.2,1), opacity .3s;
+  transition: height var(--eval-anim) ease-out, opacity .3s;
 }
 
+/* El número, horizontal, en la punta del bando que gana */
 .eval-bar__label {
-  position: absolute; inset: 0; display: flex;
-  align-items: center; justify-content: center;
-  writing-mode: vertical-rl; font-size: var(--fs-xs); font-weight: 700;
-  color: var(--text-2); mix-blend-mode: difference;
-  pointer-events: none; letter-spacing: .05em;
+  position: absolute; left: 0; right: 0; z-index: 1;
+  text-align: center; white-space: nowrap;
+  font-size: var(--fs-xs); font-weight: 800; line-height: 1;
+  font-variant-numeric: tabular-nums; letter-spacing: -.05em;
+  pointer-events: none;
+}
+.eval-bar__label--bottom { bottom: 5px; }
+.eval-bar__label--top    { top: 5px; }
+.eval-bar__label--on-white { color: #0b1220; }
+.eval-bar__label--on-black { color: #f1f5f9; }
+
+/* Tu jugada perdió 2 peones o más: destello rojo (sin movimiento, queda marcado) */
+.eval-bar--drop { border-color: var(--eval-drop); }
+.eval-bar__flash {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: var(--eval-drop); opacity: 0;
+  animation: evalFlash 700ms ease-out;
+}
+@keyframes evalFlash { 0% { opacity: .75; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .eval-bar__fill { transition: none; }
+  .eval-bar__flash { animation: none; opacity: .25; }
+}
+@media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
+  /* En celular la barra es angosta: el lado ya dice quién gana */
+  .eval-bar__sign { display: none; }
 }
 
 /* ─── CONTROLES DEL TABLERO ───────────────────────────────────────────────── */
