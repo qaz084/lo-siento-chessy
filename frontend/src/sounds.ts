@@ -35,7 +35,7 @@ let noise: AudioBuffer | null = null;
 
 function audio(): AudioContext | null {
   if (!ctx) {
-    const AC = window.AudioContext ?? (window as any).webkitAudioContext;
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
     // Ruido blanco corto, reutilizado para el golpe de cada pieza
