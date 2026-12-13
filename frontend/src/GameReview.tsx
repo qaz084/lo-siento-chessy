@@ -54,7 +54,7 @@ const ClassBadge: React.FC<{ cls: MoveClass; size?: 'sm' | 'md' }> = ({ cls, siz
   const info = CLASS_INFO[cls];
   return (
     <span className={`class-badge class-badge--${size}`} style={{ background: info.color }}
-      title={info.name} aria-label={info.name}>
+      role="img" title={info.name} aria-label={info.name}>
       {cls === 'book' ? <BookOpen size={size === 'sm' ? 9 : 12} aria-hidden="true" />
         : cls === 'best' ? <Star size={size === 'sm' ? 9 : 12} fill="currentColor" aria-hidden="true" />
         : <span aria-hidden="true">{info.symbol}</span>}

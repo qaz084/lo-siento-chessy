@@ -56,6 +56,9 @@ export type Params = Record<string, string | number>;
 
 const plurals = new Map<Lang, Intl.PluralRules>();
 const pluralOf = (l: Lang, n: number) => {
+  // CLDR pone el 0 en "one" para el portugués, pero en Brasil se dice
+  // "0 dias", "0 erros": el cero va en plural
+  if (l === 'pt' && n === 0) return 'other';
   if (!plurals.has(l)) plurals.set(l, new Intl.PluralRules(LOCALE[l]));
   return plurals.get(l)!.select(n);
 };

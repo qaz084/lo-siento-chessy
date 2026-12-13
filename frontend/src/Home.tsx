@@ -142,12 +142,12 @@ const Home: React.FC<Props> = ({
         <div className="path-card path-card--main">
           <h2 className="path-card__title"><Swords size={18} aria-hidden="true" /> {t('home.vsComputer.title')}</h2>
           <p className="path-card__text">{t('home.vsComputer.text')}</p>
-          <ol className="bot-ladder" role="radiogroup" aria-label={t('home.rival')}>
+          <div className="bot-ladder" role="radiogroup" aria-label={t('home.rival')}>
             {BOTS.map(b => {
               const open = unlocked.has(b.id);
               const beaten = progress.beatenBots.includes(b.id);
               return (
-                <li key={b.id}>
+                <div key={b.id}>
                   <button role="radio" aria-checked={b.id === bot.id} disabled={!open}
                     className={`bot-pick${b.id === bot.id ? ' bot-pick--active' : ''}${open ? '' : ' bot-pick--locked'}`}
                     onClick={() => setBotId(b.id)}
@@ -157,10 +157,10 @@ const Home: React.FC<Props> = ({
                     <span className="bot-pick__elo">{open ? `~${b.elo}` : <Lock size={11} aria-label={t('home.locked')} />}</span>
                     {beaten && <CheckCircle2 size={13} className="bot-pick__beaten" aria-label={t('home.beaten')} />}
                   </button>
-                </li>
+                </div>
               );
             })}
-          </ol>
+          </div>
           <div className="rival-card rival-card--home">
             <img className="rival-card__avatar" src={bot.avatar} alt="" aria-hidden="true" />
             <div className="rival-card__text">

@@ -1271,7 +1271,7 @@
     "puzzles": "Puzzles",
     "online": "En línea",
     "skip": "Saltar al contenido principal",
-    "goHome": "Ir al inicio"
+    "goHome": "{name}: ir al inicio"
   },
   "openings": {
     "ideas": "Principios e ideas",

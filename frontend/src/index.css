@@ -1304,7 +1304,8 @@ kbd {
 }
 .move-chip:hover { border-color: var(--gold-dim); }
 .move-chip--mine { font-weight: 700; color: var(--text-0); }
-.move-chip--future { opacity: .45; }
+/* Lo que viene en la línea: atenuado con color y borde (no con opacidad: el texto mantiene 4,5:1) */
+.move-chip--future { color: var(--text-2); background: transparent; border-style: dashed; border-color: var(--border); }
 .move-chip--current { border-color: var(--gold); background: var(--bg-3); color: var(--gold); opacity: 1; }
 .move-chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .move-chip__num { color: var(--text-2); font-weight: 400; margin-right: .1rem; }
@@ -2053,7 +2054,7 @@ kbd {
 .retracted__item--active { border-color: var(--gold); background: var(--bg-3); }
 .retracted__san { font-weight: 700; color: var(--text-0); }
 .retracted__best { margin-left: auto; font-size: var(--fs-xs); color: var(--text-2); }
-.stat-card__label--hint { font-size: var(--fs-xs); opacity: .85; margin-top: .15rem; }
+.stat-card__label--hint { font-size: var(--fs-xs); margin-top: .15rem; }
 
 /* ─── PARTIDA vs PC: rival, modo, acciones ───────────────────────────────── */
 .rival-card { display: flex; align-items: center; gap: .65rem; margin-bottom: .6rem; }
@@ -2078,7 +2079,7 @@ kbd {
 .board-settings__locked { font-size: var(--fs-xs); color: var(--text-2); line-height: 1.45; padding: .25rem .1rem; max-width: 220px; }
 .eval-bar--hidden { background: var(--bg-2); }
 
-.bot-ladder { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
+.bot-ladder { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
 @media (max-width: 420px) { .bot-ladder { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .bot-pick {
   position: relative; width: 100%;
@@ -2130,7 +2131,7 @@ kbd {
   background: var(--bg-3); border: 1px solid var(--border); color: var(--text-1, var(--text-0));
 }
 .puzzle-info__hint, .puzzle-info__credit { font-size: var(--fs-xs); color: var(--text-2); }
-.puzzle-info__credit a { color: var(--gold); }
+.puzzle-info__credit a { color: var(--gold); text-decoration: underline; text-underline-offset: 2px; }
 .puzzle-solution { font-family: var(--font-mono, monospace); font-size: var(--fs-sm); }
 .puzzle-delta { display: inline-flex; align-items: center; gap: .2rem; margin-left: .5rem; font-size: var(--fs-sm); font-weight: 600; }
 .puzzle-delta--up { color: #4ade80; }
@@ -2236,7 +2237,7 @@ kbd {
   .stat-card__label--hint { display: none; }
   /* Rivales en una fila que se desliza */
   .bot-ladder { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .25rem; scrollbar-width: thin; }
-  .bot-ladder > li { flex: 0 0 76px; scroll-snap-align: start; }
+  .bot-ladder > * { flex: 0 0 76px; scroll-snap-align: start; }
   .bot-pick { padding: .4rem .25rem; }
   .bot-pick__avatar { width: 34px; height: 34px; }
   .path-card--main .path-card__text, .rival-card--home .rival-card__blurb { display: none; }
@@ -2322,5 +2323,5 @@ kbd {
 .lang-select__field:focus-visible { box-shadow: var(--shadow-focus); }
 @media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
   .lang-select__label { display: none; }
-  .lang-select__field { max-width: 4.6rem; padding: 0 .2rem; }
+  .lang-select__field { max-width: 3.6rem; padding: 0 .2rem; }
 }

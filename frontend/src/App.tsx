@@ -1577,7 +1577,7 @@ const App: React.FC = () => {
       <a href="#main-content" className="skip-link">{tr('nav.skip')}</a>
       <div className="app-shell">
         <header className="app-header" role="banner">
-          <button className="app-header__brand" onClick={() => setView('home')} aria-label={tr('nav.goHome')}>
+          <button className="app-header__brand" onClick={() => setView('home')} aria-label={tr('nav.goHome', { name: APP_NAME })}>
             <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden="true" width={24} height={24} className="app-header__logo" />
             <h1 className="app-header__title">{APP_NAME}</h1>
           </button>

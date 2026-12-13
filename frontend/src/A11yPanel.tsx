@@ -9,6 +9,10 @@ import { a11yPanelOpen, useAnnounceDetail, useContrastMode, useCvdMode, useFontS
 import { shortcutsOpen } from './boardControl';
 import { LANGS, LANG_NAME, LOCALE, useLang, useT } from './i18n';
 import { speech, useAutoRead, useCoachVoice } from './speech';
+import { useMediaQuery } from './layout';
+
+/** Header angosto (celular): el idioma se muestra con su código (ES, EN, PT). */
+const NARROW_HEADER = '(max-width: 859px) and (orientation: portrait), (max-width: 639px)';
 
 /** Grupo de opciones excluyentes con radios nativos (flechas para elegir). */
 function RadioGroup<T extends string>({ legend, name, value, options, onChange, hint }: {
@@ -117,6 +121,7 @@ export const LanguageSelect: React.FC = () => {
   const [l, setLang] = useLang();
   const { t } = useT();
   const id = useId();
+  const narrow = useMediaQuery(NARROW_HEADER);
   return (
     <div className="lang-select">
       <label htmlFor={id} className="lang-select__label" title={t('a11y.panel.language')}>
@@ -124,7 +129,9 @@ export const LanguageSelect: React.FC = () => {
         <span className="sr-only">{t('a11y.panel.language')}</span>
       </label>
       <select id={id} className="lang-select__field" value={l} onChange={e => setLang(e.target.value as typeof l)}>
-        {LANGS.map(x => <option key={x} value={x} lang={LOCALE[x]}>{LANG_NAME[x]}</option>)}
+        {LANGS.map(x => (
+          <option key={x} value={x} lang={LOCALE[x]} title={LANG_NAME[x]}>{narrow ? x.toUpperCase() : LANG_NAME[x]}</option>
+        ))}
       </select>
     </div>
   );
