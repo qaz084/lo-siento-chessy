@@ -13,10 +13,11 @@ import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } fro
 import { Collapsible, ChatPanel, Announcer } from './ui';
 import MoveInput from './MoveInput';
 import KeyboardShortcuts from './KeyboardShortcuts';
+import A11yPanel, { A11yButton } from './A11yPanel';
+import { a11yPanelOpen } from './a11yPrefs';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import { roomFromUrl } from './onlineUrl';
 import { useSoundEnabled } from './sounds';
-import { BOARD_THEMES, useBoardTheme } from './boardThemes';
 import { APP_NAME } from './brand';
 import MoveList from './MoveList';
 import { TWO_COLUMNS_QUERY, WIDE_QUERY, useMediaQuery } from './layout';
@@ -28,6 +29,8 @@ import { COACH_LIST, DEFAULT_COACH, coachInfo, isCoachId } from './coaches';
 import { BOTS, botById, botByLevel, unlockedBots, type Bot as BotInfo } from './bots';
 import Home, { type PlaySetup } from './Home';
 import CoachPresence from './CoachPresence';
+import { actorsFor } from './speakMove';
+import { announce } from './announce';
 import { classifyMove, lostPiece, type EngineLine } from './moveClassify';
 import { MOOD_OF, reactionFor, idleLine, resultLine, type LiveClass, type CoachMood } from './coachReactions';
 import {
@@ -74,6 +77,7 @@ import {
   Handshake,
   Trophy,
   Dumbbell,
+  Palette,
 } from 'lucide-react';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
@@ -446,7 +450,11 @@ const BoardSettings: React.FC<{
       {open && (
         <div className="board-settings__menu" role="group" aria-label="Ayudas sobre el tablero">
           <p className="header-settings__section-label board-settings__title">Visualización</p>
-          <BoardThemePicker />
+          {/* El tema del tablero vive en el panel de accesibilidad: acá, un acceso directo */}
+          <button type="button" className="btn-secondary board-settings__theme"
+            onClick={() => { setOpen(false); a11yPanelOpen.set(true); }}>
+            <Palette size={14} aria-hidden="true" /> Colores del tablero y accesibilidad…
+          </button>
           {locked ? (
             <p className="board-settings__locked">En modo Partida no hay flechas de ayuda. Usá una pista, o jugá en Entrenamiento.</p>
           ) : (<>
@@ -456,29 +464,6 @@ const BoardSettings: React.FC<{
         </div>
       )}
     </div>
-  );
-};
-
-// ─── COMPONENTE: BoardThemePicker (colores del tablero) ─────────────────────
-const BoardThemePicker: React.FC = () => {
-  const [theme, setTheme] = useBoardTheme();
-  return (
-    <fieldset className="theme-picker">
-      <legend className="theme-picker__legend">Tablero</legend>
-      <div className="theme-picker__grid">
-        {BOARD_THEMES.map(t => (
-          <label key={t.id} className={`theme-picker__option${t.id === theme.id ? ' theme-picker__option--active' : ''}`}>
-            <input type="radio" name="board-theme" className="sr-only" value={t.id}
-              checked={t.id === theme.id} onChange={() => setTheme(t.id)} />
-            <span className="theme-picker__swatch" aria-hidden="true">
-              <span style={{ background: t.light }} /><span style={{ background: t.dark }} />
-              <span style={{ background: t.dark }} /><span style={{ background: t.light }} />
-            </span>
-            <span className="theme-picker__name">{t.name}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 };
 
@@ -691,6 +676,7 @@ const App: React.FC = () => {
       ? `${who}. Ganan ${winner === 'w' ? 'Blancas' : 'Negras'}.`
       : `${who}, pero ${winner === 'w' ? 'Blancas' : 'Negras'} no tienen material para dar mate: tablas.`;
     setGameOver(text);
+    announce(text, { assertive: true });
     recordFinish(text, canWin ? winner : null);
     requestReview(text, c);
   }, [requestReview, recordFinish]);
@@ -1212,6 +1198,7 @@ const App: React.FC = () => {
     computerMovingRef.current = false;
     clockStop();
     setGameOver(text);
+    announce(text, { assertive: true });
     setHint(null);
     recordFinish(text, winner);
     if (timeControlRef.current) requestReview(text);
@@ -1497,6 +1484,7 @@ const App: React.FC = () => {
       remainingMs={clockState.remaining[c]} since={clockState.since}
       running={clockState.active === c} lowMs={lowMs}
       label={c === playerColor ? 'Tu reloj' : 'Reloj de la computadora'}
+      announceLow={c === playerColor}
     />
   );
 
@@ -1519,6 +1507,9 @@ const App: React.FC = () => {
     : liveMove ? { mood: MOOD_OF[liveMove.cls], cls: liveMove.cls, text: liveMove.text, key: liveMove.key }
     : { mood: 'neutral', cls: null, text: idleLine(presenceCoach.id, resultSeed), key: 0 };
   const hasFullText = !quietCoach && !loadingCoach && !!analysis?.explanation;
+  // Si la PC ya respondió cuando llega la reacción, se aclara de qué jugada habla
+  const reactionPrefix = liveMove && presence.key === liveMove.key && sanHistory.length - 1 > liveMove.ply
+    ? `Sobre tu jugada ${sanHistory[liveMove.ply]}: ` : '';
   const showFullExplanation = () => {
     if (!twoColumns && sideTab !== 'coach') { setSideTab('coach'); setTimeout(showFullExplanation, 0); return; }
     const el = document.getElementById('coach-full');
@@ -1529,7 +1520,7 @@ const App: React.FC = () => {
   const coachPresence = (
     <CoachPresence coach={presenceCoach} mood={presence.mood} cls={presence.cls} text={presence.text}
       reactionKey={presence.key} hasFullText={hasFullText} onShowFull={showFullExplanation}
-      busy={!quietCoach && loadingCoach} />
+      busy={!quietCoach && loadingCoach} announcePrefix={reactionPrefix} />
   );
   const quietText = `Partida en curso: ${coachInfo(coachId).label} mira en silencio. Al terminar, revisamos juntos cada jugada.`;
 
@@ -1593,6 +1584,7 @@ const App: React.FC = () => {
           </button>
           {twoColumns && mainNav}
           <SoundToggle />
+          <A11yButton />
           <HeaderSettings coachId={coachId} onCoachChange={handleCoachChange} />
         </header>
 
@@ -1645,6 +1637,7 @@ const App: React.FC = () => {
               // Con reloj, mientras piensa la PC no se atenúa: podés dejar un premove
               dimmed={boardDisabled && !gameOver && !timed}
               premoveColor={vsComputer && timed && !gameOver && atLastPosition ? playerColor : null}
+              actors={vsComputer ? actorsFor(playerColor, 'computer') : undefined}
             />
             {timeControl && (
               <>
@@ -1766,6 +1759,7 @@ const App: React.FC = () => {
 
       {view === 'play' && showExport && <ExportModal pgn={pgn} fen={fen} onClose={() => setShowExport(false)} />}
       <KeyboardShortcuts />
+      <A11yPanel />
       <Announcer />
     </>
   );

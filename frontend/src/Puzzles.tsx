@@ -17,6 +17,7 @@ import { askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api'
 import { ChatPanel } from './ui';
 import { useProgress, getProgress, recordPuzzle } from './progress';
 import PUZZLES from './puzzles.json';
+import { actorsFor } from './speakMove';
 
 interface PuzzleData { id: string; fen: string; moves: string[]; rating: number; themes: string[]; }
 
@@ -227,6 +228,7 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
           squareStyles={squareStyles}
           lastMove={last && { from: last.from, to: last.to }}
           animationDuration={220}
+          actors={actorsFor(me, 'rival')}
         />
       </section>
       <nav className="board-controls" aria-label="Puzzle">

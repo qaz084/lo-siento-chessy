@@ -492,6 +492,28 @@ kbd {
   font: 600 var(--fs-xs)/1.5 ui-monospace, 'Cascadia Code', Consolas, monospace; text-align: center;
 }
 
+/* ─── PANEL "ACCESIBILIDAD E IDIOMA" ──────────────────────────────────────── */
+.a11y-panel { max-width: 30rem; }
+.a11y-panel .modal__body { display: flex; flex-direction: column; gap: 1rem; }
+.a11y-field { display: flex; flex-direction: column; gap: .4rem; }
+.a11y-field__legend {
+  font-size: var(--fs-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--gold); margin-bottom: .35rem;
+}
+.a11y-field__options { display: flex; flex-wrap: wrap; gap: .4rem; }
+.a11y-option {
+  display: inline-flex; align-items: center; gap: .45rem; cursor: pointer;
+  padding: .45rem .75rem; border-radius: var(--radius-md);
+  background: var(--bg-3); border: 1px solid var(--border);
+  font-size: var(--fs-md); color: var(--text-1);
+}
+.a11y-option input { accent-color: var(--gold); width: 1rem; height: 1rem; margin: 0; }
+.a11y-option--active { border-color: var(--gold); color: var(--text-0); }
+.a11y-option:focus-within { box-shadow: var(--shadow-focus); }
+.a11y-field__hint { font-size: var(--fs-sm); color: var(--text-2); }
+.a11y-switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: var(--fs-md); color: var(--text-1); }
+.a11y-panel__shortcuts, .board-settings__theme { align-self: flex-start; }
+
 /* ─── SELECTOR DE CORONACIÓN ──────────────────────────────────────────────── */
 /* Vive DENTRO del tablero y se centra en él: entra en cualquier pantalla. */
 .promotion-overlay {

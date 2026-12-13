@@ -23,10 +23,25 @@ export interface AnnounceOptions {
   assertive?: boolean;
 }
 
-/** Anuncia `text`. Vacío no anuncia nada. */
+const GAP_MS = 350;       // respiro entre dos mensajes, para que no se pisen
+let lastAt = 0;
+let queue: Promise<void> = Promise.resolve();
+
+/**
+ * Anuncia `text`. Vacío no anuncia nada. Los mensajes salen en el orden en
+ * que se pidieron y nunca dos en el mismo instante: primero la jugada,
+ * después la reacción del coach.
+ */
 export function announce(text: string, opts: AnnounceOptions = {}): void {
   const clean = text.trim();
   if (!clean) return;
+  queue = queue.then(() => new Promise<void>(resolve => {
+    const wait = Math.max(0, lastAt + GAP_MS - Date.now());
+    setTimeout(() => { lastAt = Date.now(); show(clean, opts); resolve(); }, wait);
+  }));
+}
+
+function show(clean: string, opts: AnnounceOptions): void {
   const politeness: Politeness = opts.assertive ? 'assertive' : 'polite';
   const msg: Announcement = { id: nextId++, text: clean, politeness };
   const list = announcements.get();

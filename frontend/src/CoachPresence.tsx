@@ -3,8 +3,10 @@
 // Avatar con una expresión (color del aro, distintivo y una micro-animación)
 // y un globo con una frase corta. La reacción a tu jugada sale al instante
 // (coachReactions.ts); la explicación larga del LLM queda en el panel.
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { CLASS_INFO } from './review';
+import { useAnnounce } from './announce';
+import { useAnnounceDetail } from './a11yPrefs';
 import type { CoachInfo } from './coaches';
 import type { CoachMood, LiveClass } from './coachReactions';
 
@@ -21,6 +23,8 @@ export interface CoachPresenceProps {
   onShowFull?: () => void;
   /** Pensando (el coach está escribiendo la explicación larga). */
   busy?: boolean;
+  /** Antes del anuncio de la reacción (p. ej. "Sobre tu jugada Cf3: "). */
+  announcePrefix?: string;
 }
 
 const MOOD_LABEL: Record<CoachMood, string> = {
@@ -29,8 +33,20 @@ const MOOD_LABEL: Record<CoachMood, string> = {
 };
 
 const CoachPresence: React.FC<CoachPresenceProps> = ({
-  coach, mood, cls, text, reactionKey, hasFullText, onShowFull, busy,
+  coach, mood, cls, text, reactionKey, hasFullText, onShowFull, busy, announcePrefix = '',
 }) => {
+  // La reacción se anuncia por el Announcer (después de la jugada, nunca
+  // junto con ella) y solo con el detalle "Completo". Sin aria-live propio:
+  // así no se lee dos veces.
+  const say = useAnnounce();
+  const [detail] = useAnnounceDetail();
+  const lastKey = useRef(reactionKey);
+  useEffect(() => {
+    if (reactionKey === lastKey.current) return;
+    lastKey.current = reactionKey;
+    if (reactionKey === 0 || detail !== 'full' || !text) return;
+    say(`${announcePrefix}${coach.label}${cls ? ` (${CLASS_INFO[cls].name})` : ''}: ${text}`);
+  }, [reactionKey, detail, text, coach.label, cls, announcePrefix, say]);
   const info = cls ? CLASS_INFO[cls] : null;
   const motion = mood === 'preocupado' || mood === 'horrorizado' ? 'shake'
     : mood === 'contento' || mood === 'sorprendido' ? 'bounce' : null;
@@ -51,10 +67,8 @@ const CoachPresence: React.FC<CoachPresenceProps> = ({
           <span className="sr-only"> ({MOOD_LABEL[mood]})</span>
           {info && <span className="coach-presence__class" style={{ color: info.color }}>{info.name}</span>}
         </p>
-        {/* Se anuncia completo: "El Estratega: ¡Uy! Eso regala la dama" */}
-        <p className="coach-presence__text" aria-live="polite" aria-atomic="true">
-          <span className="sr-only">{coach.label}: </span>{text}
-        </p>
+        {/* Se anuncia por el Announcer: "El Estratega (Error grave): ¡Uy! Eso regala la dama" */}
+        <p className="coach-presence__text">{text}</p>
         {(hasFullText || busy) && onShowFull && (
           <button type="button" className="coach-presence__more" onClick={onShowFull} disabled={!hasFullText}>
             {busy && !hasFullText ? 'Escribiendo la explicación…' : 'Ver explicación completa'}

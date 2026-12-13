@@ -31,7 +31,8 @@ import { useBoardTheme, type BoardTheme } from './boardThemes';
 import { announce } from './announce';
 import { registerBoard, type BoardHandle, type PlayResult } from './boardControl';
 import { parseMoveInput, type MoveCandidate, type NotationResult } from './notation';
-import { describePosition, pieceName, selectionText, squareLabel } from './speakMove';
+import { describePosition, moveBetween, pieceName, selectionText, speakMove, squareLabel, type MoveActor } from './speakMove';
+import { announceDetail } from './a11yPrefs';
 
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
 export type BoardArrow = [Square, Square, string?];
@@ -61,6 +62,13 @@ export interface BoardProps {
   theme?: BoardTheme;
   /** Solo decorativo (vista previa): sin grilla accesible ni teclado. */
   decorative?: boolean;
+  /**
+   * Quién mueve cada color, para anunciar las jugadas ("La computadora
+   * jugó…", "Tu rival capturó…"). Sin esto: "Blancas jugaron…".
+   */
+  actors?: Partial<Record<Color, MoveActor>>;
+  /** Anunciar cada jugada al lector de pantalla (por defecto, sí). */
+  announceMoves?: boolean;
 }
 
 const BOARD_STYLE  = { borderRadius: '8px' };
@@ -195,8 +203,9 @@ function notationError(r: Exclude<NotationResult, { ok: true }>, text: string): 
 const Board: React.FC<BoardProps> = ({
   fen, orientation, movable, onMove, arrows, squareStyles, lastMove,
   animationDuration = 200, dimmed = false, showCaptures = true, premoveColor = null, theme,
-  decorative = false,
+  decorative = false, actors, announceMoves = true,
 }) => {
+  const [detail] = announceDetail.use();
   const [userTheme] = useBoardTheme();
   const ts = useMemo(() => themeStyles(theme ?? userTheme), [theme, userTheme]);
   const game = useMemo(() => new Chess(fen), [fen]);
@@ -269,8 +278,22 @@ const Board: React.FC<BoardProps> = ({
   // al arrastrar o coronada), suena ya; si no, cuando termina la animación.
   const placedRef = useRef(false);
   const prevFenRef = useRef(fen);
+  // Y el anuncio de la jugada para el lector de pantalla (solo hacia adelante:
+  // volver atrás en la lista no se anuncia como jugada)
+  const announceRef = useRef({ actors, detail, on: announceMoves && !decorative });
+  useEffect(() => { announceRef.current = { actors, detail, on: announceMoves && !decorative }; }, [actors, detail, announceMoves, decorative]);
   useEffect(() => {
     const prev = prevFenRef.current;
+    const a = announceRef.current;
+    if (a.on && prev !== fen) {
+      const m = moveBetween(prev, fen);
+      if (m) {
+        const actor = a.actors?.[m.color] ?? (m.color === 'w' ? 'white' : 'black');
+        const you = (['w', 'b'] as const).find(c => a.actors?.[c] === 'you') ?? null;
+        const spoken = speakMove(m, fen, actor, a.detail, you);
+        announce(spoken.text, { assertive: spoken.critical });
+      }
+    }
     prevFenRef.current = fen;
     const placed = placedRef.current;
     placedRef.current = false;

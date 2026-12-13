@@ -19,6 +19,8 @@ import { roomFromUrl, setRoomInUrl, roomLink } from './onlineUrl';
 import { useMediaQuery, TWO_COLUMNS_QUERY } from './layout';
 import { APP_NAME } from './brand';
 import type { ReviewRequest } from './review';
+import { actorsFor } from './speakMove';
+import { announce } from './announce';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -342,6 +344,7 @@ const OnlineRoom: React.FC<{
       remainingMs={clock.remaining[c]} since={state?.receivedAt ?? 0}
       running={clock.active === c && !over} lowMs={Math.max(10_000, clock.tc.base * 100)}
       label={c === you ? 'Tu reloj' : 'Reloj del rival'}
+      announceLow={c === you}
     />
   );
   // Cuenta regresiva del rival desconectado
@@ -367,6 +370,40 @@ const OnlineRoom: React.FC<{
     setPendingFen(game.fen()); // se ve al instante; el servidor confirma
     return true;
   }, [canMove, fen, send]);
+
+  // Eventos críticos para el lector de pantalla: el rival se desconecta o
+  // vuelve, se corta tu conexión, termina la partida, te ofrecen tablas
+  const rivalOnline = rival ? rival.online : null;
+  const prevRivalOnline = useRef<boolean | null>(null);
+  useEffect(() => {
+    const prev = prevRivalOnline.current;
+    prevRivalOnline.current = rivalOnline;
+    if (prev === null || rivalOnline === null || prev === rivalOnline || over) return;
+    const who = rival?.name ?? 'Tu rival';
+    announce(rivalOnline ? `${who} volvió a conectarse.` : `${who} se desconectó. Tiene un minuto para volver.`, { assertive: true });
+  }, [rivalOnline, rival?.name, over]);
+  const prevConn = useRef(conn);
+  useEffect(() => {
+    const prev = prevConn.current;
+    prevConn.current = conn;
+    if (prev === conn) return;
+    if (conn === 'reconnecting') announce('Se cortó la conexión. Reconectando…', { assertive: true });
+    else if (conn === 'open' && prev === 'reconnecting') announce('Conexión recuperada.', { assertive: true });
+  }, [conn]);
+  const resultKey = state?.result ? `${state.result.winner}|${state.result.reason}` : null;
+  const prevResult = useRef(resultKey);
+  useEffect(() => {
+    const prev = prevResult.current;
+    prevResult.current = resultKey;
+    if (!resultKey || prev === resultKey || !state?.result) return;
+    // Mate y ahogado ya los anuncia el tablero con la jugada
+    if (state.result.reason === 'checkmate' || state.result.reason === 'stalemate' || state.result.reason === 'insufficient') return;
+    announce(resultText(state.result, state), { assertive: true });
+  }, [resultKey, state]);
+  const offerFromRival = !!you && state?.drawOffer === other(you);
+  useEffect(() => {
+    if (offerFromRival) announce(`${rival?.name ?? 'Tu rival'} te ofrece tablas.`);
+  }, [offerFromRival, rival?.name]);
 
   const lastMove = pendingFen ? null : state?.lastMove ?? null;
   const inCheck  = useMemo(() => new Chess(fen).inCheck(), [fen]);
@@ -466,6 +503,7 @@ const OnlineRoom: React.FC<{
             lastMove={lastMove}
             dimmed={conn !== 'open'}
             premoveColor={premoveColor}
+            actors={actorsFor(you, 'rival')}
           />
           {clock && (
             <>

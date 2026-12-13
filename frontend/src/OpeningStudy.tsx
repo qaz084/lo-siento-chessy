@@ -13,6 +13,7 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Chess, type Square } from 'chess.js';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import MoveInput from './MoveInput';
+import { actorsFor } from './speakMove';
 import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
   Eye, EyeOff, HelpCircle, AlertTriangle, RotateCcw, Lightbulb,
@@ -469,6 +470,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           squareStyles={squareStyles}
           lastMove={lastMove}
           animationDuration={220}
+          actors={practicing ? actorsFor(opening.side, 'rival') : undefined}
         />
       </section>
 

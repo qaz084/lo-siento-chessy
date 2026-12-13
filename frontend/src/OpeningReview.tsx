@@ -9,6 +9,7 @@ import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { Chess, type Square } from 'chess.js';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import MoveInput from './MoveInput';
+import { actorsFor } from './speakMove';
 import { Check, X, Lightbulb, Eye, ChevronRight, Repeat, Trophy, HelpCircle, CalendarClock } from 'lucide-react';
 import { OPENINGS } from './openings';
 import { lineOf, buildSteps, START_FEN, MAIN_LINE } from './openingLines';
@@ -268,6 +269,7 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
           squareStyles={squareStyles}
           lastMove={shown && { from: shown.from, to: shown.to }}
           animationDuration={220}
+          actors={actorsFor(cur?.opening.side ?? null, 'rival')}
         />
       </section>
       <nav className="board-controls" aria-label="Repaso">
