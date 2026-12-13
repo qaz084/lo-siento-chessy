@@ -50,6 +50,11 @@ export interface BoardProps {
 }
 
 const BOARD_STYLE  = { borderRadius: '8px' };
+// Coordenadas: mínimo 12px y en blanco con halo oscuro, legibles sobre cualquier casilla y tema
+const NOTATION_STYLE: Record<string, string | number> = {
+  fontSize: 'max(var(--fs-xs), min(1.5vw, var(--fs-md)))', fontWeight: 700, color: '#ffffff',
+  textShadow: '0 0 2px rgba(0, 0, 0, .95), 0 1px 2px rgba(0, 0, 0, .8)',
+};
 
 /** Estilos de casillas que dependen del tema. */
 function themeStyles(t: BoardTheme) {
@@ -396,6 +401,7 @@ const Board: React.FC<BoardProps> = ({
         customDarkSquareStyle={ts.dark}
         customLightSquareStyle={ts.light}
         customBoardStyle={BOARD_STYLE}
+        customNotationStyle={NOTATION_STYLE}
         animationDuration={animationDuration}
         arePremovesAllowed={false}
       />
