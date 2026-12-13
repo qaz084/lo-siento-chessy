@@ -35,7 +35,7 @@ const THEME_NAMES: Record<string, string> = {
 };
 
 const RIVAL_DELAY_MS = 550;
-const HINT_STYLE = { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' };
+const HINT_STYLE = { background: 'color-mix(in srgb, var(--c-info) 45%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-info)' };
 
 const ALL = PUZZLES as PuzzleData[];
 

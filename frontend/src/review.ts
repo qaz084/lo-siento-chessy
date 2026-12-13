@@ -70,20 +70,23 @@ interface ClassInfo {
   phrase: string;
   /** Símbolo del distintivo. */
   symbol: string;
+  /** Color para CSS ("var(--cls-best)"): cambia con el modo para daltonismo. */
   color: string;
+  /** El token detrás de color, para resolverlo donde CSS no llega (SVG en data URI). */
+  token: string;
 }
 
 export const CLASS_INFO: Record<MoveClass, ClassInfo> = {
-  brilliant:  { name: 'Brillante',   phrase: 'una jugada brillante',     symbol: '!!', color: '#22b8a0' },
-  great:      { name: 'Genial',      phrase: 'una jugada genial',        symbol: '!',  color: '#5a8fd8' },
-  best:       { name: 'Mejor',       phrase: 'la mejor jugada',          symbol: '★',  color: '#6fae3f' },
-  excellent:  { name: 'Excelente',   phrase: 'una jugada excelente',     symbol: '✓',  color: '#8cbf5a' },
-  good:       { name: 'Buena',       phrase: 'una buena jugada',         symbol: '✓',  color: '#8aa37a' },
-  book:       { name: 'Teórica',     phrase: 'una jugada teórica',       symbol: 'T',  color: '#b08a5a' },
-  inaccuracy: { name: 'Imprecisión', phrase: 'una imprecisión',          symbol: '?!', color: '#e3b341' },
-  mistake:    { name: 'Error',       phrase: 'un error',                 symbol: '?',  color: '#e8842c' },
-  miss:       { name: 'Omisión',     phrase: 'una oportunidad perdida',  symbol: '✗',  color: '#e05f4f' },
-  blunder:    { name: 'Error grave', phrase: 'un error grave',           symbol: '??', color: '#d63a2f' },
+  brilliant:  { name: 'Brillante',   phrase: 'una jugada brillante',     symbol: '!!', color: 'var(--cls-brilliant)', token: '--cls-brilliant' },
+  great:      { name: 'Genial',      phrase: 'una jugada genial',        symbol: '!',  color: 'var(--cls-great)', token: '--cls-great' },
+  best:       { name: 'Mejor',       phrase: 'la mejor jugada',          symbol: '★',  color: 'var(--cls-best)', token: '--cls-best' },
+  excellent:  { name: 'Excelente',   phrase: 'una jugada excelente',     symbol: '✓',  color: 'var(--cls-excellent)', token: '--cls-excellent' },
+  good:       { name: 'Buena',       phrase: 'una buena jugada',         symbol: '•',  color: 'var(--cls-good)', token: '--cls-good' },
+  book:       { name: 'Teórica',     phrase: 'una jugada teórica',       symbol: 'T',  color: 'var(--cls-book)', token: '--cls-book' },
+  inaccuracy: { name: 'Imprecisión', phrase: 'una imprecisión',          symbol: '?!', color: 'var(--cls-inaccuracy)', token: '--cls-inaccuracy' },
+  mistake:    { name: 'Error',       phrase: 'un error',                 symbol: '?',  color: 'var(--cls-mistake)', token: '--cls-mistake' },
+  miss:       { name: 'Omisión',     phrase: 'una oportunidad perdida',  symbol: '✗',  color: 'var(--cls-miss)', token: '--cls-miss' },
+  blunder:    { name: 'Error grave', phrase: 'un error grave',           symbol: '??', color: 'var(--cls-blunder)', token: '--cls-blunder' },
 };
 
 /** Orden de la tabla del resumen. */
@@ -102,11 +105,14 @@ export const SHOW_BEST: ReadonlySet<MoveClass> = new Set<MoveClass>([
   'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder',
 ]);
 
-/** Distintivo circular (SVG en data URI) para la casilla de destino. */
-export function badgeImage(cls: MoveClass): string {
-  const { symbol, color } = CLASS_INFO[cls];
-  const size = symbol.length > 1 ? 11 : 14;
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='${color}' stroke='white' stroke-width='2'/><text x='16' y='16' dy='.36em' text-anchor='middle' font-family='Arial,sans-serif' font-weight='700' font-size='${size}' fill='white'>${symbol}</text></svg>`;
+/**
+ * Distintivo circular (SVG en data URI) para la casilla de destino. Un data
+ * URI no lee variables CSS: pasale el color ya resuelto (cssToken(info.token)).
+ */
+export function badgeImage(cls: MoveClass, color: string, ink = '#0b1220'): string {
+  const { symbol } = CLASS_INFO[cls];
+  const size = symbol.length > 1 ? 13 : 16;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='${color}' stroke='white' stroke-width='2'/><text x='16' y='16' dy='.36em' text-anchor='middle' font-family='Arial,sans-serif' font-weight='800' font-size='${size}' fill='${ink}'>${symbol}</text></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 

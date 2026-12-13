@@ -48,7 +48,6 @@ interface EngineMove { uci: string; san: string; score: string; }
 const plyLabel = (ply: number, san: string) =>
   `${Math.floor(ply / 2) + 1}${ply % 2 === 0 ? '.' : '...'}${san}`;
 
-const ENGINE_ARROWS = ['rgba(100, 220, 100, 0.85)', 'rgba(100, 200, 100, 0.5)', 'rgba(100, 180, 100, 0.28)'];
 
 /**
  * Mejores jugadas del motor para `fen` (null = apagado). Guarda lo ya
@@ -84,8 +83,7 @@ type Feedback =
 
 
 
-const NEXT_ARROW_COLOR = 'rgba(201, 168, 76, 0.85)';
-const HINT_STYLE      = { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' };
+const HINT_STYLE      = { background: 'color-mix(in srgb, var(--c-info) 45%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-info)' };
 const RIVAL_DELAY_MS   = 700;
 
 const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
@@ -351,16 +349,16 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const arrows = useMemo<BoardArrow[]>(() => {
     // Variante: las mejores jugadas del motor (y, en el punto de quiebre, la de la línea)
     if (inVar && variation) {
-      const out: BoardArrow[] = engine.moves.slice(0, 3).map((m, i) =>
-        [m.uci.slice(0, 2) as Square, m.uci.slice(2, 4) as Square, ENGINE_ARROWS[i]]);
+      const out: BoardArrow[] = engine.moves.slice(0, 3).map(m =>
+        [m.uci.slice(0, 2) as Square, m.uci.slice(2, 4) as Square, undefined, 'engine']);
       if (variation.cursor === 0 && lineNextAtBranch && showNext) {
-        out.unshift([lineNextAtBranch.from, lineNextAtBranch.to, NEXT_ARROW_COLOR]);
+        out.unshift([lineNextAtBranch.from, lineNextAtBranch.to, undefined, 'line']);
       }
       return out;
     }
     if (!next) return [];
     const visible = practicing ? (myTurn && hintLevel >= 2) : showNext;
-    return visible ? [[next.from, next.to, NEXT_ARROW_COLOR]] : [];
+    return visible ? [[next.from, next.to, undefined, practicing ? 'hint' : 'line']] : [];
   }, [inVar, variation, engine.moves, lineNextAtBranch, next, practicing, myTurn, hintLevel, showNext]);
 
   const squareStyles = useMemo(() => {
@@ -662,7 +660,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
                 engine.moves.slice(0, 3).map((m, i) => (
                   <button key={m.uci} className="engine-move" onClick={() => playEngine(m.uci)}
                     title="Jugar esta jugada">
-                    <span className="engine-move__rank" style={{ background: ENGINE_ARROWS[i] }} aria-hidden="true" />
+                    <span className="engine-move__rank" style={{ borderColor: `var(--c-arrow-own-${i + 1})` }} aria-hidden="true">{i + 1}</span>
                     <span className="engine-move__san">{m.san}</span>
                     <span className="engine-move__score" title="Ventaja según el motor (1 = un peón)">{formatScoreForSide(m.score)}</span>
                   </button>

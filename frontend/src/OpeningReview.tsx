@@ -19,8 +19,7 @@ import {
 import { askCoach, sanitizeQuestion, type ChatMessage } from './api';
 import { ChatPanel } from './ui';
 
-const NEXT_ARROW_COLOR = 'rgba(201, 168, 76, 0.85)';
-const HINT_STYLE = { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' };
+const HINT_STYLE = { background: 'color-mix(in srgb, var(--c-info) 45%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-info)' };
 /** Una tanda corta: mejor varias por día que una eterna. */
 const SESSION_SIZE = 12;
 /** Desde cuántas tarjetas la tanda cuenta para la racha. */
@@ -159,7 +158,7 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
   }, [chatLog, loadingChat, cur, coachId, solved]);
 
   const arrows = useMemo<BoardArrow[]>(() =>
-    cur && hint >= 2 && !solved ? [[cur.expected.from, cur.expected.to, NEXT_ARROW_COLOR]] : [],
+    cur && hint >= 2 && !solved ? [[cur.expected.from, cur.expected.to, undefined, 'hint']] : [],
   [cur, hint, solved]);
   const squareStyles = useMemo(() => {
     const st: Record<string, React.CSSProperties> = {};

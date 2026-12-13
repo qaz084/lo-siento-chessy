@@ -33,9 +33,8 @@ import {
 const GUIDED_UNTIL = 4;
 const REPLAY_MS = 900;
 
-const THREAT_ARROW = 'rgba(239, 68, 68, 0.85)';
-const TRAP_STYLE   = { background: 'rgba(239, 68, 68, 0.35)', boxShadow: 'inset 0 0 0 3px rgba(239, 68, 68, 0.8)' };
-const HINT_STYLE   = { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' };
+const TRAP_STYLE   = { background: 'color-mix(in srgb, var(--c-bad) 35%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-bad)' };
+const HINT_STYLE   = { background: 'color-mix(in srgb, var(--c-info) 45%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-info)' };
 
 const LEVEL_NAMES: Record<number, string> = {
   1: 'Primeros pasos', 2: 'Mirá sus capturas', 3: 'Jaques y dobles',
@@ -194,7 +193,7 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
   const squareStyles: Record<string, React.CSSProperties> = {};
   const showThreatArrow = threatMove && (
     (phase.kind === 'threat' && phase.found) || (phase.kind === 'move' && threatShown));
-  if (showThreatArrow) arrows.push([threatMove.from, threatMove.to, THREAT_ARROW]);
+  if (showThreatArrow) arrows.push([threatMove.from, threatMove.to, undefined, 'threat']);
   if (phase.kind === 'move' && hints >= 1 && !ex.threat && trapMove) {
     squareStyles[trapMove.from] = TRAP_STYLE;
     squareStyles[trapMove.to] = TRAP_STYLE;

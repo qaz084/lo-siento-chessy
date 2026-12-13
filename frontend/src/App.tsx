@@ -121,18 +121,6 @@ function restoreGame() {
   };
 }
 
-const ARROW_COLORS_OWN = [
-  'rgba(100, 220, 100, 0.85)',
-  'rgba(100, 200, 100, 0.50)',
-  'rgba(100, 180, 100, 0.28)',
-];
-
-const ARROW_COLORS_THREAT = [
-  'rgba(255, 80, 80, 0.75)',
-  'rgba(255, 80, 80, 0.42)',
-  'rgba(255, 80, 80, 0.22)',
-];
-
 // ─── UTILIDAD: exportar PGN ───────────────────────────────────────────────────
 function buildPGN(sanMoves: string[]): string {
   const game = new Chess();
@@ -977,17 +965,16 @@ const App: React.FC = () => {
   // ─── Flechas ───────────────────────────────────────────────────────────────
   const ownArrows = useMemo<BoardArrow[]>(() => {
     if (!showArrows || !analysis?.suggestions) return [];
-    return analysis.suggestions.slice(0, 3).map((s, i) => [
-      s.uci.slice(0, 2) as Square, s.uci.slice(2, 4) as Square,
-      ARROW_COLORS_OWN[i] ?? ARROW_COLORS_OWN[2],
+    // El color sale de --c-arrow-own-1..3 según el orden (ver BoardArrows.tsx)
+    return analysis.suggestions.slice(0, 3).map(s => [
+      s.uci.slice(0, 2) as Square, s.uci.slice(2, 4) as Square, undefined, 'own',
     ]);
   }, [analysis, showArrows]);
 
   const threatArrows = useMemo<BoardArrow[]>(() => {
     if (!showThreats || !analysis?.threatSuggestions) return [];
-    return analysis.threatSuggestions.slice(0, 3).map((s, i) => [
-      s.uci.slice(0, 2) as Square, s.uci.slice(2, 4) as Square,
-      ARROW_COLORS_THREAT[i] ?? ARROW_COLORS_THREAT[2],
+    return analysis.threatSuggestions.slice(0, 3).map(s => [
+      s.uci.slice(0, 2) as Square, s.uci.slice(2, 4) as Square, undefined, 'threat',
     ]);
   }, [analysis, showThreats]);
 
@@ -1445,10 +1432,10 @@ const App: React.FC = () => {
   // Pista en el tablero: la pieza (nivel 1) y la jugada (nivel 2)
   const hintMove = hintHere ? analysis?.suggestions[0] ?? null : null;
   const hintStyles = useMemo<Record<string, React.CSSProperties> | undefined>(() => (hintMove
-    ? { [hintMove.uci.slice(0, 2)]: { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' } }
+    ? { [hintMove.uci.slice(0, 2)]: { background: 'color-mix(in srgb, var(--c-info) 45%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-info)' } }
     : undefined), [hintMove]);
   const hintArrows = useMemo<BoardArrow[]>(() => (hintMove && hintHere?.level === 2
-    ? [...arrows, [hintMove.uci.slice(0, 2) as Square, hintMove.uci.slice(2, 4) as Square, 'rgba(96, 165, 250, 0.85)']]
+    ? [...arrows, [hintMove.uci.slice(0, 2) as Square, hintMove.uci.slice(2, 4) as Square, undefined, 'hint']]
     : arrows), [arrows, hintMove, hintHere]);
 
   // Mismo corte que el CSS de dos columnas (ver .app-main en index.css)

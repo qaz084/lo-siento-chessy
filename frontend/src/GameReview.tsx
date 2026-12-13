@@ -14,6 +14,7 @@ import Board, { type BoardArrow } from './Board';
 import { openingAt } from './openingNames';
 import EvalBar from './EvalBar';
 import MoveInput from './MoveInput';
+import { cssToken, useTokenVersion } from './tokens';
 import type { Color } from './api';
 import { formatScore } from './score';
 import {
@@ -38,7 +39,7 @@ type LoadState =
   | { status: 'error'; error: string }
   | { status: 'done'; data: GameReviewData };
 
-const BEST_ARROW = 'rgba(111, 174, 63, 0.9)';
+const BEST_ARROW = 'var(--c-arrow-best)';
 
 const uciParts = (uci: string) =>
   ({ from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square, promotion: uci[4] });
@@ -89,7 +90,7 @@ const EvalGraph: React.FC<{
             left: `${((i + 1) / Math.max(1, n)) * 100}%`,
             top: `${y(data.positions[i + 1].win)}%`,
             background: CLASS_INFO[m.cls].color,
-          }} />
+          }}>{CLASS_INFO[m.cls].symbol}</span>
       ))}
     </div>
   );
@@ -248,13 +249,16 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
 
   const boardFen = rFens ? rFens[rFens.length - 1] : bestPreview?.fen ?? fens[ply];
 
+  const tokens = useTokenVersion();
   const squareStyles = useMemo(() => {
+    void tokens; // el distintivo lleva el color resuelto: se rehace al cambiar el modo
     const styles: Record<string, React.CSSProperties> = {};
     const mark = (from: Square, to: Square, cls: MoveClass) => {
-      const color = CLASS_INFO[cls].color;
-      styles[from] = { backgroundColor: `${color}55` };
+      const { color, token } = CLASS_INFO[cls];
+      styles[from] = { backgroundColor: `color-mix(in srgb, ${color} 33%, transparent)` };
       styles[to] = {
-        backgroundColor: `${color}77`, backgroundImage: badgeImage(cls),
+        backgroundColor: `color-mix(in srgb, ${color} 47%, transparent)`,
+        backgroundImage: badgeImage(cls, cssToken(token), cssToken('--cls-ink', '#0b1220')),
         backgroundSize: '38%', backgroundPosition: 'top 3% right 3%', backgroundRepeat: 'no-repeat',
       };
     };
@@ -262,17 +266,17 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
     else if (bestPreview) mark(bestPreview.from, bestPreview.to, 'best');
     else if (move) { const { from, to } = uciParts(move.uci); mark(from, to, move.cls); }
     return styles;
-  }, [bestPreview, move, rView]);
+  }, [bestPreview, move, rView, tokens]);
 
   const arrows = useMemo<BoardArrow[]>(() => {
     if (rView) {
       if (!rView.move.best || rView.move.best.uci === rView.move.uci) return [];
       const { from, to } = uciParts(rView.move.best.uci);
-      return [[from, to, BEST_ARROW]];
+      return [[from, to, BEST_ARROW, 'best']];
     }
     if (bestPreview || !canShowBest || !move?.best || phase !== 'review') return [];
     const { from, to } = uciParts(move.best.uci);
-    return [[from, to, BEST_ARROW]];
+    return [[from, to, BEST_ARROW, 'best']];
   }, [bestPreview, canShowBest, move, phase, rView]);
 
   const evalNow = rView ? (rView.move.best?.score ?? '0.0') : bestPreview && move?.best ? move.best.score : data?.positions[ply]?.eval ?? '0.0';

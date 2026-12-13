@@ -33,9 +33,10 @@ import { registerBoard, type BoardHandle, type PlayResult } from './boardControl
 import { parseMoveInput, type MoveCandidate, type NotationResult } from './notation';
 import { describePosition, moveBetween, pieceName, selectionText, speakMove, squareLabel, type MoveActor } from './speakMove';
 import { announceDetail } from './a11yPrefs';
+import { ArrowLayer, ArrowLegend, type BoardArrow } from './BoardArrows';
 
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
-export type BoardArrow = [Square, Square, string?];
+export type { BoardArrow, ArrowKind } from './BoardArrows';
 // Igual a los tipos de react-chessboard (no los exporta desde la raíz)
 type Piece = `${Color}${'P' | 'N' | 'B' | 'R' | 'Q' | 'K'}`;
 type BoardPosition = Partial<Record<Square, Piece>>;
@@ -72,6 +73,8 @@ export interface BoardProps {
 }
 
 const BOARD_STYLE  = { borderRadius: '8px' };
+const NO_ARROWS: BoardArrow[] = [];
+const NO_LIB_ARROWS: [Square, Square][] = [];
 // Coordenadas: mínimo 12px y en blanco con halo oscuro, legibles sobre cualquier casilla y tema
 const NOTATION_STYLE: Record<string, string | number> = {
   fontSize: 'max(var(--fs-xs), min(1.5vw, var(--fs-md)))', fontWeight: 700, color: '#ffffff',
@@ -85,8 +88,13 @@ function themeStyles(t: BoardTheme) {
     light: { backgroundColor: t.light } as Record<string, string>,
     lastMove: { background: t.lastMove } as React.CSSProperties,
     selected: { background: t.selected } as React.CSSProperties,
-    check: { background: `radial-gradient(circle, ${t.check} 0%, ${t.check} 30%, transparent 75%)` } as React.CSSProperties,
+    // El jaque no queda solo en el resplandor rojo: también un borde y un "+" (ver ArrowLayer)
+    check: {
+      background: `radial-gradient(circle, ${t.check} 0%, ${t.check} 30%, transparent 75%)`,
+      boxShadow: `inset 0 0 0 4px ${t.check}`,
+    } as React.CSSProperties,
     focus: { '--board-focus': t.focus, '--board-focus-inner': t.focusInner } as React.CSSProperties,
+    checkColor: t.check,
   };
 }
 const MOVE_DOT_STYLE: React.CSSProperties = {
@@ -645,7 +653,8 @@ const Board: React.FC<BoardProps> = ({
         onPromotionCheck={() => false}
         isDraggablePiece={isDraggablePiece}
         arePiecesDraggable={!!onMove && ((!dimmed && movable !== null) || !!premoveColor)}
-        customArrows={uniqueArrows}
+        // Las flechas las dibuja ArrowLayer (trazo y marcas, no solo color)
+        customArrows={NO_LIB_ARROWS}
         customSquareStyles={mergedStyles}
         customDarkSquareStyle={ts.dark}
         customLightSquareStyle={ts.light}
@@ -654,6 +663,9 @@ const Board: React.FC<BoardProps> = ({
         animationDuration={animationDuration}
         arePremovesAllowed={false}
       />
+
+      <ArrowLayer arrows={uniqueArrows ?? NO_ARROWS} orientation={orientation}
+        checkSquare={checkSquare} checkColor={ts.checkColor} />
 
       {/* Grilla accesible: encima del tablero, transparente al mouse y al dedo */}
       {!decorative && (
@@ -702,13 +714,16 @@ const Board: React.FC<BoardProps> = ({
     </div>
   );
 
-  if (!showCaptures) return board;
+  const legend = !decorative && arrows ? <ArrowLegend arrows={uniqueArrows ?? NO_ARROWS} /> : null;
+  if (!showCaptures && !arrows) return board;
+  if (!showCaptures) return <div className="board-column">{board}{legend}</div>;
   // Cada bando ve lo que comió de su lado: abajo, el color de abajo
   return (
     <div className="board-column">
       <CapturedRow fen={fen} by={orientation === 'w' ? 'b' : 'w'} />
       {board}
       <CapturedRow fen={fen} by={orientation} />
+      {legend}
     </div>
   );
 };

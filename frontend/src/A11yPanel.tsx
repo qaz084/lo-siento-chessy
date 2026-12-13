@@ -5,7 +5,7 @@ import React, { useId } from 'react';
 import { Accessibility, Keyboard } from 'lucide-react';
 import { Modal } from './ui';
 import { BOARD_THEMES, useBoardTheme } from './boardThemes';
-import { a11yPanelOpen, useAnnounceDetail } from './a11yPrefs';
+import { a11yPanelOpen, useAnnounceDetail, useCvdMode } from './a11yPrefs';
 import { shortcutsOpen } from './boardControl';
 
 /** Grupo de opciones excluyentes con radios nativos (flechas para elegir). */
@@ -68,12 +68,20 @@ export const A11yButton: React.FC = () => {
 const A11yPanel: React.FC = () => {
   const [open, setOpen] = a11yPanelOpen.use();
   const [detail, setDetail] = useAnnounceDetail();
+  const [cvd, setCvd] = useCvdMode();
   if (!open) return null;
   return (
     <Modal title="Accesibilidad e idioma" onClose={() => setOpen(false)} className="a11y-panel">
       <RadioGroup legend="Detalle de los anuncios" name="announce-detail" value={detail} onChange={setDetail}
         options={[{ value: 'brief', label: 'Breve' }, { value: 'full', label: 'Completo' }]}
         hint="Breve: solo la jugada. Completo: jugada, captura, jaque y la reacción del coach." />
+      <RadioGroup legend="Colores para daltonismo" name="cvd-mode" value={cvd} onChange={setCvd}
+        options={[
+          { value: 'none', label: 'Normal' },
+          { value: 'protan-deutan', label: 'Protanopía o deuteranopía (azul y naranja)' },
+          { value: 'tritan', label: 'Tritanopía (turquesa y rosa)' },
+        ]}
+        hint="Cambia los colores de las flechas, la clasificación de las jugadas y el ánimo del coach. Las amenazas siempre van con línea cortada y las jugadas con su símbolo." />
       <BoardThemePicker />
       <button type="button" className="btn-secondary a11y-panel__shortcuts"
         onClick={() => { setOpen(false); shortcutsOpen.set(true); }}>
