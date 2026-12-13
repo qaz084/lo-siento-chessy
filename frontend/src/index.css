@@ -27,6 +27,16 @@
   --shadow-focus:0 0 0 3px var(--gold-glow), 0 0 0 1px var(--gold-dim);
 
   --eval-w:      18px;
+
+  /* Coach pegado al tablero */
+  --presence-avatar: 60px;
+  --presence-ring:   3px;
+  --presence-anim:   300ms;
+  --mood-neutral:    var(--border);
+  --mood-contento:   #4ade80;
+  --mood-sorprendido:#22d3ee;
+  --mood-preocupado: #f59e0b;
+  --mood-horrorizado:#ef4444;
   --board-gap:   8px;
   --board-pad:   12px;
   --header-h:    56px;
@@ -260,11 +270,65 @@ p, label, .chat-bubble__text, .panel-body {
 
 .coach-avatar--sm { width: 32px; height: 32px; font-size: .55rem; }
 
+/* ─── COACH PEGADO AL TABLERO (CoachPresence) ─────────────────────────────── */
+.play-presence { grid-area: presence; margin-top: .5rem; }
+.coach-presence {
+  --coach-ring: var(--mood-neutral);
+  display: flex; align-items: flex-start; gap: .75rem;
+  padding: .625rem .75rem;
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-lg);
+}
+.coach-presence--contento    { --coach-ring: var(--mood-contento); }
+.coach-presence--sorprendido { --coach-ring: var(--mood-sorprendido); }
+.coach-presence--preocupado  { --coach-ring: var(--mood-preocupado); }
+.coach-presence--horrorizado { --coach-ring: var(--mood-horrorizado); }
+.coach-presence__avatar { position: relative; flex-shrink: 0; width: var(--presence-avatar); height: var(--presence-avatar); }
+.coach-presence__avatar img {
+  width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block;
+  box-shadow: 0 0 0 var(--presence-ring) var(--coach-ring);
+  transition: box-shadow var(--presence-anim) ease;
+}
+.coach-presence__badge {
+  position: absolute; right: -4px; bottom: -4px;
+  min-width: 22px; height: 22px; padding: 0 4px; border-radius: 11px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: .75rem; font-weight: 800; line-height: 1; color: #0b1220;
+  border: 2px solid var(--bg-2);
+}
+.coach-presence__avatar--bounce { animation: presenceBounce var(--presence-anim) ease-out; }
+.coach-presence__avatar--shake  { animation: presenceShake var(--presence-anim) ease-in-out; }
+@keyframes presenceBounce { 0%,100% { transform: none; } 45% { transform: translateY(-6px) scale(1.05); } }
+@keyframes presenceShake  { 0%,100% { transform: none; } 20%,60% { transform: translateX(-4px); } 40%,80% { transform: translateX(4px); } }
+/* Sin movimiento: solo cambia el estado (aro y distintivo) */
+@media (prefers-reduced-motion: reduce) {
+  .coach-presence__avatar--bounce, .coach-presence__avatar--shake { animation: none; }
+  .coach-presence__avatar img { transition: none; }
+}
+.coach-presence__bubble {
+  position: relative; flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: .2rem;
+}
+.coach-presence__name {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem;
+  font-size: .8125rem; font-weight: 700; color: var(--gold);
+}
+.coach-presence__class { font-size: .75rem; font-weight: 600; }
+.coach-presence__text { font-size: .9375rem; line-height: 1.4; color: var(--text-0); }
+.coach-presence__more {
+  align-self: flex-start; margin-top: .15rem; padding: .15rem 0;
+  background: none; border: 0; color: var(--gold); cursor: pointer;
+  font-size: .8125rem; text-decoration: underline; text-underline-offset: 2px;
+}
+.coach-presence__more:disabled { color: var(--text-2); text-decoration: none; cursor: default; }
+.coach-full-anchor { border-radius: var(--radius-lg); }
+.coach-full-anchor:focus { outline: none; }
+.coach-full-anchor:focus-visible { box-shadow: var(--shadow-focus); }
+
 /* ─── MAIN LAYOUT ─────────────────────────────────────────────────────────── */
 .app-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "top" "board" "controls" "side";
+  grid-template-areas: "top" "board" "presence" "controls" "side";
   padding: .75rem calc(var(--board-pad) + var(--safe-r)) calc(2rem + var(--safe-b)) calc(var(--board-pad) + var(--safe-l));
   gap: 0;
 }

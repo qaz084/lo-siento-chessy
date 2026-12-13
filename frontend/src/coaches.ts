@@ -11,7 +11,7 @@ export interface CoachInfo {
   blurb: string;
 }
 
-const avatarUrl = (id: CoachId) => `${import.meta.env?.BASE_URL ?? "/"}avatars/${id}.svg`;
+const avatarUrl = (id: CoachId) => `${import.meta.env?.BASE_URL ?? "/"}coaches/${id}.jpg`;
 
 export const COACH_LIST: CoachInfo[] = [
   { id: 'estratega', label: 'El Estratega', avatar: avatarUrl('estratega'), blurb: 'Posicional, práctico, exprime los finales' },
