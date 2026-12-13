@@ -487,31 +487,31 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           <button onClick={backToLine} className="btn-icon btn-icon--active" aria-label="Volver a la línea principal" title="Volver a la línea">
             <CornerUpLeft size={18} aria-hidden="true" />
           </button>
-          <button onClick={() => varGoTo(variation.cursor - 1)} disabled={variation.cursor === 0} className="btn-icon" aria-label="Jugada anterior de la variante">
+          <button onClick={() => varGoTo(variation.cursor - 1)} disabled={variation.cursor === 0} className="btn-icon" aria-label="Jugada anterior de la variante" title="Jugada anterior de la variante">
             <ChevronLeft size={20} aria-hidden="true" />
           </button>
           <span className="board-controls__step" aria-live="polite" aria-atomic="true">
             Variante {variation.cursor} / {variation.moves.length}
           </span>
-          <button onClick={() => varGoTo(variation.cursor + 1)} disabled={variation.cursor === variation.moves.length} className="btn-icon" aria-label="Jugada siguiente de la variante">
+          <button onClick={() => varGoTo(variation.cursor + 1)} disabled={variation.cursor === variation.moves.length} className="btn-icon" aria-label="Jugada siguiente de la variante" title="Jugada siguiente de la variante">
             <ChevronRight size={20} aria-hidden="true" />
           </button>
         </nav>
       ) : (
         <nav className="board-controls" aria-label="Navegar la apertura">
-          <button onClick={() => goTo(0)} disabled={step === 0} className="btn-icon" aria-label="Ir al inicio">
+          <button onClick={() => goTo(0)} disabled={step === 0} className="btn-icon" aria-label="Ir al inicio" title="Ir al inicio">
             <ChevronsLeft size={18} aria-hidden="true" />
           </button>
-          <button onClick={() => goTo(step - 1)} disabled={step === 0} className="btn-icon" aria-label="Jugada anterior">
+          <button onClick={() => goTo(step - 1)} disabled={step === 0} className="btn-icon" aria-label="Jugada anterior" title="Jugada anterior">
             <ChevronLeft size={20} aria-hidden="true" />
           </button>
           <span className="board-controls__step" aria-live="polite" aria-atomic="true">
             {step === 0 ? 'Inicio' : `${step} / ${steps.length}`}
           </span>
-          <button onClick={() => goTo(step + 1)} disabled={step === steps.length} className="btn-icon" aria-label="Jugada siguiente">
+          <button onClick={() => goTo(step + 1)} disabled={step === steps.length} className="btn-icon" aria-label="Jugada siguiente" title="Jugada siguiente">
             <ChevronRight size={20} aria-hidden="true" />
           </button>
-          <button onClick={() => goTo(steps.length)} disabled={step === steps.length} className="btn-icon" aria-label="Ir al final">
+          <button onClick={() => goTo(steps.length)} disabled={step === steps.length} className="btn-icon" aria-label="Ir al final" title="Ir al final">
             <ChevronsRight size={18} aria-hidden="true" />
           </button>
           <button onClick={() => setShowNext(v => !v)} className="btn-icon"

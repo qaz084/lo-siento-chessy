@@ -5,7 +5,7 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-  Swords, BookOpen, Users, ShieldAlert, Microscope, Flame, Target, Trophy,
+  Swords, BookOpen, Users, ShieldAlert, Microscope, ClipboardCheck, Flame, Target, Trophy,
   CheckCircle2, Play, ChevronRight, TrendingUp, Lock, Dumbbell, Puzzle,
 } from 'lucide-react';
 import type { Color } from './api';
@@ -283,7 +283,7 @@ const Home: React.FC<Props> = ({
                   )}
                   <button className="btn-icon" onClick={() => onReviewGame(g)}
                     aria-label={`Revisar la partida contra ${c.name}`} title="Revisar">
-                    <Microscope size={16} aria-hidden="true" />
+                    <ClipboardCheck size={16} aria-hidden="true" />
                   </button>
                 </li>
               );

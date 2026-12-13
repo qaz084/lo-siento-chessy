@@ -8,12 +8,14 @@ import React, {
   lazy,
   Suspense,
 } from 'react';
-import { Chess, type Square } from 'chess.js';
+import { Chess, type Square, type PieceSymbol } from 'chess.js';
 import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
 import { Collapsible, ChatPanel } from './ui';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import { roomFromUrl } from './onlineUrl';
 import { useSoundEnabled } from './sounds';
+import { BOARD_THEMES, useBoardTheme } from './boardThemes';
+import { APP_NAME } from './brand';
 import MoveList from './MoveList';
 import { TWO_COLUMNS_QUERY, WIDE_QUERY, useMediaQuery } from './layout';
 import ChessClock from './ChessClock';
@@ -23,6 +25,9 @@ import { TIME_CONTROLS, timeControlById, tcLabel, quickTip, useChessClock, type 
 import { COACH_LIST, DEFAULT_COACH, coachInfo, isCoachId } from './coaches';
 import { BOTS, botById, botByLevel, unlockedBots, type Bot as BotInfo } from './bots';
 import Home, { type PlaySetup } from './Home';
+import CoachPresence from './CoachPresence';
+import { classifyMove, lostPiece, type EngineLine } from './moveClassify';
+import { MOOD_OF, reactionFor, idleLine, resultLine, type LiveClass, type CoachMood } from './coachReactions';
 import {
   loadSavedGame, saveGame, loadCoachId, saveCoachId, recordGame, useProgress,
   HINTS_PER_GAME,
@@ -44,7 +49,6 @@ import {
   Eye,
   EyeOff,
   Loader2,
-  Target,
   BookOpen,
   Swords,
   Download,
@@ -56,7 +60,7 @@ import {
   AlertTriangle,
   Users,
   Timer,
-  Microscope,
+  ClipboardCheck,
   Volume2,
   VolumeX,
   ShieldAlert,
@@ -74,6 +78,8 @@ import {
 // `score` viene del backend en perspectiva de blancas: "1.3", "-0.8", "#3", "#-2"
 interface Suggestion { uci: string; san: string; score: string; }
 interface AnalysisResponse {
+  /** Posición analizada (para no usar el análisis de otra). */
+  fen?: string;
   suggestions: Suggestion[];
   explanation: string;
   threatSuggestions?: Suggestion[];
@@ -225,7 +231,7 @@ const VsComputerPanel: React.FC<{
       </div>
       <button role="switch" aria-checked={enabled} onClick={onToggle}
         className={`arrow-toggle__switch${enabled ? ' arrow-toggle__switch--on' : ''}`}
-        aria-label={enabled ? 'Pasar a análisis libre' : 'Jugar contra la computadora'}>
+        aria-label={enabled ? 'Pasar a análisis libre' : 'Jugar contra la computadora'} title={enabled ? 'Pasar a análisis libre' : 'Jugar contra la computadora'}>
         <span className="arrow-toggle__thumb" />
       </button>
     </div>
@@ -348,6 +354,14 @@ function canStillWin(g: Chess, color: Color): boolean {
 /** Puntaje de Stockfish (blancas) → peones para `color`. */
 const pawnsFor = (score: string, color: Color) => (color === 'w' ? 1 : -1) * scoreToPawns(score);
 
+/** Jugada esperando su clasificación en vivo (llega con el análisis de la posición nueva). */
+interface PendingLiveMove {
+  ply: number; fenBefore: string; fenAfter: string; uci: string;
+  before: EngineLine[]; evalBefore: string | null; prevCapture: string | null;
+}
+/** Reacción del coach a la última jugada (la misma detección alimenta la barra de evaluación). */
+interface LiveMove { ply: number; cls: LiveClass; drop: number; text: string; key: number; }
+
 // ─── COMPONENTE: ExportModal ──────────────────────────────────────────────────
 const ExportModal: React.FC<{ pgn: string; fen: string; onClose: () => void }> = ({ pgn, fen, onClose }) => {
   const [copied, setCopied] = useState<'pgn' | 'fen' | null>(null);
@@ -373,7 +387,7 @@ const ExportModal: React.FC<{ pgn: string; fen: string; onClose: () => void }> =
       <div className="modal">
         <div className="modal__header">
           <span className="modal__title">Exportar partida</span>
-          <button className="modal__close" onClick={onClose} aria-label="Cerrar modal"><X size={16} aria-hidden="true" /></button>
+          <button className="modal__close" onClick={onClose} aria-label="Cerrar modal" title="Cerrar modal"><X size={16} aria-hidden="true" /></button>
         </div>
         <div className="modal__body">
           <p className="modal__label">PGN</p>
@@ -430,6 +444,7 @@ const BoardSettings: React.FC<{
       {open && (
         <div className="board-settings__menu" role="group" aria-label="Ayudas sobre el tablero">
           <p className="header-settings__section-label board-settings__title">Visualización</p>
+          <BoardThemePicker />
           {locked ? (
             <p className="board-settings__locked">En modo Partida no hay flechas de ayuda. Usá una pista, o jugá en Entrenamiento.</p>
           ) : (<>
@@ -439,6 +454,29 @@ const BoardSettings: React.FC<{
         </div>
       )}
     </div>
+  );
+};
+
+// ─── COMPONENTE: BoardThemePicker (colores del tablero) ─────────────────────
+const BoardThemePicker: React.FC = () => {
+  const [theme, setTheme] = useBoardTheme();
+  return (
+    <fieldset className="theme-picker">
+      <legend className="theme-picker__legend">Tablero</legend>
+      <div className="theme-picker__grid">
+        {BOARD_THEMES.map(t => (
+          <label key={t.id} className={`theme-picker__option${t.id === theme.id ? ' theme-picker__option--active' : ''}`}>
+            <input type="radio" name="board-theme" className="sr-only" value={t.id}
+              checked={t.id === theme.id} onChange={() => setTheme(t.id)} />
+            <span className="theme-picker__swatch" aria-hidden="true">
+              <span style={{ background: t.light }} /><span style={{ background: t.dark }} />
+              <span style={{ background: t.dark }} /><span style={{ background: t.light }} />
+            </span>
+            <span className="theme-picker__name">{t.name}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 };
 
@@ -562,6 +600,10 @@ const App: React.FC = () => {
   // final no cuenta como victoria contra el difícil)
   const minLevelRef                         = useRef<number>(saved?.difficulty ?? 4);
   const [lastRecord, setLastRecord]         = useState<GameRecord | null>(null);
+  // Clasificación en vivo de la última jugada (reacción del coach y destello de la barra)
+  const [liveMove, setLiveMove]             = useState<LiveMove | null>(null);
+  const pendingMoveRef                      = useRef<PendingLiveMove | null>(null);
+  const liveKeyRef                          = useRef(0);
   // Le toca a la PC: se deriva del tablero (no es un estado aparte que se
   // pueda desincronizar). Solo en la última posición de la partida.
   const isComputerTurn = vsComputer && !gameOver && !game.isGameOver()
@@ -659,6 +701,8 @@ const App: React.FC = () => {
   const [chatInput, setChatInput]     = useState('');
   const [loadingChat, setLoadingChat] = useState(false);
   const [showExport, setShowExport]   = useState(false);
+  // Celular: pestañas debajo del tablero (Coach / Jugadas / Chat)
+  const [sideTab, setSideTab]         = useState<'coach' | 'moves' | 'chat'>('coach');
   // Sección visible. La partida sigue en memoria mientras estudiás aperturas.
   // Si abriste un link de partida (?sala=...), arranca en la pestaña En línea
   const [view, setView]               = useState<'home' | 'play' | 'study' | 'prophylaxis' | 'puzzles' | 'online' | 'review'>(() => (roomFromUrl() ? 'online' : 'home'));
@@ -674,6 +718,37 @@ const App: React.FC = () => {
   const [loadingCoach, setLoadingCoach]   = useState(false);
 
   const coachRequests = useCoachRequests();
+
+  // ─── Clasificación en vivo de tu jugada ─────────────────────────────────────
+  // Con el análisis de la posición nueva (la evaluación de después) y el de la
+  // anterior, la jugada se clasifica con los mismos umbrales que la revisión.
+  const resolveLiveMove = useCallback((fen: string, after: Suggestion[]) => {
+    const pend = pendingMoveRef.current;
+    if (!pend || pend.fenAfter !== fen) return;
+    // La partida cambió (deshacer, reiniciar): esa jugada ya no está
+    if (historyRef.current[pend.ply + 1] !== fen) { pendingMoveRef.current = null; return; }
+    pendingMoveRef.current = null;
+    const r = classifyMove({
+      fenBefore: pend.fenBefore, uci: pend.uci, before: pend.before,
+      evalBefore: pend.evalBefore, evalAfter: after[0]?.score ?? null, prevCapture: pend.prevCapture,
+    });
+    const lost = lostPiece(fen, after[0]?.uci);
+    const coach = isCoachId(coachIdRef.current) ? coachIdRef.current : DEFAULT_COACH;
+    liveKeyRef.current += 1;
+    setLiveMove({ ply: pend.ply, cls: r.cls, drop: r.drop, text: reactionFor(coach, r.cls, lost as PieceSymbol | null), key: liveKeyRef.current });
+  }, []);
+
+  /** Si el análisis de tu jugada se canceló (movió la PC), se pide aparte. */
+  const ensureLiveMove = useCallback(() => {
+    const pend = pendingMoveRef.current;
+    if (!pend) return;
+    fetch(`${API_URL}/analyze`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fen: pend.fenAfter }),
+    })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d && Array.isArray(d.suggestions)) resolveLiveMove(pend.fenAfter, d.suggestions); })
+      .catch(() => { /* sin reacción: no pasa nada */ });
+  }, [resolveLiveMove]);
 
   // ─── fetchAnalysis: 1) Stockfish (/analyze, rápido) → flechas y barra
   //                    2) texto del coach (/explain o /move-comment, LLM)
@@ -710,6 +785,7 @@ const App: React.FC = () => {
       const data = await res.json();
       if (!isCurrent()) return;
       const next: AnalysisResponse = {
+        fen,
         suggestions: data.suggestions ?? [],
         threatSuggestions: data.threatSuggestions ?? [],
         explanation: '',
@@ -717,6 +793,9 @@ const App: React.FC = () => {
       setAnalysis(next);
       analysisRef.current = next;
       setLoadingAnalysis(false);
+
+      // La jugada que llevó acá, si esperaba su clasificación: reacción del coach
+      resolveLiveMove(fen, next.suggestions);
 
       // Evaluación tras la jugada que llevó a esta posición (para el repaso)
       const idx = historyRef.current.lastIndexOf(fen);
@@ -790,7 +869,7 @@ const App: React.FC = () => {
     } finally {
       if (isCurrent()) setLoadingCoach(false);
     }
-  }, [coachRequests]);
+  }, [coachRequests, resolveLiveMove]);
 
   useEffect(() => {
     fetchAnalysis(gameRef.current.fen(), coachId, sanHistoryRef.current.slice(0, currentStepRef.current));
@@ -886,6 +965,7 @@ const App: React.FC = () => {
 
       // commitMove cambia boardVersion: liberamos el flag acá mismo
       computerMovingRef.current = false;
+      ensureLiveMove();
       const { newFen, newSans } = commitMove(copy, moveResult.san);
 
       // Análisis de la posición nueva + comentario del movimiento de la PC.
@@ -904,7 +984,7 @@ const App: React.FC = () => {
         computerMovingRef.current = false;
       }
     }
-  }, [commitMove, fetchAnalysis, clockTimeLeft]);
+  }, [commitMove, fetchAnalysis, clockTimeLeft, ensureLiveMove]);
 
   // ─── Flechas ───────────────────────────────────────────────────────────────
   const ownArrows = useMemo<BoardArrow[]>(() => {
@@ -944,7 +1024,28 @@ const App: React.FC = () => {
 
       // Jugada tuya con las flechas prendidas: ya no es puntuable
       if (vsComputer && (showArrowsRef.current || showThreatsRef.current)) markAssisted();
+      // Para la reacción del coach: el análisis de la posición de antes (si ya
+      // llegó) y la jugada previa (la recaptura obvia no es "genial")
+      const step = currentStepRef.current;
+      const pre = analysisRef.current?.fen === before.fen() ? analysisRef.current.suggestions : [];
+      let prevCapture: string | null = null;
+      if (step > 0) {
+        try {
+          const pm = new Chess(historyRef.current[step - 1]).move(sanHistoryRef.current[step - 1]);
+          prevCapture = pm.captured ? pm.to : null;
+        } catch { /* sin jugada previa */ }
+      }
       const { newFen, newSans, spent } = commitMove(copy, move.san);
+      const uci = move.from + move.to + (move.promotion ?? '');
+      // En Partida sin ayudas el coach no reacciona: ni se clasifica
+      if (!(vsComputerRef.current && modeRef.current === 'partida')) pendingMoveRef.current = {
+        ply: step, fenBefore: before.fen(), fenAfter: newFen, uci,
+        before: pre.map(s => ({ uci: s.uci, score: s.score })),
+        evalBefore: pre[0]?.score ?? evalsRef.current[step - 1] ?? (step === 0 ? '0.2' : null),
+        prevCapture,
+      };
+      // Mate: no hay análisis de después, la reacción sale ya
+      if (copy.isCheckmate()) resolveLiveMove(newFen, []);
 
       // Partida con reloj: consejo de manejo del tiempo, al instante
       const tc = timeControlRef.current;
@@ -966,7 +1067,7 @@ const App: React.FC = () => {
       fetchAnalysis(newFen, coachIdRef.current, newSans, { kind: vsPcTurn ? 'none' : 'explain' });
       return true;
     } catch { return false; }
-  }, [vsComputer, isComputerTurn, gameOver, fetchAnalysis, commitMove, clockTimeLeft, markAssisted]);
+  }, [vsComputer, isComputerTurn, gameOver, fetchAnalysis, commitMove, clockTimeLeft, markAssisted, resolveLiveMove]);
 
   // ─── Turno de la PC ─────────────────────────────────────────────────────────
   // Mueve cuando le toca en la última posición de la partida: después de tu
@@ -1188,6 +1289,8 @@ const App: React.FC = () => {
     setSanHistory(newSans);
     setCurrentStep(i);
     setHint(null);
+    pendingMoveRef.current = null;
+    setLiveMove(null);
     fetchAnalysis(g.fen(), coachIdRef.current, newSans);
   };
 
@@ -1237,6 +1340,8 @@ const App: React.FC = () => {
     setHint(null);
     setDrawNote(null);
     lastDrawOfferRef.current = -99;
+    pendingMoveRef.current = null;
+    setLiveMove(null);
     // Si jugás con negras, el efecto "Turno de la PC" hace la primera jugada
     fetchAnalysis(fresh.fen(), coachIdRef.current, []);
     return true;
@@ -1400,7 +1505,79 @@ const App: React.FC = () => {
     || (vsComputer ? `Partida contra ${bot.name}. Hacé tu jugada.` : 'Mové una pieza para que el coach analice la posición.');
   // Partida sin ayudas en curso: el coach no da consejos hasta el final
   const quietCoach = vsComputer && mode === 'partida' && !gameOver;
+  // El coach pegado al tablero: expresión y frase corta (la explicación larga, en el panel)
+  const presenceCoach = coachInfo(coachId);
+  const resultSeed = sanHistory.length;
+  const presence: { mood: CoachMood; cls: LiveClass | null; text: string; key: number } =
+    quietCoach ? { mood: 'neutral', cls: null, text: 'Te miro en silencio. Hablamos en la revisión.', key: 0 }
+    : vsComputer && gameOver && lastRecord
+      ? { mood: lastRecord.result === 'win' ? 'contento' : lastRecord.result === 'loss' ? 'preocupado' : 'neutral',
+          cls: null, text: resultLine(presenceCoach.id, lastRecord.result, resultSeed), key: -1 }
+    : liveMove ? { mood: MOOD_OF[liveMove.cls], cls: liveMove.cls, text: liveMove.text, key: liveMove.key }
+    : { mood: 'neutral', cls: null, text: idleLine(presenceCoach.id, resultSeed), key: 0 };
+  const hasFullText = !quietCoach && !loadingCoach && !!analysis?.explanation;
+  const showFullExplanation = () => {
+    if (!twoColumns && sideTab !== 'coach') { setSideTab('coach'); setTimeout(showFullExplanation, 0); return; }
+    const el = document.getElementById('coach-full');
+    if (!el) return;
+    el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
+    el.focus({ preventScroll: true });
+  };
+  const coachPresence = (
+    <CoachPresence coach={presenceCoach} mood={presence.mood} cls={presence.cls} text={presence.text}
+      reactionKey={presence.key} hasFullText={hasFullText} onShowFull={showFullExplanation}
+      busy={!quietCoach && loadingCoach} />
+  );
   const quietText = `Partida en curso: ${coachInfo(coachId).label} mira en silencio. Al terminar, revisamos juntos cada jugada.`;
+
+  // Secciones: pestañas en el header (escritorio) o barra fija abajo (celular)
+  const NAV: { id: typeof view; label: string; icon: React.ReactNode }[] = [
+    { id: 'home', label: 'Inicio', icon: <HomeIcon size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'play', label: 'Jugar', icon: <Swords size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'study', label: 'Aperturas', icon: <BookOpen size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'prophylaxis', label: 'Profilaxis', icon: <ShieldAlert size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'puzzles', label: 'Puzzles', icon: <Puzzle size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'online', label: 'En línea', icon: <Users size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+  ];
+  const mainNav = (
+    <nav className={twoColumns ? 'view-tabs' : 'bottom-nav'} aria-label="Secciones">
+      {NAV.map(n => (
+        <button key={n.id} className={`${twoColumns ? 'view-tabs__tab' : 'bottom-nav__item'}${view === n.id ? (twoColumns ? ' view-tabs__tab--active' : ' bottom-nav__item--active') : ''}`}
+          aria-current={view === n.id ? 'page' : undefined} onClick={() => setView(n.id)}>
+          {n.icon} <span>{n.label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+
+  // Pestañas del celular: con Chat oculto (Partida sin ayudas) se vuelve a Coach
+  const playTabs = [
+    { id: 'coach' as const, label: 'Coach' },
+    { id: 'moves' as const, label: 'Jugadas' },
+    ...(quietCoach ? [] : [{ id: 'chat' as const, label: 'Chat' }]),
+  ];
+  const activeTab = playTabs.some(t => t.id === sideTab) ? sideTab : 'coach';
+  // Jugadas y Chat: la barra de pestañas sube arriba, para que el panel entre en pantalla
+  const selectTab = (id: 'coach' | 'moves' | 'chat') => {
+    setSideTab(id);
+    if (id === 'coach') return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => document.querySelector('.play-tabs')?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }));
+  };
+  const onTabKey = (e: React.KeyboardEvent) => {
+    const i = playTabs.findIndex(t => t.id === activeTab);
+    const next = e.key === 'ArrowRight' ? (i + 1) % playTabs.length
+      : e.key === 'ArrowLeft' ? (i - 1 + playTabs.length) % playTabs.length
+      : e.key === 'Home' ? 0 : e.key === 'End' ? playTabs.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    setSideTab(playTabs[next].id);
+    document.getElementById(`play-tab-${playTabs[next].id}`)?.focus();
+  };
+  const tabbed = !twoColumns;
+  const panelProps = (id: 'coach' | 'moves' | 'chat') => (tabbed
+    ? { role: 'tabpanel', id: `play-panel-${id}`, 'aria-labelledby': `play-tab-${id}`, className: 'play-tabpanel' }
+    : { className: 'play-tabpanel' });
 
   return (
     <>
@@ -1408,35 +1585,10 @@ const App: React.FC = () => {
       <div className="app-shell">
         <header className="app-header" role="banner">
           <button className="app-header__brand" onClick={() => setView('home')} aria-label="Ir al inicio">
-            <Target size={18} aria-hidden="true" className="app-header__icon" />
-            <h1 className="app-header__title">Chess Coach</h1>
+            <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden="true" width={24} height={24} className="app-header__logo" />
+            <h1 className="app-header__title">{APP_NAME}</h1>
           </button>
-          <nav className="view-tabs" aria-label="Secciones">
-            <button className={`view-tabs__tab${view === 'home' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'home' ? 'page' : undefined} onClick={() => setView('home')}>
-              <HomeIcon size={14} aria-hidden="true" /> <span>Inicio</span>
-            </button>
-            <button className={`view-tabs__tab${view === 'play' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}>
-              <Swords size={14} aria-hidden="true" /> <span>Jugar</span>
-            </button>
-            <button className={`view-tabs__tab${view === 'study' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'study' ? 'page' : undefined} onClick={() => setView('study')}>
-              <BookOpen size={14} aria-hidden="true" /> <span>Aperturas</span>
-            </button>
-            <button className={`view-tabs__tab${view === 'prophylaxis' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'prophylaxis' ? 'page' : undefined} onClick={() => setView('prophylaxis')}>
-              <ShieldAlert size={14} aria-hidden="true" /> <span>Profilaxis</span>
-            </button>
-            <button className={`view-tabs__tab${view === 'puzzles' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'puzzles' ? 'page' : undefined} onClick={() => setView('puzzles')}>
-              <Puzzle size={14} aria-hidden="true" /> <span>Puzzles</span>
-            </button>
-            <button className={`view-tabs__tab${view === 'online' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'online' ? 'page' : undefined} onClick={() => setView('online')}>
-              <Users size={14} aria-hidden="true" /> <span>En línea</span>
-            </button>
-          </nav>
+          {twoColumns && mainNav}
           <SoundToggle />
           <HeaderSettings coachId={coachId} onCoachChange={handleCoachChange} />
         </header>
@@ -1467,13 +1619,12 @@ const App: React.FC = () => {
                 : <OpeningStudy coachId={coachId} />}
             </Suspense>
           ) : (<>
-          {/* Celular: el panel vs Computadora va arriba del tablero */}
-          {!twoColumns && <div className="play-top">{vsPanel}</div>}
           {showMoveList && (
             <MoveList sans={sanHistory} current={currentStep} onSelect={goTo} disabled={!canNavigate} />
           )}
           <section className="board-section" aria-label="Tablero de ajedrez">
-            <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} hidden={quietCoach} />
+            <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} hidden={quietCoach}
+              flashKey={!quietCoach && liveMove && liveMove.drop >= 2 && currentStep > liveMove.ply && currentStep - liveMove.ply <= 2 ? liveMove.key : null} />
             <div className={`board-clocks${timeControl ? ' board-clocks--timed' : ''}`}>
             <Board
               fen={fen}
@@ -1501,16 +1652,18 @@ const App: React.FC = () => {
             </div>
           </section>
 
+          {!twoColumns && <div className="play-presence">{coachPresence}</div>}
+
           <nav className="board-controls" aria-label="Controles del tablero">
             <button onClick={() => navigate(-1)} disabled={currentStep === 0 || !canNavigate}
-              className="btn-icon" aria-label="Jugada anterior">
+              className="btn-icon" aria-label="Jugada anterior" title="Jugada anterior">
               <ChevronLeft size={20} aria-hidden="true" />
             </button>
             <span className="board-controls__step" aria-live="polite" aria-atomic="true">
-              {currentStep > 0 ? `Jugada ${currentStep}` : 'Inicio'}
+              {currentStep > 0 ? <><span className="board-controls__step-word">Jugada </span>{currentStep}</> : 'Inicio'}
             </span>
             <button onClick={() => navigate(1)} disabled={currentStep === history.length - 1 || !canNavigate}
-              className="btn-icon" aria-label="Jugada siguiente">
+              className="btn-icon" aria-label="Jugada siguiente" title="Jugada siguiente">
               <ChevronRight size={20} aria-hidden="true" />
             </button>
             <BoardSettings
@@ -1518,24 +1671,40 @@ const App: React.FC = () => {
               showArrows={showArrows} onArrowsChange={v => setArrowHelp('own', v)}
               showThreats={showThreats} onThreatsChange={v => setArrowHelp('threat', v)}
             />
-            <button onClick={reviewPlay} disabled={!canReview} className="btn-icon"
-              aria-label="Revisar la partida" title="Revisar la partida">
-              <Microscope size={18} aria-hidden="true" />
+            {/* Acciones con nombre visible: al lado del ícono en escritorio, debajo en celular */}
+            <button onClick={reviewPlay} disabled={!canReview} className="btn-icon btn-labeled"
+              title={canReview ? 'Revisar la partida jugada por jugada' : 'Jugá algunas jugadas para poder revisar'}>
+              <ClipboardCheck size={18} aria-hidden="true" /><span className="btn-labeled__text">Revisar</span>
             </button>
-            <button onClick={() => setShowExport(true)} className="btn-icon" aria-label="Exportar partida">
-              <Download size={18} aria-hidden="true" />
+            <button onClick={() => setShowExport(true)} className="btn-icon btn-labeled" title="Exportar la partida (PGN o FEN)">
+              <Download size={18} aria-hidden="true" /><span className="btn-labeled__text">Exportar</span>
             </button>
-            <button onClick={resetGame} className="btn-icon btn-icon--danger" aria-label="Reiniciar partida">
-              <RotateCcw size={18} aria-hidden="true" />
+            <button onClick={resetGame} className="btn-icon btn-icon--danger btn-labeled" title="Empezar una partida nueva">
+              <RotateCcw size={18} aria-hidden="true" /><span className="btn-labeled__text">Reiniciar</span>
             </button>
           </nav>
 
-          <aside className="side-panel" aria-label="Panel del entrenador">
-            {twoColumns && vsPanel}
+          <aside className="side-panel side-panel--play" aria-label="Panel del entrenador">
+            {twoColumns && coachPresence}
+            {tabbed && (
+              <div className="play-tabs" role="tablist" aria-label="Panel del entrenador" onKeyDown={onTabKey}>
+                {playTabs.map(t => (
+                  <button key={t.id} id={`play-tab-${t.id}`} role="tab" type="button"
+                    aria-selected={activeTab === t.id} aria-controls={`play-panel-${t.id}`}
+                    tabIndex={activeTab === t.id ? 0 : -1}
+                    className={`play-tabs__tab${activeTab === t.id ? ' play-tabs__tab--active' : ''}`}
+                    onClick={() => selectTab(t.id)}>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {(!tabbed || activeTab === 'coach') && <div {...panelProps('coach')}>
+            {vsPanel}
 
             {gameOver && canReview && (
               <button className="btn-primary review-cta" onClick={reviewPlay}>
-                <Microscope size={16} aria-hidden="true" /> Revisar partida
+                <ClipboardCheck size={16} aria-hidden="true" /> Revisar partida
               </button>
             )}
 
@@ -1568,19 +1737,27 @@ const App: React.FC = () => {
               )}
             </Collapsible>}
 
+            <div id="coach-full" tabIndex={-1} className="coach-full-anchor">
             <Collapsible title={coachPanelTitle} defaultOpen={true} accentBorder={true}>
               <p className="panel-body" aria-live="polite" aria-atomic="true">
                 {quietCoach && !timeControl ? quietText : timedPanelText ?? (loadingCoach ? 'El coach está pensando…' : coachPanelText)}
               </p>
             </Collapsible>
+            </div>
+            </div>}
 
-            {quietCoach ? null : <ChatPanel
+            {tabbed && activeTab === 'moves' && <div {...panelProps('moves')}>
+              <MoveList sans={sanHistory} current={currentStep} onSelect={goTo} disabled={!canNavigate} />
+            </div>}
+
+            {quietCoach || (tabbed && activeTab !== 'chat') ? null : <div {...panelProps('chat')}><ChatPanel
               log={chatLog} value={chatInput}
               onChange={setChatInput} onSend={sendChat} loading={loadingChat}
-            />}
+            /></div>}
           </aside>
           </>)}
         </main>
+        {!twoColumns && mainNav}
       </div>
 
       {view === 'play' && showExport && <ExportModal pgn={pgn} fen={fen} onClose={() => setShowExport(false)} />}

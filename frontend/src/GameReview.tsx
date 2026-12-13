@@ -352,19 +352,19 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
       </section>
 
       <nav className="board-controls" aria-label="Navegación de la revisión">
-        <button className="btn-icon" onClick={() => goTo(0)} disabled={!data || ply === 0} aria-label="Al inicio">
+        <button className="btn-icon" onClick={() => goTo(0)} disabled={!data || ply === 0} aria-label="Al inicio" title="Al inicio">
           <ChevronsLeft size={18} aria-hidden="true" />
         </button>
-        <button className="btn-icon" onClick={() => goTo(ply - 1)} disabled={!data || ply === 0} aria-label="Jugada anterior">
+        <button className="btn-icon" onClick={() => goTo(ply - 1)} disabled={!data || ply === 0} aria-label="Jugada anterior" title="Jugada anterior">
           <ChevronLeft size={20} aria-hidden="true" />
         </button>
         <span className="board-controls__step" aria-live="polite" aria-atomic="true">
           {ply === 0 ? 'Inicio' : `${ply} / ${n}`}
         </span>
-        <button className="btn-icon" onClick={() => goTo(ply + 1)} disabled={!data || ply === n} aria-label="Jugada siguiente">
+        <button className="btn-icon" onClick={() => goTo(ply + 1)} disabled={!data || ply === n} aria-label="Jugada siguiente" title="Jugada siguiente">
           <ChevronRight size={20} aria-hidden="true" />
         </button>
-        <button className="btn-icon" onClick={() => goTo(n)} disabled={!data || ply === n} aria-label="Al final">
+        <button className="btn-icon" onClick={() => goTo(n)} disabled={!data || ply === n} aria-label="Al final" title="Al final">
           <ChevronsRight size={18} aria-hidden="true" />
         </button>
         <button className="btn-icon" onClick={() => setOrientation(o => (o === 'w' ? 'b' : 'w'))}

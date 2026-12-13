@@ -1,12 +1,17 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { APP_NAME } from './src/brand'
 
 // Backend al que Vite reenvía /api en desarrollo
 const BACKEND_URL = process.env.BACKEND_URL ?? 'http://localhost:3000'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    // El <title> de index.html sale del mismo APP_NAME que usa la app
+    { name: 'app-name', transformIndexHtml: (html) => html.replaceAll('%APP_NAME%', APP_NAME) },
+  ],
   server: {
     port: 5173,
     strictPort: true, // el túnel apunta a este puerto: si está ocupado, mejor fallar
