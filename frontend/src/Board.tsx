@@ -11,8 +11,16 @@
 //  - Premoves (con `premoveColor`): mientras juega el rival, dejás preparada
 //    una jugada; apenas te toca, se juega sola si es legal (si no, se borra).
 //
+// Y para jugar sin mouse (lo heredan todas las vistas):
+//  - Una grilla accesible (role="grid") encima del tablero, con las 64
+//    casillas enfocables y una sola en el orden de Tab (roving tabindex).
+//    Las flechas siguen la orientación; Enter o Espacio eligen y mueven con
+//    la misma lógica de tocar para mover; Escape cancela.
+//  - El tablero se registra en boardControl.ts: el campo de jugada (MoveInput)
+//    y los atajos de teclado hablan con él.
+//
 // Las reglas las decide quien lo usa: `onMove` devuelve si la jugada se aceptó.
-import React, { useState, useMemo, useCallback, useEffect, useRef, memo } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef, useId, memo } from 'react';
 import { Chessboard } from 'react-chessboard';
 import { TouchBackend } from 'react-dnd-touch-backend';
 import { Chess, type Square, type PieceSymbol } from 'chess.js';
@@ -20,6 +28,10 @@ import type { Color } from './api';
 import CapturedRow from './CapturedPieces';
 import { playMoveSound, soundForTransition } from './sounds';
 import { useBoardTheme, type BoardTheme } from './boardThemes';
+import { announce } from './announce';
+import { registerBoard, type BoardHandle, type PlayResult } from './boardControl';
+import { parseMoveInput, type MoveCandidate, type NotationResult } from './notation';
+import { describePosition, pieceName, selectionText, squareLabel } from './speakMove';
 
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
 export type BoardArrow = [Square, Square, string?];
@@ -47,6 +59,8 @@ export interface BoardProps {
   premoveColor?: Color | null;
   /** Tema fijo (p.ej. una vista previa). Sin esto, el tema elegido por el usuario. */
   theme?: BoardTheme;
+  /** Solo decorativo (vista previa): sin grilla accesible ni teclado. */
+  decorative?: boolean;
 }
 
 const BOARD_STYLE  = { borderRadius: '8px' };
@@ -64,6 +78,7 @@ function themeStyles(t: BoardTheme) {
     lastMove: { background: t.lastMove } as React.CSSProperties,
     selected: { background: t.selected } as React.CSSProperties,
     check: { background: `radial-gradient(circle, ${t.check} 0%, ${t.check} 30%, transparent 75%)` } as React.CSSProperties,
+    focus: { '--board-focus': t.focus, '--board-focus-inner': t.focusInner } as React.CSSProperties,
   };
 }
 const MOVE_DOT_STYLE: React.CSSProperties = {
@@ -111,6 +126,16 @@ interface Pending { from: Square; to: Square; color: Color; }
 const FILES = 'abcdefgh';
 const sq = (f: number, r: number) => (f >= 0 && f < 8 && r >= 0 && r < 8 ? (FILES[f] + (r + 1)) as Square : null);
 
+/** Casilla en la fila/columna visual (0 = arriba/izquierda) según la orientación. */
+const squareAt = (row: number, col: number, orientation: Color): Square =>
+  (orientation === 'w' ? FILES[col] + (8 - row) : FILES[7 - col] + (row + 1)) as Square;
+/** Fila/columna visual de una casilla. */
+const visualOf = (s: Square, orientation: Color): [number, number] => {
+  const f = FILES.indexOf(s[0]);
+  const r = Number(s[1]) - 1;
+  return orientation === 'w' ? [7 - r, f] : [r, 7 - f];
+};
+
 /**
  * Casillas a las que podría ir una pieza en un premove. Como en lichess, se
  * ignoran las demás piezas (la posición va a cambiar): solo la geometría. La
@@ -148,15 +173,37 @@ function premoveTargets(game: Chess, from: Square): Square[] {
   return out;
 }
 
+const PIECES_PLURAL: Record<PieceSymbol, string> = {
+  p: 'peones', n: 'caballos', b: 'alfiles', r: 'torres', q: 'damas', k: 'reyes',
+};
+const NUMBER_WORD = ['', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho'];
+
+/** Por qué no se pudo jugar lo que se escribió, en palabras. */
+function notationError(r: Exclude<NotationResult, { ok: true }>, text: string): string {
+  switch (r.code) {
+    case 'empty': return 'Escribí una jugada, por ejemplo Nf3, Cf3 o g1f3.';
+    case 'syntax': return `No entiendo «${text.trim()}». Probá con Nf3, Cf3, e4, exd5, g1f3 u O-O.`;
+    case 'ambiguous':
+      return `Hay ${NUMBER_WORD[r.options.length] ?? r.options.length} ${PIECES_PLURAL[r.piece]} que pueden ir a ${r.to}: escribí ${r.options.slice(0, -1).join(', ')} o ${r.options[r.options.length - 1]}.`;
+    case 'no-move':
+      if (!r.to) return 'No se puede enrocar de ese lado ahora.';
+      if (!r.piece) return `${text.trim()} no es una jugada legal en esta posición.`;
+      return `${r.piece === 'r' || r.piece === 'q' ? 'Ninguna' : 'Ningún'} ${pieceName(r.piece)} puede ir a ${r.to}.`;
+  }
+}
+
 const Board: React.FC<BoardProps> = ({
   fen, orientation, movable, onMove, arrows, squareStyles, lastMove,
   animationDuration = 200, dimmed = false, showCaptures = true, premoveColor = null, theme,
+  decorative = false,
 }) => {
   const [userTheme] = useBoardTheme();
   const ts = useMemo(() => themeStyles(theme ?? userTheme), [theme, userTheme]);
   const game = useMemo(() => new Chess(fen), [fen]);
   const turn = game.turn();
   const pickerRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const helpId = useId();
 
   // La selección y la coronación pendiente se guardan junto con la posición
   // en la que se hicieron: si cambia la posición (o quién puede mover), se
@@ -189,12 +236,14 @@ const Board: React.FC<BoardProps> = ({
     } catch { return null; }
   }, [premoveColor, premoveState, fen]);
 
-  const legalTargets = useMemo(() => {
-    if (!selected) return [];
-    const p = game.get(selected);
-    if (p && canPremove(p.color)) return premoveTargets(game, selected).map(to => ({ to, captured: undefined }));
-    return game.moves({ square: selected, verbose: true });
-  }, [game, selected, canPremove]);
+  /** Destinos de la pieza en `square` (los del premove, si es un premove). */
+  const targetsOf = useCallback((square: Square): { to: Square; captured?: string }[] => {
+    const p = game.get(square);
+    if (p && canPremove(p.color)) return premoveTargets(game, square).map(to => ({ to, captured: undefined }));
+    return game.moves({ square, verbose: true });
+  }, [game, canPremove]);
+
+  const legalTargets = useMemo(() => (selected ? targetsOf(selected) : []), [selected, targetsOf]);
 
   /** Intenta la jugada. Si es coronación, primero pide la pieza. */
   const attempt = useCallback((from: Square, to: Square): boolean => {
@@ -248,16 +297,40 @@ const Board: React.FC<BoardProps> = ({
     const p = pending;
     setPending(null);
     if (p && piece) placedRef.current = !!onMove?.(p.from, p.to, piece);
+    else if (p) announce('Coronación cancelada.');
   }, [pending, onMove, setPending]);
 
-  // Teclado en el selector: Escape cancela, foco inicial en la dama
+  // Selector de coronación: foco en la dama y, al cerrarlo, de vuelta adonde
+  // estaba (la grilla o el campo de jugada). Escape cancela.
   useEffect(() => {
     if (!pending) return;
+    const prev = document.activeElement as HTMLElement | null;
     pickerRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') choosePromotion(null); };
     document.addEventListener('keydown', h);
-    return () => document.removeEventListener('keydown', h);
+    return () => {
+      document.removeEventListener('keydown', h);
+      if (prev && document.contains(prev) && prev.closest('.board-grid, [data-move-input]')) prev.focus();
+    };
   }, [pending, choosePromotion]);
+
+  /** Teclado dentro del selector: Tab no sale, las flechas recorren las piezas. */
+  const onPickerKeyDown = useCallback((e: React.KeyboardEvent) => {
+    const buttons = Array.from(pickerRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+    if (buttons.length === 0) return;
+    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const options = buttons.slice(0, PROMOTION_CHOICES.length);
+    const oi = options.indexOf(document.activeElement as HTMLButtonElement);
+    let next: HTMLButtonElement | undefined;
+    if (e.key === 'Tab') next = buttons[(i + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length];
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = options[(oi + 1) % options.length];
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = options[(oi - 1 + options.length) % options.length];
+    else if (e.key === 'Home') next = options[0];
+    else if (e.key === 'End') next = options[options.length - 1];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+  }, []);
 
   const onPieceDrop = useCallback((from: Square, to: Square): boolean => {
     const ok = attempt(from, to);
@@ -379,8 +452,161 @@ const Board: React.FC<BoardProps> = ({
     setPremove(null);
   }, [selected, setSelected]);
 
+  // ─── Teclado: la grilla accesible ──────────────────────────────────────────
+  // Casilla con tabindex=0 (la única de la grilla en el orden de Tab). Arranca
+  // en el peón de rey propio.
+  const [focusSq, setFocusSq] = useState<Square>(orientation === 'b' ? 'e7' : 'e2');
+  const focusCell = useCallback((s: Square) => {
+    setFocusSq(s);
+    gridRef.current?.querySelector<HTMLElement>(`[data-square="${s}"]`)?.focus();
+  }, []);
+
+  /** Por qué no se puede mover ahora (para el teclado y el campo de jugada). */
+  const lockedReason = useCallback((): string => {
+    if (!onMove) return 'Este tablero es solo para mirar.';
+    if (game.isGameOver()) return 'La partida terminó.';
+    if (dimmed) return 'Esperá: el rival está pensando.';
+    if (movable === null) return 'Ahora no podés mover.';
+    return 'No es tu turno.';
+  }, [onMove, game, dimmed, movable]);
+
+  /** Enter o Espacio sobre una casilla: la misma lógica que tocarla. */
+  const activate = useCallback((square: Square) => {
+    if (pending) return;
+    if (selected && legalTargets.some(m => m.to === square)) {
+      const mover = game.get(selected);
+      const from = selected;
+      if (mover && canPremove(mover.color)) {
+        attempt(from, square);
+        announce(`Premove cargado: ${pieceName(mover.type)} de ${from} a ${square}.`);
+        return;
+      }
+      const ok = attempt(from, square);
+      if (!ok && isPromotionMove(game, from, square)) announce('Elegí la pieza para coronar.');
+      return;
+    }
+    const piece = game.get(square);
+    if (piece && (canMoveColor(piece.color) || canPremove(piece.color))) {
+      if (square === selected) { setSelected(null); announce('Selección cancelada.'); return; }
+      setSelected(square);
+      const seen = new Set<string>();
+      const targets = targetsOf(square)
+        .filter(m => !seen.has(m.to) && seen.add(m.to))
+        .map(m => (m.captured ? `${m.to} (captura)` : m.to));
+      announce(selectionText(piece.type, square, targets));
+      return;
+    }
+    if (selected) { setSelected(null); announce('Selección cancelada.'); return; }
+    if (piece) announce(canMoveColor(piece.color === 'w' ? 'b' : 'w') ? 'Esa pieza es del rival.' : lockedReason());
+  }, [pending, selected, legalTargets, game, canPremove, attempt, canMoveColor, setSelected, targetsOf, lockedReason]);
+
+  const onGridKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.altKey || e.metaKey) return;
+    const [row, col] = visualOf(focusSq, orientation);
+    let next: [number, number] | null = null;
+    switch (e.key) {
+      case 'ArrowUp': next = [row - 1, col]; break;
+      case 'ArrowDown': next = [row + 1, col]; break;
+      case 'ArrowLeft': next = [row, col - 1]; break;
+      case 'ArrowRight': next = [row, col + 1]; break;
+      case 'Home': next = e.ctrlKey ? [0, 0] : [row, 0]; break;
+      case 'End': next = e.ctrlKey ? [7, 7] : [row, 7]; break;
+      case 'PageUp': next = [0, col]; break;
+      case 'PageDown': next = [7, col]; break;
+      case 'Enter': case ' ':
+        e.preventDefault();
+        activate(focusSq);
+        return;
+      case 'Escape':
+        if (selected || premove) {
+          e.preventDefault();
+          e.stopPropagation();
+          setSelected(null);
+          setPremove(null);
+          announce(premove ? 'Premove borrado.' : 'Selección cancelada.');
+        }
+        return;
+      default: return;
+    }
+    e.preventDefault();
+    const [r, c] = [Math.max(0, Math.min(7, next[0])), Math.max(0, Math.min(7, next[1]))];
+    focusCell(squareAt(r, c, orientation));
+  }, [focusSq, orientation, activate, selected, premove, setSelected, focusCell]);
+
+  const targetSet = useMemo(() => new Set(legalTargets.map(m => m.to)), [legalTargets]);
+  const cells = useMemo(() => Array.from({ length: 8 }, (_, row) =>
+    Array.from({ length: 8 }, (_, col) => {
+      const s = squareAt(row, col, orientation);
+      const shown = pending && s === pending.to ? { type: 'p' as PieceSymbol, color: pending.color }
+        : pending && s === pending.from ? null : game.get(s) ?? null;
+      return {
+        square: s,
+        label: squareLabel(s, {
+          piece: shown ? { type: shown.type, color: shown.color } : null,
+          selected: s === selected, check: s === checkSquare, target: targetSet.has(s),
+          premove: !!premove && (s === premove.from || s === premove.to),
+        }),
+      };
+    })), [orientation, game, pending, selected, checkSquare, targetSet, premove]);
+
+  // ─── Registro para el campo de jugada y los atajos ─────────────────────────
+  /** Juega una jugada escrita, con las mismas reglas que el tablero. */
+  const play = useCallback((text: string): PlayResult => {
+    if (pending) return { ok: false, error: 'Primero elegí la pieza para coronar.' };
+    if (!onMove || game.isGameOver()) return { ok: false, error: lockedReason() };
+    let candidates: MoveCandidate[];
+    let premoving = false;
+    if (canMoveColor(turn)) {
+      candidates = game.moves({ verbose: true }).map(m => ({
+        from: m.from, to: m.to, piece: m.piece, promotion: m.promotion as PromotionPiece | undefined,
+        san: m.san, flags: m.flags,
+      }));
+    } else if (premoveColor && canPremove(premoveColor)) {
+      premoving = true;
+      candidates = [];
+      for (const row of game.board()) for (const cell of row) {
+        if (!cell || cell.color !== premoveColor) continue;
+        for (const to of premoveTargets(game, cell.square)) {
+          candidates.push({ from: cell.square, to, piece: cell.type });
+        }
+      }
+    } else {
+      return { ok: false, error: lockedReason() };
+    }
+    const r = parseMoveInput(text, candidates, 'es');
+    if (!r.ok) return { ok: false, error: notationError(r, text) };
+    const from = r.from as Square;
+    const to = r.to as Square;
+    setSelected(null);
+    if (premoving) {
+      setPremove({ from, to, after: game.fen() });
+      return { ok: true, message: `Premove cargado: ${pieceName(game.get(from)!.type)} de ${from} a ${to}.` };
+    }
+    if (r.needsPromotion) {
+      setPending({ from, to, color: game.get(from)!.color });
+      return { ok: true, message: 'Elegí la pieza para coronar.' };
+    }
+    return onMove(from, to, r.promotion) ? { ok: true } : { ok: false, error: 'La jugada no se aceptó.' };
+  }, [pending, onMove, game, lockedReason, canMoveColor, turn, premoveColor, canPremove, setSelected, setPending]);
+
+  // Un objeto estable registrado una sola vez; lee lo último por un ref
+  const latest = useRef({ play, fen, interactive: !!onMove, focus: () => {} });
+  useEffect(() => {
+    latest.current = { play, fen, interactive: !!onMove, focus: () => focusCell(focusSq) };
+  }, [play, fen, onMove, focusCell, focusSq]);
+  useEffect(() => {
+    if (decorative) return;
+    const handle: BoardHandle = {
+      get interactive() { return latest.current.interactive; },
+      focus: () => latest.current.focus(),
+      describe: () => describePosition(latest.current.fen),
+      play: (text: string) => latest.current.play(text),
+    };
+    return registerBoard(handle);
+  }, [decorative]);
+
   const board = (
-    <div className={`board-wrapper${dimmed ? ' board-wrapper--dimmed' : ''}`}
+    <div className={`board-wrapper${dimmed ? ' board-wrapper--dimmed' : ''}`} style={ts.focus}
       onMouseDownCapture={onMouseDownCapture} onContextMenuCapture={onContextMenuCapture}>
       <Chessboard
         position={displayPosition}
@@ -406,11 +632,33 @@ const Board: React.FC<BoardProps> = ({
         arePremovesAllowed={false}
       />
 
+      {/* Grilla accesible: encima del tablero, transparente al mouse y al dedo */}
+      {!decorative && (
+        <div ref={gridRef} className="board-grid" role="grid" aria-label="Tablero" data-fen={fen}
+          aria-describedby={helpId} onKeyDown={onGridKeyDown} inert={pending ? true : undefined}>
+          {cells.map((row, r) => (
+            <div key={r} role="row" className="board-grid__row">
+              {row.map(cell => (
+                <div key={cell.square} role="gridcell" data-square={cell.square}
+                  className="board-grid__cell" tabIndex={cell.square === focusSq ? 0 : -1}
+                  aria-label={cell.label} onFocus={() => setFocusSq(cell.square)} />
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+      {!decorative && (
+        <p id={helpId} className="sr-only">
+          Flechas para recorrer las casillas, Enter o Espacio para elegir una pieza y moverla, Escape para cancelar.
+        </p>
+      )}
+
       {pending && (
         <div className="promotion-overlay" onClick={() => choosePromotion(null)}
           onContextMenu={(e) => { e.preventDefault(); choosePromotion(null); }}>
           <div ref={pickerRef} className="promotion-picker" role="dialog" aria-modal="true"
-            aria-label="Elegí la pieza para coronar" onClick={(e) => e.stopPropagation()}>
+            aria-label="Elegí la pieza para coronar" onClick={(e) => e.stopPropagation()}
+            onKeyDown={onPickerKeyDown}>
             <p className="promotion-picker__title">Coronar</p>
             <div className="promotion-picker__options">
               {PROMOTION_CHOICES.map(({ piece, label, glyph }) => (

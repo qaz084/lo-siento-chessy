@@ -10,7 +10,9 @@ import React, {
 } from 'react';
 import { Chess, type Square, type PieceSymbol } from 'chess.js';
 import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
-import { Collapsible, ChatPanel } from './ui';
+import { Collapsible, ChatPanel, Announcer } from './ui';
+import MoveInput from './MoveInput';
+import KeyboardShortcuts from './KeyboardShortcuts';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import { roomFromUrl } from './onlineUrl';
 import { useSoundEnabled } from './sounds';
@@ -1114,7 +1116,8 @@ const App: React.FC = () => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       // No robar las flechas al escribir en el chat ni a un slider/radio enfocado
       const t = e.target as HTMLElement | null;
-      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="radiogroup"], [role="dialog"]')) return;
+      // Dentro de la grilla del tablero, las flechas mueven el foco entre casillas
+      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="radiogroup"], [role="dialog"], [role="grid"]')) return;
       const last = historyRef.current.length - 1;
       const target =
         e.key === 'ArrowLeft'  ? currentStepRef.current - 1 :
@@ -1682,6 +1685,7 @@ const App: React.FC = () => {
             <button onClick={resetGame} className="btn-icon btn-icon--danger btn-labeled" title="Empezar una partida nueva">
               <RotateCcw size={18} aria-hidden="true" /><span className="btn-labeled__text">Reiniciar</span>
             </button>
+            <MoveInput />
           </nav>
 
           <aside className="side-panel side-panel--play" aria-label="Panel del entrenador">
@@ -1761,6 +1765,8 @@ const App: React.FC = () => {
       </div>
 
       {view === 'play' && showExport && <ExportModal pgn={pgn} fen={fen} onClose={() => setShowExport(false)} />}
+      <KeyboardShortcuts />
+      <Announcer />
     </>
   );
 };

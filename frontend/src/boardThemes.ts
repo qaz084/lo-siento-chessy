@@ -18,6 +18,13 @@ export interface BoardTheme {
   lastMove: string;
   selected: string;
   check: string;
+  /**
+   * Foco del teclado en la grilla accesible: un aro de 3 px (`focus`) con un
+   * borde interior (`focusInner`) de luminancia opuesta, así uno de los dos
+   * contrasta ≥ 3:1 con cualquier casilla del tema (ver el test).
+   */
+  focus: string;
+  focusInner: string;
   /** Reservado para temas que se desbloquean (todavía sin lógica). */
   locked?: boolean;
 }
@@ -28,21 +35,25 @@ export const BOARD_THEMES: BoardTheme[] = [
     // La oscura, más clara que antes (#334155): las negras no se perdían
     light: '#b4c0d0', dark: '#5b6e8f',
     lastMove: 'rgba(201, 168, 76, 0.5)', selected: 'rgba(201, 168, 76, 0.7)', check: 'rgba(239, 68, 68, 0.9)',
+    focus: '#fde047', focusInner: '#0b1220',
   },
   {
     id: 'clasico', name: 'Clásico',
     light: '#eeeed2', dark: '#769656',
     lastMove: 'rgba(246, 246, 105, 0.6)', selected: 'rgba(186, 202, 68, 0.85)', check: 'rgba(239, 68, 68, 0.9)',
+    focus: '#1e3a8a', focusInner: '#ffffff',
   },
   {
     id: 'madera', name: 'Madera',
     light: '#f0d9b5', dark: '#b58863',
     lastMove: 'rgba(205, 210, 106, 0.6)', selected: 'rgba(170, 162, 58, 0.8)', check: 'rgba(220, 38, 38, 0.9)',
+    focus: '#1e3a8a', focusInner: '#ffffff',
   },
   {
     id: 'alto-contraste', name: 'Alto contraste',
     light: '#ffffff', dark: '#4b7399',
     lastMove: 'rgba(250, 204, 21, 0.75)', selected: 'rgba(34, 211, 238, 0.75)', check: 'rgba(220, 38, 38, 1)',
+    focus: '#000000', focusInner: '#facc15',
   },
 ];
 

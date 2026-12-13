@@ -9,6 +9,7 @@
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { Chess, type Square } from 'chess.js';
 import Board, { type PromotionPiece } from './Board';
+import MoveInput from './MoveInput';
 import {
   Puzzle as PuzzleIcon, Lightbulb, Eye, ChevronRight, Check, X, HelpCircle, Sparkles, TrendingUp, TrendingDown,
 } from 'lucide-react';
@@ -232,6 +233,7 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
         <span className="board-controls__step">
           <PuzzleIcon size={14} aria-hidden="true" /> Tu rating de puzzles: <strong>{progress.puzzleRating}</strong>
         </span>
+        <MoveInput />
       </nav>
 
       <aside className="study-picker" aria-label="Sobre el puzzle">

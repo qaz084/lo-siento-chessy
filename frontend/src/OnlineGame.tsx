@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Chess, type Square } from 'chess.js';
 import Board, { type PromotionPiece } from './Board';
+import MoveInput from './MoveInput';
 import {
   Link2, Copy, Check, Flag, Handshake, RotateCcw, LogOut, Users, Loader2,
   WifiOff, Circle, Plus, ClipboardCheck, Share2, Timer,
@@ -182,7 +183,7 @@ const Lobby: React.FC<{
     <section className="online-lobby" aria-label={joining ? 'Entrar a la partida' : 'Nueva partida en línea'}>
       {/* Decorativo: la posición inicial con el tema elegido */}
       <div className="online-lobby__preview" aria-hidden="true" inert>
-        <Board fen={START_FEN} orientation={color === 'b' ? 'b' : 'w'} movable={null} showCaptures={false} animationDuration={0} />
+        <Board fen={START_FEN} orientation={color === 'b' ? 'b' : 'w'} movable={null} showCaptures={false} animationDuration={0} decorative />
       </div>
       <div className="online-card">
         <h2 className="online-card__title">
@@ -501,6 +502,7 @@ const OnlineRoom: React.FC<{
         <button className="btn-icon" onClick={onLeave} aria-label="Salir de la partida" title="Salir">
           <LogOut size={17} aria-hidden="true" />
         </button>
+        <MoveInput />
       </nav>
 
       <aside className="side-panel" aria-label="Partida en línea">

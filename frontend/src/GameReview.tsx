@@ -13,6 +13,7 @@ import {
 import Board, { type BoardArrow } from './Board';
 import { openingAt } from './openingNames';
 import EvalBar from './EvalBar';
+import MoveInput from './MoveInput';
 import type { Color } from './api';
 import { formatScore } from './score';
 import {
@@ -210,7 +211,7 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const t = e.target as HTMLElement | null;
-      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="grid"]')) return;
       if (e.key === 'ArrowLeft') goTo(ply - 1);
       else if (e.key === 'ArrowRight') goTo(ply + 1);
       else if (e.key === 'Home') goTo(0);
@@ -374,6 +375,7 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
         <button className="btn-icon" onClick={onClose} aria-label="Cerrar la revisión" title="Volver">
           <X size={18} aria-hidden="true" />
         </button>
+        <MoveInput showInput={false} />
       </nav>
 
       <aside className="side-panel review-panel" aria-label="Revisión de la partida">

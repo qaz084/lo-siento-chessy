@@ -8,6 +8,7 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Chess, type Square } from 'chess.js';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
+import MoveInput from './MoveInput';
 import { Check, X, Lightbulb, Eye, ChevronRight, Repeat, Trophy, HelpCircle, CalendarClock } from 'lucide-react';
 import { OPENINGS } from './openings';
 import { lineOf, buildSteps, START_FEN, MAIN_LINE } from './openingLines';
@@ -273,6 +274,7 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
         <span className="board-controls__step">
           {cur ? `Repaso ${Math.min(idx + 1, queue.length)} / ${queue.length}` : 'Repaso'}
         </span>
+        <MoveInput />
       </nav>
       <aside className="study-picker" aria-label="Modo">
         <div className="opening-picker">{modeSwitch}</div>

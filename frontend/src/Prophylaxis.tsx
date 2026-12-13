@@ -14,6 +14,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Chess, type Square } from 'chess.js';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
+import MoveInput from './MoveInput';
 import {
   ShieldAlert, Lightbulb, RotateCcw, Check, X, Trophy, Lock, HelpCircle,
   ChevronRight, Eye, Swords, Target,
@@ -451,6 +452,7 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
           <X size={13} aria-hidden="true" /> {mistakes}
           <Lightbulb size={13} aria-hidden="true" /> {hints + (threatShown && hints === 0 ? 1 : 0)}
         </span>
+        <MoveInput />
       </nav>
 
       <aside className="study-picker" aria-label="Elegir nivel">

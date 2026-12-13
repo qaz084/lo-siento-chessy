@@ -12,6 +12,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Chess, type Square } from 'chess.js';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
+import MoveInput from './MoveInput';
 import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
   Eye, EyeOff, HelpCircle, AlertTriangle, RotateCcw, Lightbulb,
@@ -230,6 +231,8 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      // Dentro de la grilla del tablero (o de un diálogo) las flechas son de ella
+      if (el?.closest('[role="grid"], [role="dialog"]')) return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       const keys: Record<string, (n: number, max: number) => number> = {
         ArrowRight: (n, max) => Math.min(max, n + 1),
@@ -481,6 +484,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             <X size={13} aria-hidden="true" /> {mistakes}
             <Lightbulb size={13} aria-hidden="true" /> {hintsUsed}
           </span>
+          <MoveInput />
         </nav>
       ) : inVar && variation ? (
         <nav className="board-controls" aria-label="Navegar la variante">
@@ -496,6 +500,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           <button onClick={() => varGoTo(variation.cursor + 1)} disabled={variation.cursor === variation.moves.length} className="btn-icon" aria-label="Jugada siguiente de la variante" title="Jugada siguiente de la variante">
             <ChevronRight size={20} aria-hidden="true" />
           </button>
+          <MoveInput />
         </nav>
       ) : (
         <nav className="board-controls" aria-label="Navegar la apertura">
@@ -519,6 +524,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             title={showNext ? 'Ocultar próxima jugada' : 'Mostrar próxima jugada'}>
             {showNext ? <Eye size={17} aria-hidden="true" /> : <EyeOff size={17} aria-hidden="true" />}
           </button>
+          <MoveInput />
         </nav>
       )}
 

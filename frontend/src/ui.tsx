@@ -1,7 +1,76 @@
 // ─── Componentes compartidos por "Jugar" y "Aperturas" ───────────────────────
 import React, { useState, useEffect, useRef, useId } from 'react';
-import { ChevronDown, Loader2, Send } from 'lucide-react';
+import { ChevronDown, Loader2, Send, X } from 'lucide-react';
 import type { ChatMessage } from './api';
+import { announcements } from './announce';
+
+// ─── Announcer ────────────────────────────────────────────────────────────────
+// Las dos regiones aria-live de la app (montado una sola vez, en App). Los
+// mensajes llegan con announce()/useAnnounce() de announce.ts.
+export const Announcer: React.FC = () => {
+  const [list] = announcements.use();
+  return (
+    <div className="sr-only">
+      <div id="announcer-polite" aria-live="polite" aria-atomic="false" aria-relevant="additions">
+        {list.filter(m => m.politeness === 'polite').map(m => <p key={m.id}>{m.text}</p>)}
+      </div>
+      <div id="announcer-assertive" aria-live="assertive" aria-atomic="false" aria-relevant="additions">
+        {list.filter(m => m.politeness === 'assertive').map(m => <p key={m.id}>{m.text}</p>)}
+      </div>
+    </div>
+  );
+};
+
+// ─── Modal ────────────────────────────────────────────────────────────────────
+// Diálogo con el foco atrapado: Tab no sale, Escape cierra y el foco vuelve a
+// donde estaba al abrirlo.
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+export const Modal: React.FC<{
+  title: string; onClose: () => void; children: React.ReactNode;
+  className?: string; closeLabel?: string;
+}> = ({ title, onClose, children, className, closeLabel = 'Cerrar' }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const first = ref.current?.querySelector<HTMLElement>(FOCUSABLE);
+    (first ?? ref.current)?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); onCloseRef.current(); return; }
+      if (e.key !== 'Tab' || !ref.current) return;
+      const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+      if (items.length === 0) return;
+      const i = items.indexOf(document.activeElement as HTMLElement);
+      const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : (i === items.length - 1 ? 0 : i + 1);
+      e.preventDefault();
+      items[next].focus();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      if (prev && document.contains(prev)) prev.focus();
+    };
+  }, []);
+
+  return (
+    <div className="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={ref} className={`modal${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true"
+        aria-labelledby={titleId} tabIndex={-1}>
+        <div className="modal__header">
+          <h2 id={titleId} className="modal__title">{title}</h2>
+          <button className="modal__close" onClick={onClose} aria-label={closeLabel} title={closeLabel}>
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <div className="modal__body">{children}</div>
+      </div>
+    </div>
+  );
+};
 
 // ─── Collapsible ──────────────────────────────────────────────────────────────
 export const Collapsible: React.FC<{

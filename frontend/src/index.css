@@ -47,6 +47,7 @@
   --bottom-nav-h:    60px;
   --lobby-board:     min(440px, 36vw, calc(100dvh - var(--header-h) - 6rem));
   --presence-ring:   3px;
+  --focus-w:         3px; /* aro del foco en la grilla del tablero */
   --presence-anim:   300ms;
   --mood-neutral:    var(--border);
   --mood-contento:   #4ade80;
@@ -436,6 +437,59 @@ p, label, .chat-bubble__text, .panel-body {
 .board-wrapper--dimmed::after {
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(transparent, rgba(8, 15, 28, .15));
+}
+
+/* ─── GRILLA ACCESIBLE (teclado y lector de pantalla) ────────────────────── */
+/* Encima del tablero y transparente al mouse y al dedo: arrastrar y tocar
+   siguen yendo a react-chessboard. Solo se ve el foco del teclado. */
+.board-grid {
+  position: absolute; inset: 0; z-index: 4;
+  display: grid; grid-template-rows: repeat(8, minmax(0, 1fr));
+  pointer-events: none;
+}
+.board-grid__row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.board-grid__cell { outline: none; }
+/* Aro de 3 px del color del tema + borde interior opuesto: contrasta con
+   cualquier casilla (los colores salen de boardThemes.ts) */
+.board-grid__cell:focus-visible {
+  box-shadow:
+    inset 0 0 0 var(--focus-w) var(--board-focus, #fde047),
+    inset 0 0 0 calc(var(--focus-w) + 2px) var(--board-focus-inner, #0b1220);
+}
+
+/* ─── CAMPO DE JUGADA (debajo de los controles) ──────────────────────────── */
+.board-controls { flex-wrap: wrap; }
+.move-input {
+  flex-basis: 100%;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem;
+  justify-content: center;
+}
+@media (min-width: 860px) { .move-input { justify-content: flex-start; } }
+.move-input__field {
+  flex: 1 1 10rem; min-width: 0; max-width: 18rem; height: 40px;
+  padding: 0 .75rem; border-radius: var(--radius-md);
+  background: var(--bg-2); border: 1px solid var(--border); color: var(--text-0);
+  font-size: var(--fs-md);
+}
+.move-input__field::placeholder { color: var(--text-2); }
+.move-input__field[aria-invalid="true"] { border-color: var(--c-bad, var(--danger)); }
+.move-input__error {
+  flex-basis: 100%;
+  font-size: var(--fs-sm); color: var(--text-0);
+  padding: .35rem .6rem; border-radius: var(--radius-sm);
+  background: var(--danger-bg); border-left: 3px solid var(--c-bad, var(--danger));
+}
+
+/* ─── ATAJOS DE TECLADO ───────────────────────────────────────────────────── */
+.shortcuts { display: flex; flex-direction: column; gap: .5rem; }
+.shortcuts__row { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: .75rem; align-items: baseline; }
+.shortcuts dt { display: flex; flex-wrap: wrap; gap: .25rem; }
+.shortcuts dd { font-size: var(--fs-md); color: var(--text-1); }
+kbd {
+  display: inline-block; min-width: 1.6em; padding: .05rem .4rem;
+  border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--bg-3); color: var(--text-0);
+  font: 600 var(--fs-xs)/1.5 ui-monospace, 'Cascadia Code', Consolas, monospace; text-align: center;
 }
 
 /* ─── SELECTOR DE CORONACIÓN ──────────────────────────────────────────────── */

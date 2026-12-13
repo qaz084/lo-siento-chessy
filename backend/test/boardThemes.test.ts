@@ -20,6 +20,15 @@ for (const t of BOARD_THEMES) {
   });
 }
 
+for (const t of BOARD_THEMES) {
+  test(`tema ${t.id}: el foco del teclado se ve sobre las dos casillas (≥ ${MIN}:1)`, () => {
+    for (const square of [t.light, t.dark]) {
+      const best = Math.max(contrastRatio(t.focus, square), contrastRatio(t.focusInner, square));
+      assert.ok(best >= MIN, `${t.id}: foco sobre ${square} da ${best.toFixed(2)}:1`);
+    }
+  });
+}
+
 test('contrastRatio da los valores de referencia de WCAG', () => {
   assert.equal(contrastRatio('#000000', '#ffffff').toFixed(0), '21');
   assert.equal(contrastRatio('#777777', '#777777'), 1);
