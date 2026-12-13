@@ -35,6 +35,32 @@ export interface ReviewRequest {
   /** Color del usuario contra la computadora (para el coach); null = ambos bandos. */
   playerColor: Color | null;
   result: string | null;
+  /** Resultado para el usuario (contra la PC): define el tono del resumen. */
+  outcome?: 'win' | 'loss' | 'draw' | null;
+  /** Vueltas atrás: jugadas previas y las que se descartaron desde ahí. */
+  takebacks?: { base: string[]; moves: string[] }[];
+}
+
+/** Una jugada que el usuario hizo y después retiró (volviendo atrás). */
+export interface RetractedMove {
+  /** Línea completa en la que se jugó (hasta esa jugada, inclusive). */
+  line: string[];
+  move: ReviewedMove;
+}
+
+/**
+ * La partida "de verdad": precisión y conteos del bando del usuario sumando
+ * las jugadas que retiró. Volver atrás no borra un error.
+ */
+export function withRetracted(data: GameReviewData, color: Color | null, retracted: RetractedMove[]): GameReviewData {
+  if (!color || retracted.length === 0) return data;
+  const mine = data.moves.filter(m => m.color === color);
+  const n = mine.length + retracted.length;
+  const accuracy = { ...data.accuracy };
+  accuracy[color] = (data.accuracy[color] * mine.length + retracted.reduce((a, r) => a + r.move.accuracy, 0)) / Math.max(1, n);
+  const counts = { ...data.counts, [color]: { ...data.counts[color] } };
+  for (const r of retracted) counts[color][r.move.cls]++;
+  return { ...data, accuracy, counts };
 }
 
 interface ClassInfo {
@@ -222,21 +248,36 @@ export function moveComment(m: ReviewedMove, ply: number, ctx: CommentContext): 
 }
 
 /** Comentario general de la partida para la pantalla de resumen. */
-export function summaryComment(data: GameReviewData, playerColor: Color | null): string {
+export function summaryComment(
+  data: GameReviewData, playerColor: Color | null,
+  opts: { outcome?: 'win' | 'loss' | 'draw' | null; retracted?: RetractedMove[] } = {},
+): string {
+  const { outcome = null, retracted = [] } = opts;
   const sides: Color[] = playerColor ? [playerColor] : ['w', 'b'];
   const name = (c: Color) => (playerColor ? 'Vos' : c === 'w' ? 'Blancas' : 'Negras');
+  const myMoves = playerColor ? data.moves.filter(m => m.color === playerColor).length : 0;
   const parts = sides.map(c => {
     const acc = data.accuracy[c];
     const k = data.counts[c];
     const bad = k.blunder + k.mistake;
     const good = k.brilliant + k.great;
-    const tone = acc >= 90 ? 'una partida muy precisa' : acc >= 75 ? 'una partida sólida' : acc >= 60 ? 'una partida con altibajos' : 'una partida difícil';
-    let txt = `${name(c)}: ${tone} (${acc.toFixed(1)}% de precisión)`;
+    // El tono acompaña al resultado: una derrota no se festeja
+    const tone = outcome === 'loss'
+      ? (acc >= 75 ? 'buena precisión en general, pero con errores que costaron la partida' : acc >= 60 ? 'una partida con altibajos' : 'una partida difícil')
+      : acc >= 90 ? 'una partida muy precisa' : acc >= 75 ? 'una partida sólida' : acc >= 60 ? 'una partida con altibajos' : 'una partida difícil';
+    let txt = `${name(c)}: ${tone} (${acc.toFixed(1)}% de precisión${c === playerColor && retracted.length ? ', contando las jugadas que retiraste' : ''})`;
     if (good) txt += `, con ${good} jugada${good > 1 ? 's' : ''} destacada${good > 1 ? 's' : ''}`;
     if (bad) txt += `${good ? ' y' : ','} ${bad} error${bad > 1 ? 'es' : ''} para repasar`;
     return txt + '.';
   });
-  return `${parts.join(' ')} Empezá la revisión y te explico cada jugada.`;
+  const intro = outcome === 'win' ? 'Ganaste. '
+    : outcome === 'draw' ? 'Tablas. '
+    : outcome === 'loss' ? (myMoves < 10 ? 'Perdiste, y la partida duró muy poco: hay pocas jugadas para sacar conclusiones. ' : 'Perdiste esta partida: veamos dónde se escapó. ')
+    : '';
+  const badRetracted = retracted.filter(r => r.move.cls === 'blunder' || r.move.cls === 'mistake').length;
+  const tb = retracted.length === 0 ? ''
+    : ` Además retiraste ${retracted.length} jugada${retracted.length > 1 ? 's' : ''} volviendo atrás${badRetracted ? ` (${badRetracted} ${badRetracted > 1 ? 'eran errores' : 'era un error'})` : ''}: abajo las podés repasar.`;
+  return `${intro}${parts.join(' ')}${tb} Empezá la revisión y te explico cada jugada.`;
 }
 
 // ─── API ─────────────────────────────────────────────────────────────────────

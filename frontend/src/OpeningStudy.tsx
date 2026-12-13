@@ -16,7 +16,7 @@ import {
   BookOpen, Dumbbell, Check, X, Trophy, GitBranch, CornerUpLeft, Cpu, Loader2, Flag,
 } from 'lucide-react';
 import { OPENINGS, type Opening } from './openings';
-import { useProgress, openingMastery, recordOpeningMove, recordOpeningLineClean } from './progress';
+import { useProgress, openingMastery, recordOpeningMove, recordOpeningLine } from './progress';
 import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
 import { Collapsible, ChatPanel } from './ui';
 import { WIDE_QUERY, useMediaQuery } from './layout';
@@ -300,9 +300,11 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     recordOpeningMove(opening.id, step, false);
   }, [opening.id, step]);
 
-  // Línea completa sin errores ni pistas: suma a la racha y al desafío del día
-  const cleanFinish = finished && mistakes === 0 && hintsUsed === 0;
-  useEffect(() => { if (cleanFinish) recordOpeningLineClean(); }, [cleanFinish]);
+  // Línea completa: suma a la racha (y, sin errores ni pistas, al desafío del día).
+  // Errores y pistas ya no cambian una vez terminada: se registra una sola vez.
+  useEffect(() => {
+    if (finished) recordOpeningLine(mistakes === 0 && hintsUsed === 0);
+  }, [finished, mistakes, hintsUsed]);
 
   // ─── Chat con el coach ─────────────────────────────────────────────────────
   const ask = useCallback(async (raw: string) => {

@@ -25,7 +25,7 @@ import { DIFFICULTY_LABELS } from './levels';
 import Home, { type PlaySetup } from './Home';
 import {
   loadSavedGame, saveGame, loadCoachId, saveCoachId, recordGame, useProgress,
-  type SavedGame, type GameRecord, type GameResult,
+  type SavedGame, type GameRecord, type GameResult, type Takeback,
 } from './progress';
 
 // Las otras secciones se cargan recién cuando se abren (bundle inicial más chico)
@@ -188,7 +188,7 @@ const VsComputerPanel: React.FC<{
   onLevelChange: (l: number) => void; isComputerTurn: boolean; gameOver: string | null;
   playerColor: Color; onColorChange: (c: Color) => void; coachLabel: string;
   timeControlId: string; onTimeControlChange: (id: string) => void;
-  /** Partida con reloj en curso: no se cambia el reloj ni el color. */
+  /** Partida en curso (ya jugaste): no se cambia nivel, color ni reloj. */
   locked: boolean;
   /** Partida en curso sin ayudas (suma al ELO estimado). */
   rated: boolean;
@@ -196,9 +196,11 @@ const VsComputerPanel: React.FC<{
   onResign: () => void;
   /** La partida recién terminada, ya registrada en el historial. */
   lastRecord: GameRecord | null;
+  /** Mirando una jugada anterior de una partida puntuable en curso. */
+  viewingPast: boolean;
 }> = ({
   enabled, level, onToggle, onLevelChange, isComputerTurn, gameOver, playerColor, onColorChange, coachLabel,
-  timeControlId, onTimeControlChange, locked, rated, canResign, onResign, lastRecord,
+  timeControlId, onTimeControlChange, locked, rated, canResign, onResign, lastRecord, viewingPast,
 }) => {
   const progress = useProgress();
   const clockId = useId();
@@ -223,11 +225,16 @@ const VsComputerPanel: React.FC<{
             ? <>Puntuable · tu ELO estimado: <strong>{progress.rating}</strong></>
             : 'Con ayudas (flechas o volver atrás): no suma al ELO'}
         </p>
+        {viewingPast && (
+          <p className="rewind-note" role="status">
+            Estás mirando una jugada anterior. Si jugás desde acá, la partida deja de ser puntuable.
+          </p>
+        )}
         <div className="vs-computer-panel__level-row">
           <label className="vs-computer-panel__level-label">
             Nivel: <strong>{DIFFICULTY_LABELS[level]}</strong>
           </label>
-          <input type="range" min={1} max={8} step={1} value={level}
+          <input type="range" min={1} max={8} step={1} value={level} disabled={locked}
             onChange={e => onLevelChange(parseInt(e.target.value))}
             className="vs-computer-panel__slider"
             aria-label={`Nivel de dificultad: ${DIFFICULTY_LABELS[level]}`} />
@@ -258,8 +265,8 @@ const VsComputerPanel: React.FC<{
         </div>
         <p className="time-control__hint">
           {locked
-            ? 'Partida con reloj en curso: para cambiar el reloj o el color, reiniciá la partida.'
-            : 'Cambiar el reloj empieza una partida nueva.'}
+            ? 'Partida en curso: el nivel, el color y el reloj quedan fijos hasta que termine.'
+            : 'Cambiar el reloj empieza una partida nueva. Al hacer tu primera jugada, el nivel, el color y el reloj quedan fijos.'}
         </p>
         {isComputerTurn && !gameOver && (
           <div className="vs-computer-panel__thinking" role="status">
@@ -486,6 +493,8 @@ const App: React.FC = () => {
   const markAssisted = useCallback(() => { assistedRef.current = true; setAssisted(true); }, []);
   // Ya quedó en el historial (no registrar dos veces la misma partida)
   const recordedRef                         = useRef(saved?.recorded ?? false);
+  // Cada vuelta atrás: jugadas previas y las descartadas (para la revisión)
+  const takebacksRef                        = useRef<Takeback[]>(saved?.takebacks ?? []);
   // Nivel más bajo que usó la PC en esta partida (cambiar a un nivel fácil al
   // final no cuenta como victoria contra el difícil)
   const minLevelRef                         = useRef<number>(saved?.difficulty ?? 4);
@@ -558,6 +567,7 @@ const App: React.FC = () => {
       level: Math.min(minLevelRef.current, difficultyRef.current),
       playerColor: me, result, endText: text, moves: [...moves],
       timeControlId: timeControlIdRef.current, rated: !assistedRef.current,
+      takebacks: takebacksRef.current.length ? [...takebacksRef.current] : undefined,
     }));
   }, []);
 
@@ -737,8 +747,14 @@ const App: React.FC = () => {
     const newHist = [...historyRef.current.slice(0, step + 1), newFen];
     const newSans = [...sanHistoryRef.current.slice(0, step), san];
     const newStep = newHist.length - 1;
-    // Contra la PC, jugar desde una posición vieja es volver atrás
-    if (vsComputerRef.current && step < historyRef.current.length - 1) markAssisted();
+    // Contra la PC, jugar desde una posición vieja es volver atrás: se pierde
+    // lo puntuable, pero las jugadas descartadas quedan para la revisión
+    if (vsComputerRef.current && step < historyRef.current.length - 1) {
+      markAssisted();
+      takebacksRef.current = [...takebacksRef.current, {
+        base: sanHistoryRef.current.slice(0, step), moves: sanHistoryRef.current.slice(step),
+      }];
+    }
 
     boardVersionRef.current += 1;
     gameRef.current        = after;
@@ -852,6 +868,12 @@ const App: React.FC = () => {
       const copy = new Chess(before.fen());
       const move = copy.move({ from, to, promotion });
 
+      // Volver atrás en una partida puntuable: avisar ANTES de que deje de serlo
+      const rewinding = vsComputer && currentStepRef.current < historyRef.current.length - 1;
+      if (rewinding && !assistedRef.current && !window.confirm(
+        'Si jugás desde una posición anterior, esta partida deja de ser puntuable (no suma al ELO). ¿Seguro?',
+      )) return false;
+
       // Jugada tuya con las flechas prendidas: ya no es puntuable
       if (vsComputer && (showArrowsRef.current || showThreatsRef.current)) markAssisted();
       const { newFen, newSans, spent } = commitMove(copy, move.san);
@@ -961,16 +983,23 @@ const App: React.FC = () => {
 
   // ─── toggleVsComputer ───────────────────────────────────────────────────────
   const toggleVsComputer = useCallback(() => {
+    // Pasar a análisis libre a mitad de una partida puntuable: avisar antes
+    if (vsComputerRef.current && !assistedRef.current && sanHistoryRef.current.length > 0 && !gameOver
+      && !window.confirm('Si pasás a análisis libre, esta partida deja de ser puntuable (no suma al ELO). ¿Seguro?')) return;
     boardVersionRef.current += 1; // descarta un /move en vuelo
     computerMovingRef.current = false;
     // En análisis libre movés los dos bandos: esta partida ya no es puntuable
     if (sanHistoryRef.current.length > 0) markAssisted();
     setGameOver(null);
     setVsComputer(v => !v);
-  }, [markAssisted]);
+  }, [markAssisted, gameOver]);
 
   // Flechas de ayuda durante una partida contra la PC: deja de ser puntuable
   const setArrowHelp = (kind: 'own' | 'threat', on: boolean) => {
+    const ratedRunning = vsComputer && !gameOver && sanHistory.length > 0 && !assistedRef.current;
+    if (on && ratedRunning && !window.confirm(
+      'Si prendés las flechas de ayuda, esta partida deja de ser puntuable (no suma al ELO). ¿Seguro?',
+    )) return;
     if (kind === 'own') { showArrowsRef.current = on; setShowArrows(on); }
     else { showThreatsRef.current = on; setShowThreats(on); }
     if (on && vsComputer && !gameOver && sanHistory.length > 0) markAssisted();
@@ -1057,6 +1086,7 @@ const App: React.FC = () => {
     assistedRef.current = false;
     setAssisted(false);
     recordedRef.current = false;
+    takebacksRef.current = [];
     minLevelRef.current = difficultyRef.current;
     setLastRecord(null);
     // Si jugás con negras, el efecto "Turno de la PC" hace la primera jugada
@@ -1106,6 +1136,7 @@ const App: React.FC = () => {
     saveGame(sanHistory.length === 0 && !vsComputer ? null : {
       moves: sanHistory, step: currentStep, vsComputer, playerColor, difficulty,
       timeControlId, gameOver, assisted, recorded: recordedRef.current,
+      takebacks: takebacksRef.current,
     });
   }, [sanHistory, currentStep, vsComputer, playerColor, difficulty, timeControlId, gameOver, assisted]);
 
@@ -1138,6 +1169,8 @@ const App: React.FC = () => {
     openReview({
       moves: sanHistory, players, orientation,
       playerColor: vsComputer ? playerColor : null, result: gameOver,
+      outcome: vsComputer && gameOver ? lastRecord?.result ?? null : null,
+      takebacks: vsComputer ? takebacksRef.current : undefined,
     }, 'play');
   };
 
@@ -1148,6 +1181,7 @@ const App: React.FC = () => {
       moves: g.moves,
       players: { [g.playerColor]: 'Vos', [other]: `${coachInfo(g.coachId).label} (${DIFFICULTY_LABELS[g.level] ?? g.level})` } as Record<Color, string>,
       orientation: g.playerColor, playerColor: g.playerColor, result: g.endText,
+      outcome: g.result, takebacks: g.takebacks,
     }, 'home');
   };
 
@@ -1163,8 +1197,9 @@ const App: React.FC = () => {
       playerColor={playerColor} onColorChange={handleColorChange}
       coachLabel={coachInfo(coachId).label}
       timeControlId={timeControlId} onTimeControlChange={handleTimeControlChange}
-      locked={timedRunning}
+      locked={gameInProgress}
       rated={!assisted} canResign={gameInProgress} onResign={resign} lastRecord={lastRecord}
+      viewingPast={gameInProgress && !assisted && currentStep < history.length - 1}
     />
   );
 

@@ -13,7 +13,7 @@ import { COACH_LIST, coachInfo, type CoachId } from './coaches';
 import { DIFFICULTY_LABELS } from './levels';
 import { OPENINGS } from './openings';
 import {
-  useProgress, streakOf, dailyChallenge, suggestedLevel, openingMastery, LEVEL_RATING,
+  useProgress, streakOf, dailyChallenge, MIN_STREAK_MOVES, suggestedLevel, openingMastery, LEVEL_RATING,
   type GameRecord,
 } from './progress';
 
@@ -89,7 +89,10 @@ const Home: React.FC<Props> = ({
           <div>
             <p className="stat-card__value">{streak.days} {streak.days === 1 ? 'día' : 'días'}</p>
             <p className="stat-card__label">
-              {streak.activeToday ? 'Racha: hoy ya sumaste' : streak.days > 0 ? 'Racha: jugá hoy para no perderla' : 'Empezá tu racha hoy'}
+              {streak.activeToday ? 'Racha: hoy ya sumaste' : streak.days > 0 ? 'Racha: sumá hoy para no perderla' : 'Empezá tu racha hoy'}
+            </p>
+            <p className="stat-card__label stat-card__label--hint">
+              Suman: una partida de {MIN_STREAK_MOVES}+ jugadas, una línea de apertura completa o un ejercicio de profilaxis.
             </p>
           </div>
         </div>

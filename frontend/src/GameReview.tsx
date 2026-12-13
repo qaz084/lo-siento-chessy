@@ -8,7 +8,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { Chess, type Square } from 'chess.js';
 import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Lightbulb, Star,
-  ArrowRight, Loader2, X, RefreshCw, ArrowDownUp, AlertTriangle, BookOpen,
+  ArrowRight, Loader2, X, RefreshCw, ArrowDownUp, AlertTriangle, BookOpen, Undo2,
 } from 'lucide-react';
 import Board, { type BoardArrow } from './Board';
 import { openingAt } from './openingNames';
@@ -17,9 +17,12 @@ import type { Color } from './api';
 import { formatScore } from './score';
 import {
   CLASS_INFO, NOTABLE, SHOW_BEST, SUMMARY_ORDER, badgeImage, fetchMoveExplanation, fetchReview,
-  moveComment, summaryComment,
-  type GameReviewData, type MoveClass, type ReviewRequest, type ReviewedMove,
+  moveComment, summaryComment, withRetracted,
+  type GameReviewData, type MoveClass, type ReviewRequest, type ReviewedMove, type RetractedMove,
 } from './review';
+
+/** Número de jugada en notación: 12. Dxh7 / 12... Dxh7 */
+const moveLabel = (ply: number, san: string) => `${Math.floor(ply / 2) + 1}.${ply % 2 ? '..' : ''} ${san}`;
 
 interface Props {
   request: ReviewRequest;
@@ -93,7 +96,7 @@ const EvalGraph: React.FC<{
 
 // ─── Componente principal ────────────────────────────────────────────────────
 const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar, onClose }) => {
-  const { moves, players, playerColor, result } = request;
+  const { moves, players, playerColor, result, outcome = null, takebacks } = request;
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<'summary' | 'review'>('summary');
@@ -116,12 +119,50 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
 
   const retry = () => { setLoad({ status: 'loading' }); setAttempt(a => a + 1); };
 
+  // ─── Jugadas retiradas: volver atrás no borra lo que pasó ──────────────────
+  // Cada línea descartada se analiza aparte (de a una, para no saturar al
+  // motor) y sus jugadas del usuario se suman a la precisión y a los errores.
+  const [retracted, setRetracted] = useState<RetractedMove[]>([]);
+  const [retractedView, setRetractedView] = useState<number | null>(null);
+  useEffect(() => {
+    if (!takebacks?.length) return;
+    const ctrl = new AbortController();
+    (async () => {
+      const found: RetractedMove[] = [];
+      for (const tb of takebacks) {
+        const line = [...tb.base, ...tb.moves];
+        try {
+          const rev = await fetchReview(line, ctrl.signal);
+          tb.moves.forEach((_, i) => {
+            const ply = tb.base.length + i;
+            const m = rev.moves[ply];
+            if (m && (!playerColor || m.color === playerColor)) found.push({ line: line.slice(0, ply + 1), move: m });
+          });
+        } catch (err) {
+          if ((err as Error)?.name === 'AbortError') return;
+          // Si una línea no se pudo analizar, se muestran las demás
+        }
+      }
+      setRetracted(found);
+    })();
+    return () => ctrl.abort();
+  }, [takebacks, playerColor]);
+
   const fens = useMemo(() => {
     const g = new Chess();
     return [g.fen(), ...moves.map(s => { g.move(s); return g.fen(); })];
   }, [moves]);
 
   const data = load.status === 'done' ? load.data : null;
+  // La partida "de verdad" (con las jugadas retiradas) para el resumen
+  const shown = useMemo(() => (data ? withRetracted(data, playerColor, retracted) : null), [data, playerColor, retracted]);
+  // Jugada retirada que se está mirando: posición antes y después
+  const rView = retractedView !== null ? retracted[retractedView] ?? null : null;
+  const rFens = useMemo(() => {
+    if (!rView) return null;
+    const g = new Chess();
+    return [g.fen(), ...rView.line.map(san => { g.move(san); return g.fen(); })];
+  }, [rView]);
   const n = moves.length;
   const move: ReviewedMove | null = data && ply > 0 ? data.moves[ply - 1] : null;
   const canShowBest = !!move?.best && SHOW_BEST.has(move.cls) && move.best.uci !== move.uci;
@@ -148,6 +189,7 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
     !!data && p > 0 && NOTABLE.has(data.moves[p - 1].cls), [data]);
 
   const goTo = useCallback((p: number) => {
+    setRetractedView(null);
     const next = Math.max(0, Math.min(n, p));
     setPly(next);
     setShowBest(false);
@@ -203,7 +245,7 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
     } catch { return null; }
   }, [showBest, canShowBest, move, fens, ply]);
 
-  const boardFen = bestPreview?.fen ?? fens[ply];
+  const boardFen = rFens ? rFens[rFens.length - 1] : bestPreview?.fen ?? fens[ply];
 
   const squareStyles = useMemo(() => {
     const styles: Record<string, React.CSSProperties> = {};
@@ -215,18 +257,24 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
         backgroundSize: '38%', backgroundPosition: 'top 3% right 3%', backgroundRepeat: 'no-repeat',
       };
     };
-    if (bestPreview) mark(bestPreview.from, bestPreview.to, 'best');
+    if (rView) { const { from, to } = uciParts(rView.move.uci); mark(from, to, rView.move.cls); }
+    else if (bestPreview) mark(bestPreview.from, bestPreview.to, 'best');
     else if (move) { const { from, to } = uciParts(move.uci); mark(from, to, move.cls); }
     return styles;
-  }, [bestPreview, move]);
+  }, [bestPreview, move, rView]);
 
   const arrows = useMemo<BoardArrow[]>(() => {
+    if (rView) {
+      if (!rView.move.best || rView.move.best.uci === rView.move.uci) return [];
+      const { from, to } = uciParts(rView.move.best.uci);
+      return [[from, to, BEST_ARROW]];
+    }
     if (bestPreview || !canShowBest || !move?.best || phase !== 'review') return [];
     const { from, to } = uciParts(move.best.uci);
     return [[from, to, BEST_ARROW]];
-  }, [bestPreview, canShowBest, move, phase]);
+  }, [bestPreview, canShowBest, move, phase, rView]);
 
-  const evalNow = bestPreview && move?.best ? move.best.score : data?.positions[ply]?.eval ?? '0.0';
+  const evalNow = rView ? (rView.move.best?.score ?? '0.0') : bestPreview && move?.best ? move.best.score : data?.positions[ply]?.eval ?? '0.0';
 
   // ─── Panel ──────────────────────────────────────────────────────────────────
   const expl = explanations[ply];
@@ -240,8 +288,23 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
         <button className="btn-secondary" onClick={retry}><RefreshCw size={13} aria-hidden="true" /> Reintentar</button>
       </>
     );
+  } else if (rView && rFens) {
+    const rPly = rView.line.length - 1;
+    bubble = (
+      <>
+        <div className="review-bubble__head">
+          <ClassBadge cls={rView.move.cls} size="md" />
+          <span className="review-bubble__title">Retiraste {moveLabel(rPly, rView.move.san)}: {CLASS_INFO[rView.move.cls].phrase}</span>
+        </div>
+        <p className="review-bubble__text">
+          {moveComment(rView.move, rPly, { sans: rView.line, fens: rFens, prev: null })}
+          {' '}Volviste atrás y la cambiaste, pero en una partida real esta jugada ya estaba hecha.
+        </p>
+        <button className="btn-secondary" onClick={() => setRetractedView(null)}>Volver al resumen</button>
+      </>
+    );
   } else if (phase === 'summary') {
-    bubble = <p className="review-bubble__text">{summaryComment(load.data, playerColor)}</p>;
+    bubble = <p className="review-bubble__text">{summaryComment(shown ?? load.data, playerColor, { outcome, retracted })}</p>;
   } else if (!move) {
     bubble = <p className="review-bubble__text">Posición inicial. Avanzá con <strong>Siguiente</strong> o con las flechas del teclado.</p>;
   } else {
@@ -364,20 +427,40 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
               <tbody>
                 <tr className="review-summary__accuracy">
                   <th scope="row">Precisión</th>
-                  <td><span className="accuracy-box accuracy-box--w">{data.accuracy.w.toFixed(1)}</span></td>
+                  <td><span className="accuracy-box accuracy-box--w">{(shown ?? data).accuracy.w.toFixed(1)}</span></td>
                   <td />
-                  <td><span className="accuracy-box accuracy-box--b">{data.accuracy.b.toFixed(1)}</span></td>
+                  <td><span className="accuracy-box accuracy-box--b">{(shown ?? data).accuracy.b.toFixed(1)}</span></td>
                 </tr>
                 {SUMMARY_ORDER.map(cls => (
                   <tr key={cls}>
                     <th scope="row">{CLASS_INFO[cls].name}</th>
-                    <td style={{ color: CLASS_INFO[cls].color }}>{data.counts.w[cls]}</td>
+                    <td style={{ color: CLASS_INFO[cls].color }}>{(shown ?? data).counts.w[cls]}</td>
                     <td><ClassBadge cls={cls} /></td>
-                    <td style={{ color: CLASS_INFO[cls].color }}>{data.counts.b[cls]}</td>
+                    <td style={{ color: CLASS_INFO[cls].color }}>{(shown ?? data).counts.b[cls]}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {retracted.length > 0 && (
+              <div className="retracted">
+                <p className="retracted__title"><Undo2 size={14} aria-hidden="true" /> Jugadas que retiraste</p>
+                <ul className="retracted__list">
+                  {retracted.map((r, i) => (
+                    <li key={i}>
+                      <button className={`retracted__item${retractedView === i ? ' retracted__item--active' : ''}`}
+                        onClick={() => setRetractedView(i)}>
+                        <ClassBadge cls={r.move.cls} />
+                        <span className="retracted__san">{moveLabel(r.line.length - 1, r.move.san)}</span>
+                        <span className="retracted__cls" style={{ color: CLASS_INFO[r.move.cls].color }}>{CLASS_INFO[r.move.cls].name}</span>
+                        {r.move.best && r.move.best.uci !== r.move.uci && (
+                          <span className="retracted__best">mejor: {r.move.best.san}</span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <button className="btn-primary review-start" onClick={startReview}>Empezar revisión</button>
           </>
         )}

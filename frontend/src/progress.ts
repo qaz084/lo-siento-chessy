@@ -27,10 +27,29 @@ export interface GameRecord {
   /** Puntuable: sin flechas de ayuda ni volver atrás. */
   rated: boolean;
   ratingDelta: number;
+  /** Jugadas que volviste atrás (la historia real, para la revisión). */
+  takebacks?: Takeback[];
 }
+
+/** Una vuelta atrás: las jugadas previas y las que se descartaron desde ahí. */
+export interface Takeback {
+  base: string[];
+  moves: string[];
+}
+
+/** Jugadas propias mínimas para que una partida cuente para la racha y los desafíos. */
+export const MIN_STREAK_MOVES = 10;
+export const ownMoveCount = (moves: number, color: Color) =>
+  color === 'w' ? Math.ceil(moves / 2) : Math.floor(moves / 2);
 
 interface DayStats {
   games: number;
+  /** Partidas con al menos MIN_STREAK_MOVES jugadas tuyas (las que suman a la racha). */
+  longGames?: number;
+  /** Partidas puntuables y largas (desafío "partida seria"). */
+  ratedLong?: number;
+  /** Líneas de apertura completas (con o sin errores). */
+  openingDone?: number;
   wins: number;
   /** Nivel más alto al que le ganaste ese día (0 = ninguno). */
   bestWinLevel: number;
@@ -108,19 +127,23 @@ export function dayKey(d = new Date()): string {
 }
 const addDays = (d: Date, n: number) => { const c = new Date(d); c.setDate(c.getDate() + n); return c; };
 
-const emptyDay = (): DayStats => ({ games: 0, wins: 0, bestWinLevel: 0, ratedGames: 0, openingClean: 0, prophylaxis: 0 });
+const emptyDay = (): DayStats => ({
+  games: 0, longGames: 0, ratedLong: 0, openingDone: 0, wins: 0, bestWinLevel: 0, ratedGames: 0, openingClean: 0, prophylaxis: 0,
+});
 
 function bumpToday(s: ProgressState, f: (d: DayStats) => DayStats): ProgressState {
   const k = dayKey();
   return { ...s, days: { ...s.days, [k]: f(s.days[k] ?? emptyDay()) } };
 }
 
+// Rendirse a las 3 jugadas no suma: solo partidas de verdad o ejercicios terminados
 const isActive = (d: DayStats | undefined) =>
-  !!d && (d.games > 0 || d.openingClean > 0 || d.prophylaxis > 0);
+  !!d && ((d.longGames ?? 0) > 0 || (d.openingDone ?? 0) > 0 || d.openingClean > 0 || d.prophylaxis > 0);
 
 /**
- * Racha: días seguidos con actividad (terminar una partida, una línea de
- * apertura sin errores o un ejercicio de profilaxis). Si hoy todavía no
+ * Racha: días seguidos con actividad (una partida de al menos
+ * MIN_STREAK_MOVES jugadas tuyas, una línea de apertura completa o un
+ * ejercicio de profilaxis resuelto). Si hoy todavía no
  * jugaste, la racha de ayer sigue viva hasta la medianoche.
  */
 export function streakOf(s: ProgressState, now = new Date()): { days: number; activeToday: boolean } {
@@ -162,9 +185,12 @@ export function recordGame(g: Omit<GameRecord, 'id' | 'date' | 'ratingDelta'>): 
     const rating = Math.max(100, state.rating + delta);
     next = { ...next, rating, ratedGames: state.ratedGames + 1, peak: Math.max(state.peak, rating) };
   }
+  const long = ownMoveCount(g.moves.length, g.playerColor) >= MIN_STREAK_MOVES;
   next = bumpToday(next, d => ({
     ...d,
     games: d.games + 1,
+    longGames: (d.longGames ?? 0) + (long ? 1 : 0),
+    ratedLong: (d.ratedLong ?? 0) + (long && g.rated ? 1 : 0),
     wins: d.wins + (g.result === 'win' ? 1 : 0),
     bestWinLevel: g.result === 'win' ? Math.max(d.bestWinLevel, g.level) : d.bestWinLevel,
     ratedGames: d.ratedGames + (g.rated ? 1 : 0),
@@ -173,8 +199,13 @@ export function recordGame(g: Omit<GameRecord, 'id' | 'date' | 'ratingDelta'>): 
   return rec;
 }
 
-export function recordOpeningLineClean() {
-  commit(bumpToday(state, d => ({ ...d, openingClean: d.openingClean + 1 })));
+/** Terminaste una línea de apertura en modo práctica (clean: sin errores ni pistas). */
+export function recordOpeningLine(clean: boolean) {
+  commit(bumpToday(state, d => ({
+    ...d,
+    openingDone: (d.openingDone ?? 0) + 1,
+    openingClean: d.openingClean + (clean ? 1 : 0),
+  })));
 }
 
 export function recordProphylaxisSolved() {
@@ -248,8 +279,8 @@ export function dailyChallenge(s: ProgressState, now = new Date()): DailyChallen
     default:
       return {
         title: `Partida seria contra ${coachInfo(coach.id).label}`,
-        detail: 'Terminá una partida puntuable (sin flechas de ayuda ni volver atrás).',
-        done: today.ratedGames >= 1,
+        detail: `Terminá una partida puntuable de al menos ${MIN_STREAK_MOVES} jugadas (sin flechas de ayuda ni volver atrás).`,
+        done: (today.ratedLong ?? 0) >= 1,
         action: 'play', coachId: coach.id, level: suggestedLevel(s.rating),
       };
   }
@@ -266,6 +297,7 @@ export interface SavedGame {
   gameOver: string | null;
   assisted: boolean;
   recorded: boolean;
+  takebacks?: Takeback[];
 }
 
 const GAME_KEY = 'chessy.currentGame.v1';
