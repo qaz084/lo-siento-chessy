@@ -1,9 +1,10 @@
 // ─── Componentes compartidos por "Jugar" y "Aperturas" ───────────────────────
 import React, { useState, useEffect, useRef, useId } from 'react';
-import { ChevronDown, Loader2, Send, X } from 'lucide-react';
+import { ChevronDown, Loader2, Send, Square, Volume2, X } from 'lucide-react';
 import type { ChatMessage } from './api';
 import { announcements } from './announce';
 import { useT } from './i18n';
+import { toggleSpeech, useSpeakingKey, useVoiceOn } from './speech';
 
 // ─── Announcer ────────────────────────────────────────────────────────────────
 // Las dos regiones aria-live de la app (montado una sola vez, en App). Los
@@ -103,11 +104,15 @@ export const ChatPanel: React.FC<{
   onChange: (v: string) => void; onSend: () => void; loading: boolean;
   emptyText?: string; placeholder?: string;
   title?: string; inputLabel?: string; maxLength?: number;
+  /** Coach que "habla" los mensajes (voz del coach). Sin él, no hay botón ▶. */
+  voiceCoachId?: string;
 }> = ({
   log, value, onChange, onSend, loading,
-  emptyText, placeholder, title, inputLabel, maxLength = 500,
+  emptyText, placeholder, title, inputLabel, maxLength = 500, voiceCoachId,
 }) => {
   const { t } = useT();
+  const voiceOn = useVoiceOn() && !!voiceCoachId;
+  const speakingKey = useSpeakingKey();
   emptyText ??= t('chat.empty');
   placeholder ??= t('chat.placeholder');
   title ??= t('chat.title');
@@ -133,6 +138,15 @@ export const ChatPanel: React.FC<{
         {log.map((msg, i) => (
           <div key={i} className={`chat-bubble chat-bubble--${msg.role}`}>
             <p className="chat-bubble__text">{msg.text}</p>
+            {voiceOn && msg.role === 'coach' && (
+              <button type="button" className="voice-btn chat-bubble__voice"
+                onClick={() => toggleSpeech(msg.text, voiceCoachId!, `chat-${i}`)}
+                aria-pressed={speakingKey === `chat-${i}`}
+                aria-label={speakingKey === `chat-${i}` ? t('voice.stop') : t('voice.listenMessage')}
+                title={speakingKey === `chat-${i}` ? t('voice.stop') : t('voice.listenMessage')}>
+                {speakingKey === `chat-${i}` ? <Square size={12} aria-hidden="true" /> : <Volume2 size={13} aria-hidden="true" />}
+              </button>
+            )}
           </div>
         ))}
       </div>

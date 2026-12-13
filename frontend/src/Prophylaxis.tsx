@@ -467,7 +467,7 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
         </Collapsible>
 
         <ChatPanel
-          log={chatLog} value={chatInput}
+          log={chatLog} value={chatInput} voiceCoachId={coachId}
           onChange={setChatInput} onSend={() => ask(chatInput)} loading={loadingChat}
           emptyText={t('prophylaxis.chatEmpty')}
           placeholder={t('prophylaxis.chatPlaceholder')}

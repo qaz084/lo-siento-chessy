@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import { describePosition, moveBetween, sanToWords, speakMove } from '../../frontend/src/speakMove.ts';
+import { describePosition, moveBetween, sanInTextToWords, sanToWords, speakMove } from '../../frontend/src/speakMove.ts';
 import { lang } from '../../frontend/src/i18n/index.ts';
 
 // Node trae navigator.language (en-US): los textos de referencia son en español
@@ -71,4 +71,20 @@ test('speakMove en inglés y en portugués', () => {
   } finally {
     lang.set('es');
   }
+});
+
+test('sanInTextToWords: una casilla sola no es una jugada', () => {
+  lang.set('es');
+  // Casillas sueltas quedan como están
+  assert.equal(sanInTextToWords('Controlá la casilla e4 y después d5.'), 'Controlá la casilla e4 y después d5.');
+  // Con número de jugada, o siguiendo a otra jugada, sí son jugadas (el número no se lee)
+  const line = sanInTextToWords('1. e4 e5 2. Nf3');
+  assert.equal(line, 'peón a e4 peón a e5 caballo a f3');
+  assert.match(sanInTextToWords('12...d5 abre el centro'), /^peón a d5 abre el centro$/);
+  // Piezas, capturas, coronaciones, jaques y enroques siempre se leen
+  assert.match(sanInTextToWords('Jugá Nf3, no Bxf7+.'), /Jugá caballo a f3, no alfil captura en f7, jaque\./);
+  assert.match(sanInTextToWords('Después de exd5 viene O-O.'), /Después de peón captura en d5 viene enroque corto\./);
+  assert.match(sanInTextToWords('e8=Q gana'), /^peón a e8, corona dama gana$/);
+  // No toca palabras que contienen algo parecido
+  assert.equal(sanInTextToWords('a1b2 h4x'), 'a1b2 h4x');
 });

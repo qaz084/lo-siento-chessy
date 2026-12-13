@@ -34,6 +34,7 @@ import { parseMoveInput, type MoveCandidate, type NotationResult } from './notat
 import { describePosition, moveBetween, pieceName, selectionText, speakMove, squareLabel, type MoveActor } from './speakMove';
 import { announceDetail } from './a11yPrefs';
 import { LOCALE, lang as langStore, t, useT } from './i18n';
+import { stopSpeech } from './speech';
 import { ArrowLayer, ArrowLegend, type BoardArrow } from './BoardArrows';
 
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
@@ -275,6 +276,7 @@ const Board: React.FC<BoardProps> = ({
     const legal = game.moves({ square: from, verbose: true }).some(m => m.to === to);
     if (!legal) return false;
     setSelected(null);
+    stopSpeech(); // mover corta la voz del coach
     if (isPromotionMove(game, from, to)) {
       setPending({ from, to, color: game.get(from)!.color });
       return false; // la pieza queda "flotando" en la casilla (ver displayPosition)
@@ -611,6 +613,7 @@ const Board: React.FC<BoardProps> = ({
     const from = r.from as Square;
     const to = r.to as Square;
     setSelected(null);
+    stopSpeech();
     if (premoving) {
       setPremove({ from, to, after: game.fen() });
       return { ok: true, message: t('board.premoveSet', { piece: pieceName(game.get(from)!.type), from, to }) };

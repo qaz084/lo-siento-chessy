@@ -8,6 +8,8 @@ const FRONT_PORT = 5180;
 
 export default defineConfig({
   testDir: 'e2e',
+  // e2e/_tmp: pruebas sueltas locales (capturas), fuera de git y de la corrida normal
+  testIgnore: process.env.E2E_TMP ? [] : ['**/_tmp/**'],
   timeout: 120_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,

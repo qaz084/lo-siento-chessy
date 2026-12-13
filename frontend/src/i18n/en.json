@@ -56,7 +56,14 @@
       "cvdTritan": "Tritanopia (teal and pink)",
       "cvdHint": "Changes the colors of the arrows, the move classification and the coach’s mood. Threats are always dashed and moves always carry their symbol.",
       "board": "Board",
-      "seeShortcuts": "See the keyboard shortcuts"
+      "seeShortcuts": "See the keyboard shortcuts",
+      "voice": "Coach voice",
+      "voiceHint": "The coach reads aloud, in their own voice and in the chosen language. ▶ button in their bubble and on each chat message. Escape stops the voice.",
+      "autoRead": "Read short reactions automatically",
+      "autoReadHint": "Long explanations are only read with the ▶ button.",
+      "autoReadClash": "With announcements set to \"Full\", your screen reader already reads each reaction: you’ll hear them twice.",
+      "autoReadOff": "Turn off automatic reading",
+      "voiceOn": "Read aloud"
     }
   },
   "board": {
@@ -1653,5 +1660,10 @@
     "chatInput": "Message to your opponent",
     "chatEmpty": "Say hi to your opponent 👋",
     "chatPlaceholder": "Write a message…"
+  },
+  "voice": {
+    "listen": "Listen to {name}",
+    "listenMessage": "Listen to this message",
+    "stop": "Stop the voice"
   }
 }

@@ -305,7 +305,7 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
         </div>
 
         <ChatPanel
-          log={chatLog} value={chatInput}
+          log={chatLog} value={chatInput} voiceCoachId={coachId}
           onChange={setChatInput} onSend={() => ask(chatInput, !finished)} loading={loadingChat}
           emptyText={finished
             ? t('puzzles.chatAfter')

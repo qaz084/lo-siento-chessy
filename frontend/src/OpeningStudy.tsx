@@ -775,7 +775,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
         {!wide && ideasPanel}
 
         <ChatPanel
-          log={chatLog} value={chatInput}
+          log={chatLog} value={chatInput} voiceCoachId={coachId}
           onChange={setChatInput} onSend={() => ask(chatInput)} loading={loadingChat}
           emptyText={t('openings.chatEmpty')}
           placeholder={t('openings.chatPlaceholder')}

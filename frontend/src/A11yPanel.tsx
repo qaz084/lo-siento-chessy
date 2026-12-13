@@ -8,6 +8,7 @@ import { BOARD_THEMES, useBoardTheme } from './boardThemes';
 import { a11yPanelOpen, useAnnounceDetail, useContrastMode, useCvdMode, useFontScale } from './a11yPrefs';
 import { shortcutsOpen } from './boardControl';
 import { LANGS, LANG_NAME, LOCALE, useLang, useT } from './i18n';
+import { speech, useAutoRead, useCoachVoice } from './speech';
 
 /** Grupo de opciones excluyentes con radios nativos (flechas para elegir). */
 function RadioGroup<T extends string>({ legend, name, value, options, onChange, hint }: {
@@ -31,6 +32,49 @@ function RadioGroup<T extends string>({ legend, name, value, options, onChange, 
     </fieldset>
   );
 }
+
+/** Interruptor accesible: un checkbox nativo con role=switch (Espacio lo cambia). */
+const Switch: React.FC<{ label: string; checked: boolean; onChange: (v: boolean) => void; hint?: string }> = ({ label, checked, onChange, hint }) => {
+  const hintId = useId();
+  return (
+    <div className="a11y-switch">
+      <label className={`a11y-option${checked ? ' a11y-option--active' : ''}`}>
+        <input type="checkbox" role="switch" checked={checked} onChange={e => onChange(e.target.checked)}
+          aria-describedby={hint ? hintId : undefined} />
+        <span>{label}</span>
+      </label>
+      {hint && <p id={hintId} className="a11y-field__hint">{hint}</p>}
+    </div>
+  );
+};
+
+/** Voz del coach (texto a voz). Si el navegador no puede hablar, no se muestra. */
+const VoiceSettings: React.FC = () => {
+  const [voice, setVoice] = useCoachVoice();
+  const [auto, setAuto] = useAutoRead();
+  const [detail] = useAnnounceDetail();
+  const { t } = useT();
+  if (!speech.supported) return null;
+  const on = voice === 'on';
+  return (
+    <fieldset className="a11y-field">
+      <legend className="a11y-field__legend">{t('a11y.panel.voice')}</legend>
+      <Switch label={t('a11y.panel.voiceOn')} checked={on} onChange={v => setVoice(v ? 'on' : 'off')}
+        hint={t('a11y.panel.voiceHint')} />
+      {on && (
+        <Switch label={t('a11y.panel.autoRead')} checked={auto === 'on'} onChange={v => setAuto(v ? 'on' : 'off')}
+          hint={t('a11y.panel.autoReadHint')} />
+      )}
+      {/* Con anuncios completos el lector de pantalla ya lee la reacción: ofrecer no duplicarla */}
+      {on && auto === 'on' && detail === 'full' && (
+        <div className="a11y-voice-clash" role="note">
+          <p className="a11y-field__hint">{t('a11y.panel.autoReadClash')}</p>
+          <button type="button" className="btn-secondary" onClick={() => setAuto('off')}>{t('a11y.panel.autoReadOff')}</button>
+        </div>
+      )}
+    </fieldset>
+  );
+};
 
 /** Colores del tablero (antes vivía solo en la tuerca). */
 export const BoardThemePicker: React.FC = () => {
@@ -103,6 +147,7 @@ const A11yPanel: React.FC = () => {
       <RadioGroup legend={t('a11y.panel.announce')} name="announce-detail" value={detail} onChange={setDetail}
         options={[{ value: 'brief', label: t('a11y.panel.announceBrief') }, { value: 'full', label: t('a11y.panel.announceFull') }]}
         hint={t('a11y.panel.announceHint')} />
+      <VoiceSettings />
       <RadioGroup legend={t('a11y.panel.contrast')} name="contrast-mode" value={contrast} onChange={setContrast}
         options={[
           { value: 'auto', label: t('a11y.panel.contrastAuto') },

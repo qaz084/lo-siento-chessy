@@ -20,6 +20,8 @@
   --danger-bg:   #1f0e0e;
 
   --radius-sm:   6px;
+  /* Botones chicos (▶ de la voz): tamaño mínimo para tocar (WCAG 2.5.8) */
+  --tap-min:     2rem;
   --radius-md:   10px;
   --radius-lg:   16px;
 
@@ -650,9 +652,14 @@ kbd {
 }
 .a11y-option input { accent-color: var(--gold); width: 1rem; height: 1rem; margin: 0; }
 .a11y-option--active { border-color: var(--gold); color: var(--text-0); }
+.a11y-switch { display: flex; flex-direction: column; gap: .3rem; align-items: flex-start; align-self: stretch; text-align: start; }
+.a11y-voice-clash {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; text-align: start;
+  padding: .5rem .65rem; border-radius: var(--radius-md);
+  border: 1px solid var(--c-warn); background: color-mix(in srgb, var(--c-warn) 8%, transparent);
+}
 .a11y-option:focus-within { box-shadow: var(--shadow-focus); }
 .a11y-field__hint { font-size: var(--fs-sm); color: var(--text-2); }
-.a11y-switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-size: var(--fs-md); color: var(--text-1); }
 .a11y-panel__shortcuts, .board-settings__theme { align-self: flex-start; }
 
 /* ─── SELECTOR DE CORONACIÓN ──────────────────────────────────────────────── */
@@ -939,6 +946,20 @@ kbd {
   background: var(--gold); color: #0f1e35; font-weight: 500;
   border-bottom-right-radius: var(--radius-sm);
 }
+
+/* ▶ de la voz del coach (globo de CoachPresence y mensajes del chat) */
+.voice-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: var(--tap-min); min-height: var(--tap-min);
+  border-radius: 999px; border: 1px solid var(--border);
+  background: var(--bg-3); color: var(--text-1); cursor: pointer;
+}
+.voice-btn:hover { color: var(--text-0); border-color: var(--gold-dim); }
+.voice-btn:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.voice-btn[aria-pressed="true"] { color: var(--gold); border-color: var(--gold); }
+.coach-presence__voice { align-self: flex-start; }
+.chat-bubble--coach { display: flex; align-items: flex-end; gap: .35rem; }
+.chat-bubble__voice { flex: none; }
 
 .chat-bubble--coach .chat-bubble__text {
   background: var(--bg-3); color: var(--text-1);

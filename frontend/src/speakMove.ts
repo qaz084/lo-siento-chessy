@@ -203,10 +203,25 @@ export function sanToWords(san: string): string {
   return out;
 }
 
-/** Reemplaza las jugadas SAN dentro de un texto por palabras (para la voz). */
+/**
+ * Reemplaza las jugadas SAN dentro de un texto por palabras (para la voz).
+ * Una casilla sola ("e4") es ambigua: puede ser la jugada de peón o la
+ * casilla misma ("controla e4"). Se lee como jugada solo si tiene número
+ * ("1. e4", "12...d5") o sigue a otra jugada ("1. e4 e5"); si no, queda
+ * como casilla. Las de pieza, capturas, coronaciones, jaques y enroques son
+ * siempre jugadas.
+ */
 export function sanInTextToWords(text: string): string {
-  return text.replace(/\b(\d+\.(?:\.\.)?\s?)?(O-O(?:-O)?|[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?)(?=[\s.,;:!?)]|$)/g,
-    (_all, _num, san: string) => sanToWords(san));
+  const SAN = /(^|[^\w.])(\d+\.(?:\.\.)?\s?)?(O-O(?:-O)?[+#]?|[KQRBN][a-h]?[1-8]?x?[a-h][1-8][+#]?|[a-h]x[a-h][1-8](?:=[QRBN])?[+#]?|[a-h][1-8](?:=[QRBN])?[+#]?)(?=[\s.,;:!?)]|$)/g;
+  let lastMoveEnd = -1;
+  return text.replace(SAN, (all: string, pre: string, num: string | undefined, san: string, offset: number) => {
+    const start = offset + pre.length;
+    const bare = /^[a-h][1-8]$/.test(san);
+    const afterMove = lastMoveEnd >= 0 && /^\s+$/.test(text.slice(lastMoveEnd, start));
+    if (bare && !num && !afterMove) return all;
+    lastMoveEnd = offset + all.length;
+    return pre + sanToWords(san);
+  });
 }
 
 const ACTORS_CACHE = new Map<string, Partial<Record<Color, MoveActor>>>();

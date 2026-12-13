@@ -56,7 +56,14 @@
       "cvdTritan": "Tritanopia (turquesa e rosa)",
       "cvdHint": "Muda as cores das setas, da classificação dos lances e do humor do treinador. As ameaças sempre vêm tracejadas e os lances com seu símbolo.",
       "board": "Tabuleiro",
-      "seeShortcuts": "Ver os atalhos de teclado"
+      "seeShortcuts": "Ver os atalhos de teclado",
+      "voice": "Voz do coach",
+      "voiceHint": "O coach lê em voz alta, com sua própria voz e no idioma escolhido. Botão ▶ no balão e em cada mensagem do chat. Esc corta a voz.",
+      "autoRead": "Ler sozinho as reações curtas",
+      "autoReadHint": "As explicações longas só são lidas com o botão ▶.",
+      "autoReadClash": "Com os anúncios em \"Completo\", seu leitor de tela já lê cada reação: você vai ouvi-las duas vezes.",
+      "autoReadOff": "Desativar a leitura automática",
+      "voiceOn": "Ler em voz alta"
     }
   },
   "board": {
@@ -1653,5 +1660,10 @@
     "chatInput": "Mensagem para seu adversário",
     "chatEmpty": "Cumprimente seu adversário 👋",
     "chatPlaceholder": "Escreva uma mensagem…"
+  },
+  "voice": {
+    "listen": "Ouvir {name}",
+    "listenMessage": "Ouvir esta mensagem",
+    "stop": "Parar a voz"
   }
 }

@@ -32,6 +32,7 @@ import CoachPresence from './CoachPresence';
 import { actorsFor } from './speakMove';
 import { announce } from './announce';
 import { lang, t as tNow, useT } from './i18n';
+import { stopSpeech } from './speech';
 import { classifyMove, lostPiece, type EngineLine } from './moveClassify';
 import { MOOD_OF, reactionFor, idleLine, resultLine, type LiveClass, type CoachMood } from './coachReactions';
 import {
@@ -690,6 +691,8 @@ const App: React.FC = () => {
   // Sección visible. La partida sigue en memoria mientras estudiás aperturas.
   // Si abriste un link de partida (?sala=...), arranca en la pestaña En línea
   const [view, setView]               = useState<'home' | 'play' | 'study' | 'prophylaxis' | 'puzzles' | 'online' | 'review'>(() => (roomFromUrl() ? 'online' : 'home'));
+  // Cambiar de sección corta la voz del coach
+  useEffect(() => stopSpeech(), [view]);
   // Revisión abierta: la partida y a qué vista se vuelve al cerrarla
   const [reviewing, setReviewing]     = useState<{ req: ReviewRequest; from: 'home' | 'play' | 'online'; key: number } | null>(null);
   const openReview = useCallback((req: ReviewRequest, from: 'home' | 'play' | 'online') => {
@@ -1745,7 +1748,7 @@ const App: React.FC = () => {
             </div>}
 
             {quietCoach || (tabbed && activeTab !== 'chat') ? null : <div {...panelProps('chat')}><ChatPanel
-              log={chatLog} value={chatInput}
+              log={chatLog} value={chatInput} voiceCoachId={coachId}
               onChange={setChatInput} onSend={sendChat} loading={loadingChat}
             /></div>}
           </aside>

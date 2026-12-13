@@ -56,7 +56,14 @@
       "cvdTritan": "Tritanopía (turquesa y rosa)",
       "cvdHint": "Cambia los colores de las flechas, la clasificación de las jugadas y el ánimo del coach. Las amenazas siempre van con línea cortada y las jugadas con su símbolo.",
       "board": "Tablero",
-      "seeShortcuts": "Ver los atajos de teclado"
+      "seeShortcuts": "Ver los atajos de teclado",
+      "voice": "Voz del coach",
+      "voiceHint": "El coach lee en voz alta, con su propia voz y en el idioma elegido. Botón ▶ en su globo y en cada mensaje del chat. Escape corta la voz.",
+      "autoRead": "Leer solas las reacciones cortas",
+      "autoReadHint": "Las explicaciones largas solo se leen con el botón ▶.",
+      "autoReadClash": "Con los anuncios en \"Completo\", tu lector de pantalla ya lee cada reacción: se van a escuchar dos veces.",
+      "autoReadOff": "Desactivar la lectura automática",
+      "voiceOn": "Leer en voz alta"
     }
   },
   "board": {
@@ -1653,5 +1660,10 @@
     "chatInput": "Mensaje para tu rival",
     "chatEmpty": "Saludá a tu rival 👋",
     "chatPlaceholder": "Escribí un mensaje…"
+  },
+  "voice": {
+    "listen": "Escuchar a {name}",
+    "listenMessage": "Escuchar este mensaje",
+    "stop": "Detener la voz"
   }
 }

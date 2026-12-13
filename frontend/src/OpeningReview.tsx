@@ -245,7 +245,7 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
         )}
       </div>
       <ChatPanel
-        log={chatLog} value={chatInput}
+        log={chatLog} value={chatInput} voiceCoachId={coachId}
         onChange={setChatInput} onSend={() => ask(chatInput)} loading={loadingChat}
         emptyText={t('openingReview.chatEmpty')}
         placeholder={t('openingReview.chatPlaceholder')}

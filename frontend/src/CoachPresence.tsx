@@ -4,10 +4,12 @@
 // y un globo con una frase corta. La reacción a tu jugada sale al instante
 // (coachReactions.ts); la explicación larga del LLM queda en el panel.
 import React, { useEffect, useRef } from 'react';
+import { Square, Volume2 } from 'lucide-react';
 import { CLASS_INFO } from './review';
 import { useAnnounce } from './announce';
 import { useAnnounceDetail } from './a11yPrefs';
 import { useT } from './i18n';
+import { autoRead, speakCoach, toggleSpeech, useSpeakingKey, useVoiceOn } from './speech';
 import type { CoachInfo } from './coaches';
 import type { CoachMood, LiveClass } from './coachReactions';
 
@@ -39,14 +41,19 @@ const CoachPresence: React.FC<CoachPresenceProps> = ({
   // así no se lee dos veces.
   const { t } = useT();
   const say = useAnnounce();
+  const voiceOn = useVoiceOn();
+  const speaking = useSpeakingKey() === 'presence';
   const [detail] = useAnnounceDetail();
   const lastKey = useRef(reactionKey);
   useEffect(() => {
     if (reactionKey === lastKey.current) return;
     lastKey.current = reactionKey;
-    if (reactionKey === 0 || detail !== 'full' || !text) return;
+    if (reactionKey === 0 || !text) return;
+    // La voz lee sola solo estas frases cortas (las explicaciones, con ▶)
+    if (autoRead.get() === 'on') speakCoach(text, coach.id, 'presence');
+    if (detail !== 'full') return;
     say(`${announcePrefix}${coach.label}${cls ? ` (${CLASS_INFO[cls].name})` : ''}: ${text}`);
-  }, [reactionKey, detail, text, coach.label, cls, announcePrefix, say]);
+  }, [reactionKey, detail, text, coach.id, coach.label, cls, announcePrefix, say]);
   const info = cls ? CLASS_INFO[cls] : null;
   const motion = mood === 'preocupado' || mood === 'horrorizado' ? 'shake'
     : mood === 'contento' || mood === 'sorprendido' ? 'bounce' : null;
@@ -69,6 +76,13 @@ const CoachPresence: React.FC<CoachPresenceProps> = ({
         </p>
         {/* Se anuncia por el Announcer: "El Estratega (Error grave): ¡Uy! Eso regala la dama" */}
         <p className="coach-presence__text">{text}</p>
+        {voiceOn && text && (
+          <button type="button" className="voice-btn coach-presence__voice" onClick={() => toggleSpeech(text, coach.id, 'presence')}
+            aria-label={speaking ? t('voice.stop') : t('voice.listen', { name: coach.label })} aria-pressed={speaking}
+            title={speaking ? t('voice.stop') : t('voice.listen', { name: coach.label })}>
+            {speaking ? <Square size={13} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
+          </button>
+        )}
         {(hasFullText || busy) && onShowFull && (
           <button type="button" className="coach-presence__more" onClick={onShowFull} disabled={!hasFullText}>
             {busy && !hasFullText ? t('coach.presence.writing') : t('coach.presence.more')}
