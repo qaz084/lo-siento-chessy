@@ -1684,7 +1684,7 @@ const App: React.FC = () => {
             </button>
           </nav>
 
-          <aside className="side-panel" aria-label="Panel del entrenador">
+          <aside className="side-panel side-panel--play" aria-label="Panel del entrenador">
             {twoColumns && coachPresence}
             {tabbed && (
               <div className="play-tabs" role="tablist" aria-label="Panel del entrenador" onKeyDown={onTabKey}>

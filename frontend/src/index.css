@@ -55,6 +55,9 @@
   --board-gap:   8px;
   --board-pad:   12px;
   --header-h:    56px;
+  /* Ancho máximo del contenido: lo comparten el header y .app-main */
+  --content-max: 1480px;
+  --content-w:   min(100vw, var(--content-max));
   --controls-h:  64px;
   --captured-h:  26px; /* fila de piezas comidas, arriba y abajo del tablero */
   --safe-l:      env(safe-area-inset-left, 0px);
@@ -78,7 +81,7 @@
     --side-w: clamp(300px, 28vw, 420px);
     --board-size: max(240px, min(
       calc(100dvh - var(--header-h) - var(--controls-h) - var(--captured-h) * 2 - 2.5rem),
-      calc(100vw - var(--side-w) - var(--eval-w) - var(--board-gap) - 1.25rem - 3rem - var(--safe-l) - var(--safe-r)),
+      calc(var(--content-w) - var(--side-w) - var(--eval-w) - var(--board-gap) - 1.25rem - 3rem - var(--safe-l) - var(--safe-r)),
       780px
     ));
   }
@@ -157,7 +160,6 @@ p, label, .chat-bubble__text, .panel-body {
 /* ─── APP SHELL ───────────────────────────────────────────────────────────── */
 .app-shell {
   display: flex; flex-direction: column; min-height: 100dvh;
-  max-width: 1240px; margin: 0 auto;
 }
 
 /* ─── HEADER ──────────────────────────────────────────────────────────────── */
@@ -170,6 +172,13 @@ p, label, .chat-bubble__text, .panel-body {
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
   position: sticky; top: 0; z-index: 200;
+}
+/* El fondo del header ocupa todo el ancho; su contenido, lo mismo que .app-main */
+@media (min-width: 860px), (min-width: 640px) and (orientation: landscape) {
+  .app-header {
+    padding-left: max(calc(1.5rem + var(--safe-l)), calc((100% - var(--content-max)) / 2 + 1.5rem));
+    padding-right: max(calc(1.5rem + var(--safe-r)), calc((100% - var(--content-max)) / 2 + 1.5rem));
+  }
 }
 
 .app-header__icon { color: var(--gold); flex-shrink: 0; }
@@ -354,7 +363,7 @@ p, label, .chat-bubble__text, .panel-body {
   .app-main {
     /* Tablero + panel, centrados en la pantalla */
     grid-template-columns: auto var(--side-w);
-    grid-template-areas: "board side" "controls side";
+    grid-template-areas: "board side" "controls .";
     justify-content: center;
     gap: 0 1.25rem;
     align-items: start;
@@ -364,6 +373,14 @@ p, label, .chat-bubble__text, .panel-body {
   }
   /* El panel lateral acompaña al tablero al scrollear */
   .side-panel { position: sticky; top: calc(var(--header-h) + 1rem); }
+  .app-main { width: 100%; max-width: var(--content-max); margin-inline: auto; }
+  /* Jugar: el panel arranca y termina con el tablero; lo que sobra, scrollea adentro */
+  .side-panel--play {
+    position: static; align-self: stretch;
+    height: 0; min-height: 100%; overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+    padding-right: 2px;
+  }
 }
 
 .view-loading {
@@ -1258,11 +1275,11 @@ p, label, .chat-bubble__text, .panel-body {
     /* El tablero cede el ancho de la lista */
     --board-size: max(240px, min(
       calc(100dvh - var(--header-h) - var(--controls-h) - var(--captured-h) * 2 - 2.5rem),
-      calc(100vw - var(--moves-w) - var(--side-w) - var(--eval-w) - var(--board-gap) - 2.5rem - 3rem - var(--safe-l) - var(--safe-r)),
+      calc(var(--content-w) - var(--moves-w) - var(--side-w) - var(--eval-w) - var(--board-gap) - 2.5rem - 3rem - var(--safe-l) - var(--safe-r)),
       780px
     ));
     grid-template-columns: var(--moves-w) auto var(--side-w);
-    grid-template-areas: "moves board side" "moves controls side";
+    grid-template-areas: "moves board side" ". controls .";
   }
 }
 
@@ -1403,7 +1420,7 @@ p, label, .chat-bubble__text, .panel-body {
     --picker-w: clamp(230px, 18vw, 300px);
     --board-size: max(240px, min(
       calc(100dvh - var(--header-h) - var(--controls-h) - var(--captured-h) * 2 - 2.5rem),
-      calc(100vw - var(--picker-w) - var(--side-w) - var(--eval-w) - var(--board-gap) - 2.5rem - 3rem - var(--safe-l) - var(--safe-r)),
+      calc(var(--content-w) - var(--picker-w) - var(--side-w) - var(--eval-w) - var(--board-gap) - 2.5rem - 3rem - var(--safe-l) - var(--safe-r)),
       780px
     ));
     grid-template-columns: var(--picker-w) auto var(--side-w);
