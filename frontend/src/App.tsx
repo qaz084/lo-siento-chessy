@@ -60,7 +60,7 @@ import {
   AlertTriangle,
   Users,
   Timer,
-  Microscope,
+  ClipboardCheck,
   Volume2,
   VolumeX,
   ShieldAlert,
@@ -231,7 +231,7 @@ const VsComputerPanel: React.FC<{
       </div>
       <button role="switch" aria-checked={enabled} onClick={onToggle}
         className={`arrow-toggle__switch${enabled ? ' arrow-toggle__switch--on' : ''}`}
-        aria-label={enabled ? 'Pasar a análisis libre' : 'Jugar contra la computadora'}>
+        aria-label={enabled ? 'Pasar a análisis libre' : 'Jugar contra la computadora'} title={enabled ? 'Pasar a análisis libre' : 'Jugar contra la computadora'}>
         <span className="arrow-toggle__thumb" />
       </button>
     </div>
@@ -387,7 +387,7 @@ const ExportModal: React.FC<{ pgn: string; fen: string; onClose: () => void }> =
       <div className="modal">
         <div className="modal__header">
           <span className="modal__title">Exportar partida</span>
-          <button className="modal__close" onClick={onClose} aria-label="Cerrar modal"><X size={16} aria-hidden="true" /></button>
+          <button className="modal__close" onClick={onClose} aria-label="Cerrar modal" title="Cerrar modal"><X size={16} aria-hidden="true" /></button>
         </div>
         <div className="modal__body">
           <p className="modal__label">PGN</p>
@@ -1631,14 +1631,14 @@ const App: React.FC = () => {
 
           <nav className="board-controls" aria-label="Controles del tablero">
             <button onClick={() => navigate(-1)} disabled={currentStep === 0 || !canNavigate}
-              className="btn-icon" aria-label="Jugada anterior">
+              className="btn-icon" aria-label="Jugada anterior" title="Jugada anterior">
               <ChevronLeft size={20} aria-hidden="true" />
             </button>
             <span className="board-controls__step" aria-live="polite" aria-atomic="true">
-              {currentStep > 0 ? `Jugada ${currentStep}` : 'Inicio'}
+              {currentStep > 0 ? <><span className="board-controls__step-word">Jugada </span>{currentStep}</> : 'Inicio'}
             </span>
             <button onClick={() => navigate(1)} disabled={currentStep === history.length - 1 || !canNavigate}
-              className="btn-icon" aria-label="Jugada siguiente">
+              className="btn-icon" aria-label="Jugada siguiente" title="Jugada siguiente">
               <ChevronRight size={20} aria-hidden="true" />
             </button>
             <BoardSettings
@@ -1646,15 +1646,16 @@ const App: React.FC = () => {
               showArrows={showArrows} onArrowsChange={v => setArrowHelp('own', v)}
               showThreats={showThreats} onThreatsChange={v => setArrowHelp('threat', v)}
             />
-            <button onClick={reviewPlay} disabled={!canReview} className="btn-icon"
-              aria-label="Revisar la partida" title="Revisar la partida">
-              <Microscope size={18} aria-hidden="true" />
+            {/* Acciones con nombre visible: al lado del ícono en escritorio, debajo en celular */}
+            <button onClick={reviewPlay} disabled={!canReview} className="btn-icon btn-labeled"
+              title={canReview ? 'Revisar la partida jugada por jugada' : 'Jugá algunas jugadas para poder revisar'}>
+              <ClipboardCheck size={18} aria-hidden="true" /><span className="btn-labeled__text">Revisar</span>
             </button>
-            <button onClick={() => setShowExport(true)} className="btn-icon" aria-label="Exportar partida">
-              <Download size={18} aria-hidden="true" />
+            <button onClick={() => setShowExport(true)} className="btn-icon btn-labeled" title="Exportar la partida (PGN o FEN)">
+              <Download size={18} aria-hidden="true" /><span className="btn-labeled__text">Exportar</span>
             </button>
-            <button onClick={resetGame} className="btn-icon btn-icon--danger" aria-label="Reiniciar partida">
-              <RotateCcw size={18} aria-hidden="true" />
+            <button onClick={resetGame} className="btn-icon btn-icon--danger btn-labeled" title="Empezar una partida nueva">
+              <RotateCcw size={18} aria-hidden="true" /><span className="btn-labeled__text">Reiniciar</span>
             </button>
           </nav>
 
@@ -1664,7 +1665,7 @@ const App: React.FC = () => {
 
             {gameOver && canReview && (
               <button className="btn-primary review-cta" onClick={reviewPlay}>
-                <Microscope size={16} aria-hidden="true" /> Revisar partida
+                <ClipboardCheck size={16} aria-hidden="true" /> Revisar partida
               </button>
             )}
 

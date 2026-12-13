@@ -8,7 +8,7 @@ import { Chess, type Square } from 'chess.js';
 import Board, { type PromotionPiece } from './Board';
 import {
   Link2, Copy, Check, Flag, Handshake, RotateCcw, LogOut, Users, Loader2,
-  WifiOff, Circle, Plus, Microscope, Timer,
+  WifiOff, Circle, Plus, ClipboardCheck, Timer,
 } from 'lucide-react';
 import ChessClock from './ChessClock';
 import { TIME_CONTROLS, timeControlById, tcLabel, type TimeControl } from './clock';
@@ -534,7 +534,7 @@ const OnlineRoom: React.FC<{
               players: { w: state.players.w?.name ?? 'Blancas', b: state.players.b?.name ?? 'Negras' },
               orientation: you ?? 'w', playerColor: null, result: status,
             })}>
-              <Microscope size={16} aria-hidden="true" /> Revisar partida
+              <ClipboardCheck size={16} aria-hidden="true" /> Revisar partida
             </button>
           )}
 
