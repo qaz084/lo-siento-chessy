@@ -320,7 +320,7 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
         </div>
 
         <div className="review-bubble">
-          <span className="review-bubble__avatar" aria-hidden="true">{coachAvatar}</span>
+          <img className="review-bubble__avatar" src={coachAvatar} alt="" aria-hidden="true" />
           <div className="review-bubble__body">{bubble}</div>
         </div>
 

@@ -63,10 +63,14 @@ interface AnalysisResponse {
 }
 
 // ─── CONSTANTES ───────────────────────────────────────────────────────────────
+const avatarUrl = (id: string) => `${import.meta.env.BASE_URL}avatars/${id}.jpg`;
 const COACHES: Record<string, { label: string; avatar: string; blurb: string }> = {
-  magnus:  { label: 'Magnus Carlsen',  avatar: 'MC', blurb: 'Posicional, práctico, exprime los finales' },
-  hikaru:  { label: 'Hikaru Nakamura', avatar: 'HN', blurb: 'Táctico, jugadas forzadas, iniciativa' },
-  fischer: { label: 'Bobby Fischer',   avatar: 'BF', blurb: 'Clásico, 1.e4, pareja de alfiles, precisión' },
+  magnus:     { label: 'Magnus Carlsen',       avatar: avatarUrl('magnus'),     blurb: 'Posicional, práctico, exprime los finales' },
+  hikaru:     { label: 'Hikaru Nakamura',      avatar: avatarUrl('hikaru'),     blurb: 'Táctico, jugadas forzadas, iniciativa' },
+  fischer:    { label: 'Bobby Fischer',        avatar: avatarUrl('fischer'),    blurb: 'Clásico, 1.e4, pareja de alfiles, precisión' },
+  kasparov:   { label: 'Garry Kasparov',       avatar: avatarUrl('kasparov'),   blurb: 'Dinámico, iniciativa, ataque al rey' },
+  karpov:     { label: 'Anatoly Karpov',       avatar: avatarUrl('karpov'),     blurb: 'Profilaxis, restricción, "la boa"' },
+  capablanca: { label: 'José Raúl Capablanca', avatar: avatarUrl('capablanca'), blurb: 'Simple y natural, maestro de los finales' },
 };
 
 const DIFFICULTY_LABELS: Record<number, string> = {
@@ -361,7 +365,7 @@ const HeaderSettings: React.FC<{
     <div ref={ref} className="header-settings">
       <button className="header-settings__trigger" aria-haspopup="true" aria-expanded={open}
         aria-label={`Elegir entrenador — actual: ${coachInfo.label}`} onClick={() => setOpen(v => !v)}>
-        <span className="coach-avatar" aria-hidden="true">{coachInfo.avatar}</span>
+        <img className="coach-avatar" src={coachInfo.avatar} alt="" aria-hidden="true" />
         <span className="header-settings__name">{coachInfo.label}</span>
         <ChevronDown size={14} aria-hidden="true" className="header-settings__gear" />
       </button>
@@ -372,7 +376,7 @@ const HeaderSettings: React.FC<{
             <button key={id} role="menuitem"
               className={`header-settings__option${coachId === id ? ' header-settings__option--active' : ''}`}
               onClick={() => { onCoachChange(id); setOpen(false); }}>
-              <span className="coach-avatar coach-avatar--sm" aria-hidden="true">{avatar}</span>
+              <img className="coach-avatar coach-avatar--sm" src={avatar} alt="" aria-hidden="true" loading="lazy" />
               <span className="header-settings__option-text">
                 <span>{label}</span>
                 <span className="header-settings__option-blurb">{blurb}</span>

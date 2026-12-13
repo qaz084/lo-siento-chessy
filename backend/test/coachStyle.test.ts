@@ -9,7 +9,7 @@ const after = (...sans: string[]) => {
   for (const s of sans) g.move(s);
   return g.fen();
 };
-const COACHES: CoachId[] = ['magnus', 'hikaru', 'fischer'];
+const COACHES: CoachId[] = ['magnus', 'hikaru', 'fischer', 'kasparov', 'karpov', 'capablanca'];
 
 // Si una línea de repertorio fuera ilegal, importar el módulo ya habría tirado.
 test('todos los coaches tienen jugadas de libro desde la posición inicial', () => {
@@ -94,4 +94,25 @@ test('nunca cambia un mate por una jugada de estilo', () => {
   const fen = after('e4', 'd6', 'd4', 'Nf6');
   const cands = [{ move: { uci: 'b1c3' }, cp: 9_995 }, { move: { uci: 'f1b5' }, cp: 500 }];
   assert.equal(pickStyleMove('hikaru', fen, cands, 40)?.uci, 'b1c3');
+});
+
+test('Kasparov responde 1.e4 con la Siciliana; Karpov con Caro-Kann o 1...e5', () => {
+  const fen = after('e4');
+  assert.deepEqual(bookMoves('kasparov', fen), ['c7c5']);
+  assert.deepEqual(new Set(bookMoves('karpov', fen)), new Set(['c7c6', 'e7e5']));
+});
+
+test('Capablanca juega el plan de liberación ...Nd5 en la Ortodoxa', () => {
+  const fen = after('d4', 'd5', 'c4', 'e6', 'Nc3', 'Nf6', 'Bg5', 'Be7', 'e3', 'O-O', 'Nf3', 'Nbd7',
+    'Rc1', 'c6', 'Bd3', 'dxc4', 'Bxc4');
+  assert.deepEqual(bookMoves('capablanca', fen), ['f6d5']);
+});
+
+test('Kasparov premia la ruptura de peón; Karpov castiga crear debilidades', () => {
+  // ...c5 ataca d4 (ruptura); ...h5 no hace nada
+  const fen = after('d4', 'Nf6', 'c4', 'e6', 'Nc3', 'Bb4', 'e3');
+  assert.ok(styleBias('kasparov', fen, 'c7c5') > styleBias('kasparov', fen, 'h7h5'));
+  // bxc3 dobla peones de blancas
+  const fen2 = after('d4', 'Nf6', 'c4', 'e6', 'Nc3', 'Bb4', 'a3', 'Bxc3+');
+  assert.ok(styleBias('karpov', fen2, 'b2c3') < styleBias('kasparov', fen2, 'b2c3'));
 });

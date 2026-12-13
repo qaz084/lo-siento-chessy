@@ -255,9 +255,10 @@ p, label, .chat-bubble__text, .panel-body {
   background: var(--bg-3); border: 1px solid var(--border);
   font-size: .6rem; font-weight: 700; color: var(--gold);
   letter-spacing: .02em; flex-shrink: 0;
+  object-fit: cover;
 }
 
-.coach-avatar--sm { width: 22px; height: 22px; font-size: .55rem; }
+.coach-avatar--sm { width: 32px; height: 32px; font-size: .55rem; }
 
 /* ─── MAIN LAYOUT ─────────────────────────────────────────────────────────── */
 .app-main {
@@ -1381,6 +1382,7 @@ p, label, .chat-bubble__text, .panel-body {
   display: grid; place-items: center;
   background: var(--bg-3); border: 1px solid var(--gold-dim);
   color: var(--gold); font-size: .78rem; font-weight: 700; letter-spacing: .03em;
+  object-fit: cover;
 }
 .review-bubble__body {
   position: relative; flex: 1; min-width: 0;

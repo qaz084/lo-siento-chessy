@@ -142,6 +142,21 @@ const DEFAULT_TIPS: Record<string, string[]> = {
     'En blitz los patrones valen más que el cálculo: si la jugada se ve natural, probablemente sea buena. Jugala.',
     'Poné problemas: una amenaza obliga al rival a gastar tiempo pensando la respuesta.',
   ],
+  kasparov: [
+    'Gastá el tiempo en los momentos críticos, cuando la posición se abre. En las jugadas de desarrollo, jugá rápido.',
+    'Con iniciativa, el reloj del rival corre más: cada amenaza lo obliga a pensar a él.',
+    'Prepará tus aperturas: el tiempo que no gastás al principio es el que tenés para el ataque.',
+  ],
+  karpov: [
+    'Antes de cada jugada, una pregunta rápida: ¿qué quiere hacer el rival? Impedirlo suele ser la jugada.',
+    'No hace falta calcular variantes largas en posiciones tranquilas: mejorá una pieza y pasale el turno.',
+    'Con ventaja, jugá simple y seguro. Sin riesgos, el reloj no te puede traicionar.',
+  ],
+  capablanca: [
+    'Jugá la jugada natural: casi siempre es la correcta y no cuesta tiempo encontrarla.',
+    'Si vas mejor, simplificá: un final claro se juega rápido y sin sustos.',
+    'No busques complicaciones con poco reloj. La claridad ahorra tiempo.',
+  ],
   fischer: [
     'Desarrollá, enrocá y ocupá el centro sin pensar de más: los principios te ahorran tiempo.',
     'No juegues "por las dudas": cada jugada tiene que tener un propósito claro, y eso se decide rápido.',
