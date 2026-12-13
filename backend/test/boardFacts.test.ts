@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
-import { buildBoardFacts, lastMoveFacts, squaresIn } from '../src/boardFacts.js';
+import { buildBoardFacts, lastMoveFacts, squaresIn, movesIn, hypotheticalMoveFacts, engineLinesFacts } from '../src/boardFacts.js';
 
 const after = (...sans: string[]) => {
   const g = new Chess();
@@ -64,4 +64,36 @@ test('buildBoardFacts incluye los efectos solo si hay jugadas', () => {
   assert.doesNotMatch(buildBoardFacts(new Chess().fen()), /EFECTOS DE LA ÚLTIMA JUGADA/);
   const g = new Chess(); g.move('e4');
   assert.match(buildBoardFacts(g.fen(), '', ['e4']), /EFECTOS DE LA ÚLTIMA JUGADA 1\.e4/);
+});
+
+test('lastMoveFacts: dice quién más defiende y qué falta para enrocar (Nimzo 5.Bd3)', () => {
+  const facts = lastMoveFacts('d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3'.split(' '))!;
+  // c4 ya estaba defendido por el alfil desde f1 y no lo defiende el caballo
+  assert.match(facts, /peón blanco de c4 \(ya lo defendía desde f1; otros defensores: nadie\)/);
+  assert.match(facts, /Para enrocar corto, a Blancas todavía les falta sacar: caballo blanco de g1/);
+});
+
+// Nimzo con 11.d5 (variante): negras pueden tomar en d5 con peón o caballo
+const nimzoD5 = (() => {
+  const g = new Chess();
+  for (const m of 'd4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6 a3 Bxc3 bxc3 dxc4 Bxc4 Qc7 d5'.split(' ')) g.move(m);
+  return g.fen();
+})();
+
+test('movesIn: encuentra jugadas legales nombradas, sin confundir Bxd5 con bxd5', () => {
+  assert.deepEqual(movesIn('¿por qué Nxd5 y no ...exd5?', nimzoD5), ['Nxd5', 'exd5']);
+  assert.deepEqual(movesIn('¿y Bxd5?', nimzoD5), []);
+});
+
+test('hypotheticalMoveFacts: tras ...exd5 el peón solo lo defiende el caballo de f6', () => {
+  const facts = hypotheticalMoveFacts(nimzoD5, 'exd5')!;
+  assert.match(facts, /queda defendida por: caballo negro de f6 \(NINGUNA otra/);
+  assert.match(facts, /queda atacada por: alfil blanco de c4, dama blanca de d1/);
+});
+
+test('engineLinesFacts: cuenta el material al terminar los cambios', () => {
+  const facts = engineLinesFacts(nimzoD5, [
+    { san: 'Nxd5', score: '-1.2', pv: ['Nxd5', 'Bxd5', 'exd5', 'Qxd5', 'b6', 'e4'] },
+  ])!;
+  assert.match(facts, /Nxd5: sigue Nxd5 Bxd5 exd5 Qxd5 b6 → material igualado; evaluación: ventaja de Negras \(1\.2\)/);
 });

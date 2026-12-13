@@ -23,3 +23,19 @@ export function formatScore(score: string): string {
   if (!Number.isFinite(n)) return score;
   return n > 0 ? `+${n.toFixed(1)}` : n.toFixed(1);
 }
+
+/**
+ * Puntaje con el bando que lleva ventaja, para que no haya que saber que el
+ * motor mide desde blancas: "-1.2" → "+1.2 negras", "0.1" → "igualado".
+ */
+export function formatScoreForSide(score: string): string {
+  if (score === '1-0' || score === '0-1' || score === '½-½') return score;
+  if (score.startsWith('#')) {
+    const m = parseInt(score.slice(1), 10);
+    return `mate en ${Math.abs(m)} ${m > 0 ? 'blancas' : 'negras'}`;
+  }
+  const n = parseFloat(score);
+  if (!Number.isFinite(n)) return score;
+  if (Math.abs(n) < 0.3) return 'igualado';
+  return `+${Math.abs(n).toFixed(1)} ${n > 0 ? 'blancas' : 'negras'}`;
+}

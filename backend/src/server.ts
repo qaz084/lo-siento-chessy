@@ -7,7 +7,7 @@ import { Chess } from 'chess.js';
 import {
   StockfishPool, EngineUnavailableError, EngineBusyError, scoreToCpForSide, type Suggestion,
 } from './services/StockfishService.js';
-import { buildBoardFacts, lastMoveFacts } from './boardFacts.js';
+import { buildBoardFacts, lastMoveFacts, engineLinesFacts, hypotheticalMoveFacts } from './boardFacts.js';
 import { buildReview, describeLine, fensOf, parseGameSans, CLASS_LABEL, MOVE_CLASSES, type GameReview, type MoveClass } from './gameReview.js';
 import { botThinkMs, formatTimeControl, parseReviewInput, parseTimeControl, summarizeTimeUsage } from './timeControl.js';
 import { bookMoves, pickBookMove, pickStyleMove, styleBias, type CoachId } from './coachStyle.js';
@@ -257,7 +257,10 @@ async function callGroq(
 
 // El panel muestra texto plano: el modelo a veces igual mete **negritas** o #
 const stripMarkdown = (text: string) =>
-  text.replace(/\*\*|__/g, '').replace(/^\s*#+\s*/gm, '').trim();
+  text.replace(/\*\*|__/g, '').replace(/^\s*#+\s*/gm, '')
+    // y a veces se le escapa el inglés para nombrar los bandos
+    .replace(/\bWhite\b/g, 'Blancas').replace(/\bBlack\b/g, 'Negras')
+    .trim();
 
 // Llama a Groq y, si falla, devuelve null en vez de propagar el error:
 // las líneas de Stockfish tienen que llegar igual al frontend.
@@ -373,7 +376,7 @@ REGLAS ESTRICTAS — NUNCA las rompas:
 10. Para explicar una jugada (la última u otra), usá EFECTOS DE LA ÚLTIMA JUGADA y los hechos del tablero. No afirmes que "abre una diagonal", "conecta las torres", "controla una casilla" o "prepara el enroque" si eso no figura ahí. Si no sabés el propósito exacto, explicá el principio general (desarrollo, centro, seguridad del rey) sin inventar detalles concretos.
 9. Si el jugador pregunta cómo capturar o atacar una pieza, respondé con los hechos de esa casilla: si no hay capturas legales, decilo claramente y, si sirve, mencioná las jugadas que la atacan según los hechos (y si esas jugadas son buenas o no).
 2. Sos el MISMO coach en el análisis del tablero y en el chat. Tus sugerencias son 100% coherentes.
-3. Respondé SIEMPRE en español.
+3. Respondé SIEMPRE en español, sin palabras en inglés: los bandos son "Blancas" y "Negras", nunca "White" o "Black".
 4. No uses números de evaluación numérica (centipawns, +0.3, etc.).
 5. Nombrá piezas y casillas concretas cuando describas jugadas.
 6. Respetá el CONTEXTO DE LA PARTIDA: nunca le atribuyas al jugador una jugada que hizo su rival, ni confundas a quién le toca mover.
@@ -530,6 +533,22 @@ app.post('/chat', coachLimiter, async (req, res) => {
 
   // Sección "Aperturas": el jugador sigue una línea con explicaciones escritas
   // y pregunta el porqué de las jugadas.
+  // En Aperturas el coach recibe el análisis del motor (el mismo que ve el
+  // jugador en el panel) y qué pasa después de cada jugada sugerida: sin eso
+  // inventaba defensores y contradecía al motor.
+  let engineFacts = '';
+  if (study) {
+    try {
+      const { suggestions } = await analyzePosition(fen);
+      engineFacts = [
+        engineLinesFacts(fen, suggestions),
+        ...suggestions.slice(0, 3).map(s => hypotheticalMoveFacts(fen, s.san)),
+      ].filter(Boolean).join('\n');
+    } catch {
+      // Sin motor, el coach responde solo con los hechos del tablero
+    }
+  }
+
   const studyPrompt = study && `\n\nESTUDIO DE APERTURA: ${study.name} (el jugador la estudia con ${colorName(study.side)}).
 Línea principal de referencia: ${study.line}
 La posición actual es la de "Jugadas hasta ahora" dentro de esa línea.
@@ -538,10 +557,12 @@ EXPLICACIÓN QUE EL JUGADOR ESTÁ LEYENDO SOBRE LA ÚLTIMA JUGADA:
 "${lastExplanation || '(posición inicial)'}"
 
 Respondé como un profesor de aperturas, con tu estilo:
-- Explicá el PORQUÉ con principios concretos: desarrollo, control del centro, seguridad del rey, estructura de peones, planes típicos y casillas clave.
-- Si pregunta por alternativas ("¿y si juego X?"), decí si son jugables y qué cambia, y mencioná errores o trampas típicas de la apertura cuando vengan al caso.
-- Sé coherente con la explicación de arriba: ampliala, no la contradigas.
-- Máximo 5 frases.`;
+- Explicá el PORQUÉ con 2 o 3 ideas concretas (desarrollo, centro, seguridad del rey, estructura, plan típico). Cada idea, una sola vez: no repitas con otras palabras lo que ya dijiste.
+- Toda afirmación concreta (qué defiende, qué ataca, quién protege a quién, si ya puede enrocar) sale de los EFECTOS DE LA ÚLTIMA JUGADA y los HECHOS DEL TABLERO. Si ahí dice que todavía falta sacar una pieza para enrocar, no digas que el rey está listo para enrocar.
+- No especules sobre qué pasaría si no se jugara la jugada, ni sobre otras alternativas, salvo que el jugador lo pregunte explícitamente.
+- Sé coherente con la explicación de arriba: ampliala, no la contradigas ni la repitas.
+- Si el jugador pregunta por jugadas del motor o por qué el motor recomienda algo, usá el ANÁLISIS DEL MOTOR: el motor tiene razón; explicá por qué (por ejemplo, material ganado al final de los cambios) en vez de contradecirlo.
+- Máximo 4 frases cortas, sin cerrar con un resumen.${engineFacts ? `\n\n${engineFacts}` : ''}`;
 
   // El system prompt incluye exactamente lo que el coach dijo en el panel —
   // así el chat sabe lo que "ya dijo" y no contradice ni repite sin contexto

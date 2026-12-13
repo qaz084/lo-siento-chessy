@@ -153,6 +153,23 @@ function castlingNow(fen: string, color: Color): string[] {
   }
 }
 
+/** Qué le falta a `color` para cada enroque al que todavía tiene derecho. */
+function castlingBlockers(g: Chess, color: Color): string[] {
+  const rights = g.fen().split(' ')[2];
+  const rank = color === 'w' ? '1' : '8';
+  const sides: [string, string, string[]][] = [
+    ['corto', color === 'w' ? 'K' : 'k', ['f', 'g']],
+    ['largo', color === 'w' ? 'Q' : 'q', ['b', 'c', 'd']],
+  ];
+  const out: string[] = [];
+  for (const [name, flag, files] of sides) {
+    if (!rights.includes(flag)) continue;
+    const blockers = files.map(f => `${f}${rank}` as Square).filter(sq => g.get(sq)).map(sq => describe(g, sq));
+    if (blockers.length) out.push(`Para enrocar ${name}, a ${colorName(color)} todavía les falta sacar: ${blockers.join(', ')}.`);
+  }
+  return out;
+}
+
 /**
  * Qué cambió con la última jugada (`moves` en SAN desde el inicio). Solo
  * hechos verificables: control de casillas, líneas, ataques, defensas,
@@ -177,7 +194,13 @@ export function lastMoveFacts(moves: string[]): string | null {
   const beforeCtrl = new Set(controlled(before, from));
   const gained = nowCtrl.filter(sq => !beforeCtrl.has(sq));
   const attacks = nowCtrl.filter(sq => after.get(sq)?.color === them).map(sq => describe(after, sq));
-  const defends = nowCtrl.filter(sq => after.get(sq)?.color === me).map(sq => describe(after, sq));
+  // Para cada pieza propia que defiende: si ya la defendía antes y quién más la
+  // defiende (sin esto el modelo inventa "queda solo bajo la protección de X").
+  const defends = nowCtrl.filter(sq => after.get(sq)?.color === me).map(sq => {
+    const already = before.attackers(sq, me).includes(from);
+    const others = after.attackers(sq, me).filter(s => s !== to);
+    return `${describe(after, sq)} (${already ? `ya lo defendía desde ${from}` : 'defensa nueva'}; otros defensores: ${list(after, others)})`;
+  });
 
   // Otras piezas propias que ahora ven más casillas (la pieza movida les dejó paso)
   const opened: string[] = [];
@@ -205,6 +228,7 @@ export function lastMoveFacts(moves: string[]): string | null {
     castleNew.length
       ? `- Gracias a esta jugada, ${colorName(me)} ya pueden enrocar ${castleNew.join(' y ')} (antes no podían).`
       : `- Enroques posibles para ${colorName(me)} ahora: ${castleAfter.join(' y ') || 'ninguno'}.`,
+    ...castlingBlockers(after, me).map(b => `- ${b}`),
     after.inCheck() ? `- Da jaque al rey ${them === 'w' ? 'blanco' : 'negro'}.` : '',
   ];
   return out.filter(Boolean).join('\n');
@@ -239,5 +263,92 @@ export function buildBoardFacts(fen: string, question = '', played: string[] = [
   if (squares.length) {
     parts.push('', 'SOBRE LAS CASILLAS QUE NOMBRA EL JUGADOR:', ...squares.map(sq => squareFacts(g, sq)));
   }
+  const hypo = movesIn(question, fen).map(san => hypotheticalMoveFacts(fen, san)).filter(Boolean) as string[];
+  if (hypo.length) parts.push('', 'JUGADAS QUE NOMBRA EL JUGADOR (calculado después de jugarlas):', ...hypo);
   return parts.join('\n');
+}
+
+// ─── Jugadas hipotéticas y líneas del motor ─────────────────────────────────
+// "¿Y si juego exd5?": los hechos de arriba describen la posición ACTUAL, así
+// que el modelo inventaba quién defendería la pieza después de la jugada.
+
+const PIECE_VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+/** Material de `color` menos el del rival, en peones. */
+function materialBalance(g: Chess, color: Color): number {
+  let n = 0;
+  for (const row of g.board()) for (const c of row) {
+    if (c) n += (c.color === color ? 1 : -1) * PIECE_VALUE[c.type];
+  }
+  return n;
+}
+
+function describeBalance(diff: number, color: Color): string {
+  if (diff === 0) return 'material igualado';
+  const who = diff > 0 ? colorName(color) : colorName(other(color));
+  const abs = Math.abs(diff);
+  return `${who} con ${abs === 1 ? 'un peón' : `${abs} puntos de material`} de más`;
+}
+
+/** Jugadas legales (SAN) que nombra el texto: "exd5", "...Nxd5", "11.d5". */
+export function movesIn(text: string, fen: string): string[] {
+  const g = new Chess(fen);
+  const legal = new Map(g.moves().map(san => [san.replace(/[+#]/g, ''), san]));
+  const found: string[] = [];
+  for (const tok of text.match(/[KQRBNa-h1-8xO=-]{2,7}/g) ?? []) {
+    // Una casilla suelta ("e5") cuenta si es un avance legal de peón: dar sus hechos no molesta
+    const san = legal.get(tok.replace(/[+#]/g, ''));
+    if (san && !found.includes(san)) found.push(san);
+  }
+  return found.slice(0, 3);
+}
+
+/** Qué pasa justo después de jugar `san`: quién ataca y defiende la pieza movida. */
+export function hypotheticalMoveFacts(fen: string, san: string): string | null {
+  const g = new Chess(fen);
+  let m;
+  try { m = g.move(san); } catch { return null; }
+  const me = m.color;
+  const to = m.to as Square;
+  const attackers = g.attackers(to, other(me));
+  const defenders = g.attackers(to, me);
+  const attacks = controlled(g, to).filter(sq => g.get(sq)?.color === other(me)).map(sq => describe(g, sq));
+  return [
+    `SI ${colorName(me).toUpperCase()} JUEGAN ${m.san} (${NAME[m.piece]} de ${m.from} a ${to}${m.captured ? `, captura ${NAME[m.captured]}` : ''}):`,
+    `  - La pieza en ${to} queda atacada por: ${list(g, attackers)}.`,
+    `  - La pieza en ${to} queda defendida por: ${list(g, defenders)} (NINGUNA otra pieza la defiende).`,
+    `  - Desde ${to} ataca: ${attacks.join(', ') || 'nada'}.`,
+    `  - Material justo después de esta jugada (antes de la respuesta rival, que puede recuperarlo): ${describeBalance(materialBalance(g, me), me)}.`,
+  ].join('\n');
+}
+
+/**
+ * Las mejores jugadas del motor con cómo sigue cada una y el material al
+ * final de los cambios, para que el coach no contradiga al motor.
+ * `score` viene en perspectiva de blancas.
+ */
+export function engineLinesFacts(fen: string, lines: { san: string; score: string; pv?: string[] }[]): string | null {
+  if (!lines.length) return null;
+  const start = new Chess(fen);
+  const me = start.turn();
+  const out = [`ANÁLISIS DEL MOTOR para ${colorName(me)} (lo que dice el motor es correcto: no lo contradigas; explicalo):`];
+  lines.slice(0, 3).forEach((l, i) => {
+    const g = new Chess(fen);
+    const played: string[] = [];
+    // 4 jugadas como mínimo, y si se está en medio de un cambio, hasta que
+    // termine (así el material no se cuenta con una pieza "en el aire")
+    const pv = l.pv ?? [l.san];
+    for (let k = 0; k < Math.min(pv.length, 10); k++) {
+      let mv;
+      try { mv = g.move(pv[k]); } catch { break; }
+      played.push(mv.san);
+      if (k >= 3 && !mv.captured) break;
+    }
+    const score = parseFloat(l.score);
+    const verdict = l.score.startsWith('#') ? 'hay mate'
+      : !Number.isFinite(score) || Math.abs(score) < 0.3 ? 'posición pareja'
+      : `ventaja de ${score > 0 ? 'Blancas' : 'Negras'} (${Math.abs(score).toFixed(1)})`;
+    out.push(`  ${i + 1}. ${l.san}: sigue ${played.join(' ')} → ${describeBalance(materialBalance(g, me), me)}; evaluación: ${verdict}.`);
+  });
+  return out.join('\n');
 }

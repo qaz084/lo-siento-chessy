@@ -19,6 +19,7 @@ import { OPENINGS, type Opening } from './openings';
 import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
 import { Collapsible, ChatPanel } from './ui';
 import { WIDE_QUERY, useMediaQuery } from './layout';
+import { formatScoreForSide } from './score';
 
 interface Step {
   fen: string;          // posición DESPUÉS de la jugada
@@ -593,7 +594,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
                     title="Jugar esta jugada">
                     <span className="engine-move__rank" style={{ background: ENGINE_ARROWS[i] }} aria-hidden="true" />
                     <span className="engine-move__san">{m.san}</span>
-                    <span className="engine-move__score">{m.score}</span>
+                    <span className="engine-move__score" title="Ventaja según el motor (1 = un peón)">{formatScoreForSide(m.score)}</span>
                   </button>
                 ))
               )}
@@ -652,7 +653,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             )}
             {current && (
               <button className="btn-secondary move-explainer__ask" disabled={loadingChat}
-                onClick={() => ask(`¿Por qué se juega ${current.label} en esta posición? ¿Qué pasa si no se juega?`)}>
+                onClick={() => ask(`¿Por qué se juega ${current.label} en esta posición?`)}>
                 <HelpCircle size={13} aria-hidden="true" /> Preguntarle al coach por esta jugada
               </button>
             )}
