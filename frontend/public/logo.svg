@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#c9a84c" role="img" aria-labelledby="t">
+  <title id="t">Lo siento, Chessy</title>
+  <!-- Peón con la cabeza gacha, pidiendo perdón, y una lágrima -->
+  <circle cx="28" cy="17.5" r="9.5"/>
+  <rect x="18.5" y="28" width="23" height="4.5" rx="2.25"/>
+  <path d="M24.5 33.5h11c.4 7.6 3.4 13.3 8.5 18H16c5.1-4.7 8.1-10.4 8.5-18z"/>
+  <rect x="11" y="53" width="38" height="6.5" rx="3.25"/>
+  <path d="M46.5 12.5s-5.5 6.8-5.5 10.2a5.5 5.5 0 0 0 11 0c0-3.4-5.5-10.2-5.5-10.2z"/>
+</svg>

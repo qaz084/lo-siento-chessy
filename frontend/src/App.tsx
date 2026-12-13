@@ -15,6 +15,7 @@ import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import { roomFromUrl } from './onlineUrl';
 import { useSoundEnabled } from './sounds';
 import { BOARD_THEMES, useBoardTheme } from './boardThemes';
+import { APP_NAME } from './brand';
 import MoveList from './MoveList';
 import { TWO_COLUMNS_QUERY, WIDE_QUERY, useMediaQuery } from './layout';
 import ChessClock from './ChessClock';
@@ -48,7 +49,6 @@ import {
   Eye,
   EyeOff,
   Loader2,
-  Target,
   BookOpen,
   Swords,
   Download,
@@ -1585,8 +1585,8 @@ const App: React.FC = () => {
       <div className="app-shell">
         <header className="app-header" role="banner">
           <button className="app-header__brand" onClick={() => setView('home')} aria-label="Ir al inicio">
-            <Target size={18} aria-hidden="true" className="app-header__icon" />
-            <h1 className="app-header__title">Chess Coach</h1>
+            <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden="true" width={24} height={24} className="app-header__logo" />
+            <h1 className="app-header__title">{APP_NAME}</h1>
           </button>
           {twoColumns && mainNav}
           <SoundToggle />

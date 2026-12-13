@@ -16,6 +16,7 @@ import { API_URL, onlineSocketUrl, type Color, type ChatMessage } from './api';
 import { Collapsible, ChatPanel } from './ui';
 import { roomFromUrl, setRoomInUrl, roomLink } from './onlineUrl';
 import { useMediaQuery, TWO_COLUMNS_QUERY } from './layout';
+import { APP_NAME } from './brand';
 import type { ReviewRequest } from './review';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -373,7 +374,7 @@ const OnlineRoom: React.FC<{
   const waiting = !!state && !rival && !!you && !state.result;
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const shareLink = () => {
-    navigator.share({ title: 'Partida de ajedrez', text: '¿Jugamos una partida?', url: link })
+    navigator.share({ title: APP_NAME, text: '¿Jugamos una partida?', url: link })
       .catch(() => { /* cancelado: no pasa nada */ });
   };
   const copyLink = async () => {
