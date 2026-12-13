@@ -5,7 +5,7 @@ import React, { useId } from 'react';
 import { Accessibility, Keyboard } from 'lucide-react';
 import { Modal } from './ui';
 import { BOARD_THEMES, useBoardTheme } from './boardThemes';
-import { a11yPanelOpen, useAnnounceDetail, useCvdMode } from './a11yPrefs';
+import { a11yPanelOpen, useAnnounceDetail, useContrastMode, useCvdMode, useFontScale } from './a11yPrefs';
 import { shortcutsOpen } from './boardControl';
 
 /** Grupo de opciones excluyentes con radios nativos (flechas para elegir). */
@@ -69,12 +69,27 @@ const A11yPanel: React.FC = () => {
   const [open, setOpen] = a11yPanelOpen.use();
   const [detail, setDetail] = useAnnounceDetail();
   const [cvd, setCvd] = useCvdMode();
+  const [contrast, setContrast] = useContrastMode();
+  const [scale, setScale] = useFontScale();
   if (!open) return null;
   return (
     <Modal title="Accesibilidad e idioma" onClose={() => setOpen(false)} className="a11y-panel">
       <RadioGroup legend="Detalle de los anuncios" name="announce-detail" value={detail} onChange={setDetail}
         options={[{ value: 'brief', label: 'Breve' }, { value: 'full', label: 'Completo' }]}
         hint="Breve: solo la jugada. Completo: jugada, captura, jaque y la reacción del coach." />
+      <RadioGroup legend="Alto contraste" name="contrast-mode" value={contrast} onChange={setContrast}
+        options={[
+          { value: 'auto', label: 'Como el sistema' },
+          { value: 'more', label: 'Activado' },
+          { value: 'normal', label: 'Desactivado' },
+        ]}
+        hint="Texto blanco puro, bordes visibles y el tablero de alto contraste." />
+      <RadioGroup legend="Tamaño del texto" name="font-scale" value={scale} onChange={setScale}
+        options={[
+          { value: '100', label: '100 %' },
+          { value: '115', label: '115 %' },
+          { value: '130', label: '130 %' },
+        ]} />
       <RadioGroup legend="Colores para daltonismo" name="cvd-mode" value={cvd} onChange={setCvd}
         options={[
           { value: 'none', label: 'Normal' },

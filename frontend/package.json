@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:e2e": "playwright test --grep-invert @axe"
+    "test:e2e": "playwright test --grep-invert @axe",
+    "check:a11y": "node scripts/check-contrast.mjs"
   },
   "dependencies": {
     "chess.js": "^1.4.0",

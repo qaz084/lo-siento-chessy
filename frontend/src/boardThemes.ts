@@ -62,16 +62,6 @@ export const DEFAULT_BOARD_THEME: BoardThemeId = 'pizarra';
 export const boardThemeById = (id: string): BoardTheme =>
   BOARD_THEMES.find(t => t.id === id) ?? BOARD_THEMES[0];
 
-// ─── Contraste WCAG ─────────────────────────────────────────────────────────
-const channel = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-export function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map(i => channel(parseInt(hex.slice(i, i + 2), 16) / 255));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-export function contrastRatio(a: string, b: string): number {
-  const [x, y] = [luminance(a), luminance(b)];
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-}
 
 // ─── Tema elegido (compartido por todos los tableros) ───────────────────────
 const STORAGE_KEY = 'chess-board-theme';
@@ -82,6 +72,9 @@ let current: BoardThemeId = (() => {
   } catch { return DEFAULT_BOARD_THEME; }
 })();
 const listeners = new Set<() => void>();
+
+/** El tema elegido ahora (fuera de React). */
+export const getBoardThemeId = (): BoardThemeId => current;
 
 export function setBoardTheme(id: BoardThemeId) {
   current = id;

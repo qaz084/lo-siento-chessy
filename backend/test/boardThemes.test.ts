@@ -2,7 +2,8 @@
 // (WCAG 1.4.11: elementos gráficos, mínimo 3:1).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOARD_THEMES, contrastRatio } from '../../frontend/src/boardThemes.ts';
+import { BOARD_THEMES } from '../../frontend/src/boardThemes.ts';
+import { contrastRatio } from '../../frontend/src/contrast.ts';
 
 const MIN = 3;
 
