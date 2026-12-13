@@ -701,6 +701,8 @@ const App: React.FC = () => {
   const [chatInput, setChatInput]     = useState('');
   const [loadingChat, setLoadingChat] = useState(false);
   const [showExport, setShowExport]   = useState(false);
+  // Celular: pestañas debajo del tablero (Coach / Jugadas / Chat)
+  const [sideTab, setSideTab]         = useState<'coach' | 'moves' | 'chat'>('coach');
   // Sección visible. La partida sigue en memoria mientras estudiás aperturas.
   // Si abriste un link de partida (?sala=...), arranca en la pestaña En línea
   const [view, setView]               = useState<'home' | 'play' | 'study' | 'prophylaxis' | 'puzzles' | 'online' | 'review'>(() => (roomFromUrl() ? 'online' : 'home'));
@@ -1515,6 +1517,7 @@ const App: React.FC = () => {
     : { mood: 'neutral', cls: null, text: idleLine(presenceCoach.id, resultSeed), key: 0 };
   const hasFullText = !quietCoach && !loadingCoach && !!analysis?.explanation;
   const showFullExplanation = () => {
+    if (!twoColumns && sideTab !== 'coach') { setSideTab('coach'); setTimeout(showFullExplanation, 0); return; }
     const el = document.getElementById('coach-full');
     if (!el) return;
     el.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest' });
@@ -1527,6 +1530,55 @@ const App: React.FC = () => {
   );
   const quietText = `Partida en curso: ${coachInfo(coachId).label} mira en silencio. Al terminar, revisamos juntos cada jugada.`;
 
+  // Secciones: pestañas en el header (escritorio) o barra fija abajo (celular)
+  const NAV: { id: typeof view; label: string; icon: React.ReactNode }[] = [
+    { id: 'home', label: 'Inicio', icon: <HomeIcon size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'play', label: 'Jugar', icon: <Swords size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'study', label: 'Aperturas', icon: <BookOpen size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'prophylaxis', label: 'Profilaxis', icon: <ShieldAlert size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'puzzles', label: 'Puzzles', icon: <Puzzle size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'online', label: 'En línea', icon: <Users size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+  ];
+  const mainNav = (
+    <nav className={twoColumns ? 'view-tabs' : 'bottom-nav'} aria-label="Secciones">
+      {NAV.map(n => (
+        <button key={n.id} className={`${twoColumns ? 'view-tabs__tab' : 'bottom-nav__item'}${view === n.id ? (twoColumns ? ' view-tabs__tab--active' : ' bottom-nav__item--active') : ''}`}
+          aria-current={view === n.id ? 'page' : undefined} onClick={() => setView(n.id)}>
+          {n.icon} <span>{n.label}</span>
+        </button>
+      ))}
+    </nav>
+  );
+
+  // Pestañas del celular: con Chat oculto (Partida sin ayudas) se vuelve a Coach
+  const playTabs = [
+    { id: 'coach' as const, label: 'Coach' },
+    { id: 'moves' as const, label: 'Jugadas' },
+    ...(quietCoach ? [] : [{ id: 'chat' as const, label: 'Chat' }]),
+  ];
+  const activeTab = playTabs.some(t => t.id === sideTab) ? sideTab : 'coach';
+  // Jugadas y Chat: la barra de pestañas sube arriba, para que el panel entre en pantalla
+  const selectTab = (id: 'coach' | 'moves' | 'chat') => {
+    setSideTab(id);
+    if (id === 'coach') return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => document.querySelector('.play-tabs')?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }));
+  };
+  const onTabKey = (e: React.KeyboardEvent) => {
+    const i = playTabs.findIndex(t => t.id === activeTab);
+    const next = e.key === 'ArrowRight' ? (i + 1) % playTabs.length
+      : e.key === 'ArrowLeft' ? (i - 1 + playTabs.length) % playTabs.length
+      : e.key === 'Home' ? 0 : e.key === 'End' ? playTabs.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    setSideTab(playTabs[next].id);
+    document.getElementById(`play-tab-${playTabs[next].id}`)?.focus();
+  };
+  const tabbed = !twoColumns;
+  const panelProps = (id: 'coach' | 'moves' | 'chat') => (tabbed
+    ? { role: 'tabpanel', id: `play-panel-${id}`, 'aria-labelledby': `play-tab-${id}`, className: 'play-tabpanel' }
+    : { className: 'play-tabpanel' });
+
   return (
     <>
       <a href="#main-content" className="skip-link">Saltar al contenido principal</a>
@@ -1536,32 +1588,7 @@ const App: React.FC = () => {
             <Target size={18} aria-hidden="true" className="app-header__icon" />
             <h1 className="app-header__title">Chess Coach</h1>
           </button>
-          <nav className="view-tabs" aria-label="Secciones">
-            <button className={`view-tabs__tab${view === 'home' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'home' ? 'page' : undefined} onClick={() => setView('home')}>
-              <HomeIcon size={14} aria-hidden="true" /> <span>Inicio</span>
-            </button>
-            <button className={`view-tabs__tab${view === 'play' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'play' ? 'page' : undefined} onClick={() => setView('play')}>
-              <Swords size={14} aria-hidden="true" /> <span>Jugar</span>
-            </button>
-            <button className={`view-tabs__tab${view === 'study' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'study' ? 'page' : undefined} onClick={() => setView('study')}>
-              <BookOpen size={14} aria-hidden="true" /> <span>Aperturas</span>
-            </button>
-            <button className={`view-tabs__tab${view === 'prophylaxis' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'prophylaxis' ? 'page' : undefined} onClick={() => setView('prophylaxis')}>
-              <ShieldAlert size={14} aria-hidden="true" /> <span>Profilaxis</span>
-            </button>
-            <button className={`view-tabs__tab${view === 'puzzles' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'puzzles' ? 'page' : undefined} onClick={() => setView('puzzles')}>
-              <Puzzle size={14} aria-hidden="true" /> <span>Puzzles</span>
-            </button>
-            <button className={`view-tabs__tab${view === 'online' ? ' view-tabs__tab--active' : ''}`}
-              aria-current={view === 'online' ? 'page' : undefined} onClick={() => setView('online')}>
-              <Users size={14} aria-hidden="true" /> <span>En línea</span>
-            </button>
-          </nav>
+          {twoColumns && mainNav}
           <SoundToggle />
           <HeaderSettings coachId={coachId} onCoachChange={handleCoachChange} />
         </header>
@@ -1592,8 +1619,6 @@ const App: React.FC = () => {
                 : <OpeningStudy coachId={coachId} />}
             </Suspense>
           ) : (<>
-          {/* Celular: el panel vs Computadora va arriba del tablero */}
-          {!twoColumns && <div className="play-top">{vsPanel}</div>}
           {showMoveList && (
             <MoveList sans={sanHistory} current={currentStep} onSelect={goTo} disabled={!canNavigate} />
           )}
@@ -1661,7 +1686,21 @@ const App: React.FC = () => {
 
           <aside className="side-panel" aria-label="Panel del entrenador">
             {twoColumns && coachPresence}
-            {twoColumns && vsPanel}
+            {tabbed && (
+              <div className="play-tabs" role="tablist" aria-label="Panel del entrenador" onKeyDown={onTabKey}>
+                {playTabs.map(t => (
+                  <button key={t.id} id={`play-tab-${t.id}`} role="tab" type="button"
+                    aria-selected={activeTab === t.id} aria-controls={`play-panel-${t.id}`}
+                    tabIndex={activeTab === t.id ? 0 : -1}
+                    className={`play-tabs__tab${activeTab === t.id ? ' play-tabs__tab--active' : ''}`}
+                    onClick={() => selectTab(t.id)}>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {(!tabbed || activeTab === 'coach') && <div {...panelProps('coach')}>
+            {vsPanel}
 
             {gameOver && canReview && (
               <button className="btn-primary review-cta" onClick={reviewPlay}>
@@ -1705,14 +1744,20 @@ const App: React.FC = () => {
               </p>
             </Collapsible>
             </div>
+            </div>}
 
-            {quietCoach ? null : <ChatPanel
+            {tabbed && activeTab === 'moves' && <div {...panelProps('moves')}>
+              <MoveList sans={sanHistory} current={currentStep} onSelect={goTo} disabled={!canNavigate} />
+            </div>}
+
+            {quietCoach || (tabbed && activeTab !== 'chat') ? null : <div {...panelProps('chat')}><ChatPanel
               log={chatLog} value={chatInput}
               onChange={setChatInput} onSend={sendChat} loading={loadingChat}
-            />}
+            /></div>}
           </aside>
           </>)}
         </main>
+        {!twoColumns && mainNav}
       </div>
 
       {view === 'play' && showExport && <ExportModal pgn={pgn} fen={fen} onClose={() => setShowExport(false)} />}

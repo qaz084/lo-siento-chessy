@@ -44,6 +44,7 @@
   --control-w:       34px;
   --control-h:       48px;
   --control-labeled-w: 58px;
+  --bottom-nav-h:    60px;
   --presence-ring:   3px;
   --presence-anim:   300ms;
   --mood-neutral:    var(--border);
@@ -249,8 +250,6 @@ p, label, .chat-bubble__text, .panel-body {
   font-size: var(--fs-xs); line-height: 1.45; color: var(--text-2);
 }
 
-/* ─── PANEL VS COMPUTADORA ARRIBA DEL TABLERO (celular) ───────────────────── */
-.play-top { grid-area: top; margin-bottom: .75rem; }
 
 /* ─── MENÚ DE LA TUERCA: AYUDAS SOBRE EL TABLERO ──────────────────────────── */
 .board-settings { position: relative; }
@@ -346,7 +345,7 @@ p, label, .chat-bubble__text, .panel-body {
 .app-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "top" "board" "presence" "controls" "side";
+  grid-template-areas: "board" "presence" "controls" "side";
   padding: .75rem calc(var(--board-pad) + var(--safe-r)) calc(2rem + var(--safe-b)) calc(var(--board-pad) + var(--safe-l));
   gap: 0;
 }
@@ -1692,7 +1691,7 @@ p, label, .chat-bubble__text, .panel-body {
 .resume-banner__text strong { color: var(--text-0); font-size: .95rem; }
 .resume-banner__text span { color: var(--text-1); font-size: var(--fs-sm); }
 
-.home-paths { display: grid; grid-template-columns: 1fr; gap: .75rem; }
+.home-paths { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 @media (min-width: 860px) {
   .home-paths { grid-template-columns: 2fr 1fr; grid-template-rows: auto auto; }
   .path-card--main { grid-row: 1 / span 2; }
@@ -1908,4 +1907,75 @@ p, label, .chat-bubble__text, .panel-body {
   .board-controls__step-word {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
   }
+}
+
+/* ─── CELULAR: NAVEGACIÓN ABAJO Y PESTAÑAS DEL PANEL ──────────────────────── */
+.bottom-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 250;
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  min-height: calc(var(--bottom-nav-h) + var(--safe-b));
+  padding: 0 var(--safe-r) var(--safe-b) var(--safe-l);
+  background: color-mix(in srgb, var(--bg-1) 94%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border-top: 1px solid var(--border);
+}
+.bottom-nav__item {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem;
+  min-width: 0; min-height: var(--bottom-nav-h); padding: .35rem .1rem;
+  background: none; border: 0; cursor: pointer; touch-action: manipulation;
+  color: var(--text-2); font-size: var(--fs-xs); font-weight: 500; line-height: 1;
+}
+.bottom-nav__item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bottom-nav__item--active { color: var(--gold); }
+.bottom-nav__item--active svg { filter: drop-shadow(0 0 6px var(--gold-glow)); }
+.bottom-nav__item:focus-visible { outline: 2px solid var(--gold); outline-offset: -4px; border-radius: var(--radius-sm); }
+@media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
+  /* Lugar para la barra de abajo */
+  .app-main { padding-bottom: calc(var(--bottom-nav-h) + var(--safe-b) + 1rem); }
+}
+
+.play-tabpanel { display: flex; flex-direction: column; gap: .75rem; }
+.play-tabs {
+  scroll-margin-top: calc(var(--header-h) + .5rem);
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: .25rem; padding: .2rem;
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius-md);
+}
+.play-tabs__tab {
+  min-height: 40px; border: 0; border-radius: var(--radius-sm); cursor: pointer;
+  background: none; color: var(--text-2); font-size: var(--fs-md); font-weight: 600;
+}
+.play-tabs__tab--active { background: var(--bg-3); color: var(--gold); }
+.play-tabs__tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+/* El chat entra entero en la pantalla, sin scrollear la página */
+#play-panel-chat .chat-panel {
+  max-height: none;
+  height: max(280px, calc(100dvh - var(--header-h) - var(--bottom-nav-h) - var(--safe-b) - 6.5rem));
+}
+#play-panel-moves .move-list {
+  position: static; height: auto; min-height: 240px;
+  max-height: calc(100dvh - var(--header-h) - var(--bottom-nav-h) - var(--safe-b) - 9rem);
+}
+
+/* ─── INICIO EN CELULAR: "Jugar" a la vista sin scrollear ─────────────────── */
+@media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
+  .home { gap: .75rem; padding-top: 0; min-width: 0; }
+  .path-card, .play-setup { min-width: 0; }
+  /* Progreso en una fila que se desliza */
+  .home-stats {
+    display: flex; gap: .5rem; overflow-x: auto; scroll-snap-type: x mandatory;
+    margin-inline: calc(-1 * var(--board-pad)); padding-inline: var(--board-pad);
+    scrollbar-width: none;
+  }
+  .home-stats::-webkit-scrollbar { display: none; }
+  .stat-card { flex: 0 0 auto; width: min(68vw, 260px); padding: .6rem .8rem; scroll-snap-align: start; }
+  .stat-card--challenge { width: min(84vw, 320px); }
+  .stat-card__value { font-size: var(--fs-lg); }
+  .stat-card__label--hint { display: none; }
+  /* Rivales en una fila que se desliza */
+  .bot-ladder { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .25rem; scrollbar-width: thin; }
+  .bot-ladder > li { flex: 0 0 76px; scroll-snap-align: start; }
+  .bot-pick { padding: .4rem .25rem; }
+  .bot-pick__avatar { width: 34px; height: 34px; }
+  .path-card--main .path-card__text, .rival-card--home .rival-card__blurb { display: none; }
+  .path-card--main { gap: .6rem; padding: .9rem; }
 }
