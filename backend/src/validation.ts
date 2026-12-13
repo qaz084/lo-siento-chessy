@@ -101,3 +101,33 @@ export function getRivalFen(fen: string): string | null {
     return null;
   }
 }
+
+/** Puzzle que el jugador está resolviendo (sección "Puzzles"). */
+export interface PuzzleContext {
+  /** Solución desde `fen`, en SAN, ya reproducida (alterna jugador y rival). */
+  solution: string[];
+  side: Color;
+  themes: string[];
+}
+
+/**
+ * La solución se valida reproduciéndola desde el FEN del puzzle: así el coach
+ * explica una línea que existe en ese tablero, no la que diga el cliente.
+ */
+export function parsePuzzle(input: unknown, fen: string): PuzzleContext | null {
+  if (!input || typeof input !== 'object') return null;
+  const o = input as Record<string, unknown>;
+  if (!Array.isArray(o.solution) || o.solution.length === 0 || o.solution.length > 16) return null;
+  const g = new Chess(fen);
+  const side = g.turn();
+  const solution: string[] = [];
+  for (const san of o.solution) {
+    if (typeof san !== 'string' || san.length > 10) return null;
+    try { solution.push(g.move(san).san); } catch { return null; }
+  }
+  const themes = (Array.isArray(o.themes) ? o.themes : [])
+    .slice(0, 6)
+    .map(t => clip(t, 40).replace(/[^\p{L}\p{N} \-]/gu, '').trim())
+    .filter(Boolean);
+  return { solution, side, themes };
+}

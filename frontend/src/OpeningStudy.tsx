@@ -6,7 +6,9 @@
 //   jugadas con flechas y un botón te devuelve a la línea principal.
 // Practicar: movés vos las piezas de tu color y el rival responde solo según
 //   la línea. Si te desviás, la pieza vuelve y podés pedir pistas o
-//   preguntarle al coach qué principio estás olvidando.
+//   preguntarle al coach qué principio estás olvidando. Con "Al azar", el
+//   rival elige una de sus variantes y tenés que saber contestarla.
+// Repasar: las jugadas que fallaste vuelven, espaciadas (Leitner).
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Chess, type Square } from 'chess.js';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
@@ -14,25 +16,23 @@ import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
   Eye, EyeOff, HelpCircle, AlertTriangle, RotateCcw, Lightbulb,
   BookOpen, Dumbbell, Check, X, Trophy, GitBranch, CornerUpLeft, Cpu, Loader2, Flag,
+  Shuffle, Repeat,
 } from 'lucide-react';
-import { OPENINGS, type Opening } from './openings';
-import { useProgress, openingMastery, recordOpeningMove, recordOpeningLine } from './progress';
+import { OPENINGS } from './openings';
+import { linesOf, lineOf, masteryKey, myPliesByKey, buildSteps, START_FEN, MAIN_LINE } from './openingLines';
+import {
+  useProgress, openingMastery, recordOpeningMove, recordOpeningLine, reviewMiss, reviewHit, dueReviews,
+} from './progress';
+import OpeningReview from './OpeningReview';
 import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
 import { Collapsible, ChatPanel } from './ui';
 import { WIDE_QUERY, useMediaQuery } from './layout';
 import { formatScoreForSide } from './score';
 
-interface Step {
-  fen: string;          // posición DESPUÉS de la jugada
-  san: string;
-  from: Square;
-  to: Square;
-  color: Color;
-  label: string;        // "3.Bc4" o "3...Bc5"
-  explanation: string;
-}
 
-type Mode = 'study' | 'practice';
+type Mode = 'study' | 'practice' | 'review';
+/** Línea elegida: la principal, una variante, o (practicando) al azar. */
+const RANDOM_LINE = 'random';
 
 /** Jugada de una variante (fuera de la línea principal). */
 interface VarMove { fen: string; san: string; from: Square; to: Square; color: Color; label: string; }
@@ -80,31 +80,7 @@ type Feedback =
   | { kind: 'correct'; label: string }
   | { kind: 'wrong'; san: string };
 
-const START_FEN = new Chess().fen();
 
-/** Reproduce la línea con chess.js. Si una jugada es ilegal, corta ahí y avisa. */
-function buildSteps(opening: Opening): { steps: Step[]; error: string | null } {
-  const game = new Chess();
-  const steps: Step[] = [];
-  for (const [i, m] of opening.moves.entries()) {
-    try {
-      const mv = game.move(m.san);
-      const n = Math.floor(i / 2) + 1;
-      steps.push({
-        fen: game.fen(),
-        san: mv.san,
-        from: mv.from,
-        to: mv.to,
-        color: mv.color,
-        label: mv.color === 'w' ? `${n}.${mv.san}` : `${n}...${mv.san}`,
-        explanation: m.explanation,
-      });
-    } catch {
-      return { steps, error: `La jugada ${i + 1} ("${m.san}") no es legal: la línea se muestra hasta ahí.` };
-    }
-  }
-  return { steps, error: null };
-}
 
 const NEXT_ARROW_COLOR = 'rgba(201, 168, 76, 0.85)';
 const HINT_STYLE      = { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' };
@@ -116,6 +92,8 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const [step, setStep]           = useState(0);   // jugadas ya hechas (0 = posición inicial)
   const [showNext, setShowNext]   = useState(true);
   const [variation, setVariation] = useState<Variation | null>(null);
+  const [lineSel, setLineSel]     = useState<string>(MAIN_LINE);
+  const [lineId, setLineId]       = useState<string>(MAIN_LINE);
 
   // Modo práctica
   const [feedback, setFeedback]   = useState<Feedback>({ kind: 'none' });
@@ -131,7 +109,10 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const [loadingChat, setLoadingChat] = useState(false);
 
   const opening = OPENINGS.find(o => o.id === openingId) ?? OPENINGS[0];
-  const { steps, error } = useMemo(() => buildSteps(opening), [opening]);
+  const lines   = useMemo(() => linesOf(opening), [opening]);
+  const line    = useMemo(() => lineOf(opening, lineId), [opening, lineId]);
+  const { steps, error } = useMemo(() => buildSteps(line.moves), [line]);
+  const dueCount = dueReviews(progress).length;
 
   const current = step > 0 ? steps[step - 1] : null;
   const next    = step < steps.length ? steps[step] : null;
@@ -151,8 +132,14 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const finished   = practicing && step === steps.length && steps.length > 0;
   const atLineEnd  = !inVar && step === steps.length && steps.length > 0;
 
-  /** Vuelve al inicio de la línea y borra el progreso de la práctica. */
-  const restart = useCallback(() => {
+  /**
+   * Vuelve al inicio de la línea y borra el progreso de la práctica. Con "Al
+   * azar", el rival elige de nuevo qué variante jugar.
+   */
+  const restart = useCallback((sel: string = lineSel, id: string = openingId, m: Mode = mode) => {
+    const all = linesOf(OPENINGS.find(o => o.id === id) ?? OPENINGS[0]);
+    if (sel === RANDOM_LINE && m === 'practice') setLineId(all[Math.floor(Math.random() * all.length)].id);
+    else setLineId(all.some(l => l.id === sel) ? sel : MAIN_LINE);
     setStep(0);
     setVariation(null);
     setFeedback({ kind: 'none' });
@@ -160,21 +147,32 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     setMistakes(0);
     setHintsUsed(0);
     setStepMissed(false);
-  }, []);
+  }, [lineSel, openingId, mode]);
 
   const selectOpening = useCallback((id: string) => {
     if (id === openingId) return;
     setOpeningId(id);
-    restart();
+    // Al cambiar de apertura se vuelve a la principal (salvo "Al azar")
+    const sel = lineSel === RANDOM_LINE ? RANDOM_LINE : MAIN_LINE;
+    setLineSel(sel);
+    restart(sel, id);
     setChatLog([]);   // cada apertura tiene su propia conversación
     setChatInput('');
-  }, [openingId, restart]);
+  }, [openingId, lineSel, restart]);
 
   const selectMode = useCallback((m: Mode) => {
     if (m === mode) return;
     setMode(m);
-    restart();
-  }, [mode, restart]);
+    // "Al azar" es solo para practicar
+    const sel = m !== 'practice' && lineSel === RANDOM_LINE ? MAIN_LINE : lineSel;
+    setLineSel(sel);
+    restart(sel, openingId, m);
+  }, [mode, lineSel, openingId, restart]);
+
+  const selectLine = useCallback((sel: string) => {
+    setLineSel(sel);
+    restart(sel);
+  }, [restart]);
 
   // Ir a una jugada de la línea principal (cierra la variante, si había)
   const goTo = useCallback((s: number) => {
@@ -278,8 +276,11 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
       return false; // ilegal: no cuenta como error
     }
 
+    const mk = masteryKey(opening.id, line, step);
     if (san === next.san) {
-      recordOpeningMove(opening.id, step, !stepMissed && hintLevel === 0);
+      const clean = !stepMissed && hintLevel === 0;
+      recordOpeningMove(mk, step, clean);
+      if (clean) reviewHit(opening.id, line.id, step);
       setStepMissed(false);
       setStep(s => s + 1);
       setFeedback({ kind: 'correct', label: next.label });
@@ -288,17 +289,19 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     }
     setMistakes(m => m + 1);
     setStepMissed(true);
-    recordOpeningMove(opening.id, step, false);
+    recordOpeningMove(mk, step, false);
+    reviewMiss(opening.id, line.id, step);
     setFeedback({ kind: 'wrong', san });
     return false;
-  }, [mode, viewFen, studyMove, myTurn, next, fen, opening.id, step, stepMissed, hintLevel]);
+  }, [mode, viewFen, studyMove, myTurn, next, fen, opening.id, line, step, stepMissed, hintLevel]);
 
   const giveHint = useCallback(() => {
     setHintLevel(l => Math.min(2, l + 1));
     setHintsUsed(h => h + 1);
     setStepMissed(true);
-    recordOpeningMove(opening.id, step, false);
-  }, [opening.id, step]);
+    recordOpeningMove(masteryKey(opening.id, line, step), step, false);
+    reviewMiss(opening.id, line.id, step);
+  }, [opening.id, line, step]);
 
   // Línea completa: suma a la racha (y, sin errores ni pistas, al desafío del día).
   // Errores y pistas ya no cambian una vez terminada: se registra una sola vez.
@@ -331,11 +334,14 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
       coachId,
       moves: played,
       lastExplanation: context,
-      opening: { name: opening.name, side: opening.side, line: steps.map(s => s.san) },
+      opening: {
+        name: line.id === MAIN_LINE ? opening.name : `${opening.name}, variante ${line.name}`,
+        side: opening.side, line: steps.map(s => s.san),
+      },
     });
     setChatLog(prev => [...prev, { role: 'coach', text: answer }]);
     setLoadingChat(false);
-  }, [chatLog, loadingChat, fen, viewFen, mode, variation, coachId, steps, step, current, opening]);
+  }, [chatLog, loadingChat, fen, viewFen, mode, variation, coachId, steps, step, current, opening, line]);
 
   // ─── Tablero ───────────────────────────────────────────────────────────────
   const arrows = useMemo<BoardArrow[]>(() => {
@@ -407,6 +413,46 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
     </Collapsible>
   );
 
+  const modeSwitch = (
+    <div className="mode-switch" role="radiogroup" aria-label="Modo">
+      <button role="radio" aria-checked={mode === 'study'}
+        className={`mode-switch__option${mode === 'study' ? ' mode-switch__option--active' : ''}`}
+        onClick={() => selectMode('study')}>
+        <BookOpen size={14} aria-hidden="true" /> Estudiar
+      </button>
+      <button role="radio" aria-checked={mode === 'practice'}
+        className={`mode-switch__option${mode === 'practice' ? ' mode-switch__option--active' : ''}`}
+        onClick={() => selectMode('practice')}>
+        <Dumbbell size={14} aria-hidden="true" /> Practicar
+      </button>
+      <button role="radio" aria-checked={mode === 'review'}
+        className={`mode-switch__option${mode === 'review' ? ' mode-switch__option--active' : ''}`}
+        onClick={() => selectMode('review')}
+        title="Las jugadas que fallaste vuelven a aparecer, cada vez más espaciadas">
+        <Repeat size={14} aria-hidden="true" /> Repasar
+        {dueCount > 0 && <span className="mode-switch__badge" aria-label={`${dueCount} para repasar`}>{dueCount}</span>}
+      </button>
+    </div>
+  );
+  const linePicker = lines.length > 1 && (
+    <div className="line-picker">
+      <p className="opening-picker__title"><GitBranch size={11} aria-hidden="true" /> Qué juega el rival</p>
+      <div className="opening-picker__list" role="radiogroup" aria-label="Variante del rival">
+        {[...lines.map(l => ({ id: l.id, label: l.id === MAIN_LINE ? 'Principal' : l.name })),
+          ...(practicing ? [{ id: RANDOM_LINE, label: 'Al azar' }] : [])].map(l => (
+          <button key={l.id} role="radio" aria-checked={lineSel === l.id}
+            className={`opening-chip opening-chip--line${lineSel === l.id ? ' opening-chip--active' : ''}`}
+            onClick={() => selectLine(l.id)}>
+            {l.id === RANDOM_LINE && <Shuffle size={11} aria-hidden="true" />} {l.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  // Repasar: otra pantalla (jugadas sueltas de todas las aperturas)
+  if (mode === 'review') return <OpeningReview coachId={coachId} modeSwitch={modeSwitch} />;
+
   return (
     <>
       <section className="board-section" aria-label="Tablero de la apertura">
@@ -425,7 +471,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
 
       {practicing ? (
         <nav className="board-controls" aria-label="Controles de la práctica">
-          <button onClick={restart} className="btn-icon" aria-label="Reiniciar la práctica" title="Reiniciar">
+          <button onClick={() => restart()} className="btn-icon" aria-label="Reiniciar la práctica" title="Reiniciar">
             <RotateCcw size={18} aria-hidden="true" />
           </button>
           <span className="board-controls__step" aria-live="polite" aria-atomic="true">
@@ -490,8 +536,9 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
                     {o.name.replace(/^(Apertura|Defensa) /, '')}
                     {o.against && <span className="opening-chip__against">vs {o.against}</span>}
                     {(() => {
-                      const m = openingMastery(progress, o.id,
-                        o.moves.map((_, i) => i).filter(i => (i % 2 === 0) === (o.side === 'w')));
+                      const m = Object.entries(myPliesByKey(o))
+                        .map(([k, plies]) => openingMastery(progress, k, plies))
+                        .reduce((a, b) => ({ done: a.done + b.done, total: a.total + b.total }), { done: 0, total: 0 });
                       return m.done > 0 && (
                         <span className="opening-chip__mastery" title="Jugadas dominadas en la práctica">{m.done}/{m.total}</span>
                       );
@@ -502,18 +549,8 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             </div>
           ))}
 
-          <div className="mode-switch" role="radiogroup" aria-label="Modo">
-            <button role="radio" aria-checked={mode === 'study'}
-              className={`mode-switch__option${mode === 'study' ? ' mode-switch__option--active' : ''}`}
-              onClick={() => selectMode('study')}>
-              <BookOpen size={14} aria-hidden="true" /> Estudiar
-            </button>
-            <button role="radio" aria-checked={mode === 'practice'}
-              className={`mode-switch__option${mode === 'practice' ? ' mode-switch__option--active' : ''}`}
-              onClick={() => selectMode('practice')}>
-              <Dumbbell size={14} aria-hidden="true" /> Practicar
-            </button>
-          </div>
+          {modeSwitch}
+          {linePicker}
         </div>
         {wide && ideasPanel}
       </aside>
@@ -532,7 +569,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
                     : `Errores: ${mistakes} · Pistas: ${hintsUsed}. Repetila hasta hacerla sin ayuda.`}
                 </p>
                 <div className="practice-status__actions">
-                  <button className="btn-secondary" onClick={restart}><RotateCcw size={13} aria-hidden="true" /> Repetir</button>
+                  <button className="btn-secondary" onClick={() => restart()}><RotateCcw size={13} aria-hidden="true" /> Repetir</button>
                   <button className="btn-secondary" onClick={() => selectMode('study')}><BookOpen size={13} aria-hidden="true" /> Volver a estudiar</button>
                 </div>
               </>
@@ -647,7 +684,15 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           <p className="opening-meta">
             La {practicing ? 'practicás' : 'estudiás'} con <strong>{sideName}</strong>
             {opening.against ? <> · contra <strong>{opening.against}</strong></> : null}
+            {line.id !== MAIN_LINE && (!practicing || lineSel !== RANDOM_LINE || step > line.from) && (
+              <> · variante <strong>{line.name}</strong></>
+            )}
           </p>
+          {practicing && lineSel === RANDOM_LINE && line.id !== MAIN_LINE && step === line.from + 1 && (
+            <p className="opening-deviation" role="status">
+              <Shuffle size={13} aria-hidden="true" /> ¡El rival se desvió! Juega la {line.name}. ¿Sabés cómo seguir?
+            </p>
+          )}
 
           {error && (
             <p className="opening-error" role="alert">
@@ -692,7 +737,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
                 Desde acá no hay más jugadas para memorizar: se juega con planes. Estos son los típicos de esta posición:
               </p>
               <ul className="line-end__plans">
-                {opening.plans.map((plan, i) => <li key={i}>{plan}</li>)}
+                {line.plans.map((plan, i) => <li key={i}>{plan}</li>)}
               </ul>
               {!practicing && (
                 <>

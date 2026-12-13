@@ -128,3 +128,82 @@ test('onlineStats cuenta salas y clientes', async () => {
   assert.ok(stats.rooms >= 1);
   assert.equal(typeof stats.clients, 'number');
 });
+
+test('con reloj: arranca después de la primera jugada de cada uno y suma el incremento', async () => {
+  const room = createRoom('w', { base: 60, inc: 2 });
+  const w = await connect(); const b = await connect();
+  w.send({ t: 'join', room, token: token(7), name: 'W' });
+  const s0 = await w.next(m => m.t === 'state');
+  assert.deepEqual(s0.clock.remaining, { w: 60_000, b: 60_000 });
+  assert.equal(s0.clock.active, null);
+  b.send({ t: 'join', room, token: token(8), name: 'B' });
+  await b.next(m => m.t === 'state' && m.you === 'b');
+
+  w.send({ t: 'move', from: 'e2', to: 'e4' });
+  const s1 = await w.next(m => m.t === 'state' && m.moves.length === 1);
+  assert.equal(s1.clock.active, null); // las primeras jugadas no gastan reloj
+  b.send({ t: 'move', from: 'e7', to: 'e5' });
+  const s2 = await w.next(m => m.t === 'state' && m.moves.length === 2);
+  assert.equal(s2.clock.active, 'w');
+  await new Promise(r => setTimeout(r, 120));
+  w.send({ t: 'move', from: 'g1', to: 'f3' });
+  const s3 = await w.next(m => m.t === 'state' && m.moves.length === 3);
+  // Gastó ~120 ms y sumó 2 s de incremento
+  assert.ok(s3.clock.remaining.w > 61_000 && s3.clock.remaining.w < 62_000, String(s3.clock.remaining.w));
+  assert.equal(s3.clock.active, 'b');
+  w.close(); b.close();
+});
+
+test('reloj inválido: la sala se crea sin reloj', async () => {
+  const room = createRoom('w', { base: 5, inc: 999 });
+  const c = await connect();
+  c.send({ t: 'join', room, token: token(9), name: 'X' });
+  const s = await c.next(m => m.t === 'state');
+  assert.equal(s.clock, null);
+  c.close();
+});
+
+test('si un jugador se va a mitad de partida y no vuelve a tiempo, pierde por abandono', async () => {
+  process.env.ONLINE_GRACE_MS = '200';
+  const room = createRoom('w');
+  const w = await connect(); const b = await connect();
+  w.send({ t: 'join', room, token: token(10), name: 'W' });
+  await w.next(m => m.t === 'state');
+  b.send({ t: 'join', room, token: token(11), name: 'B' });
+  await b.next(m => m.t === 'state' && m.you === 'b');
+  w.send({ t: 'move', from: 'e2', to: 'e4' });
+  await b.next(m => m.t === 'state' && m.moves.length === 1);
+
+  b.close();
+  const warn = await w.next(m => m.t === 'state' && m.grace.b !== null);
+  assert.ok(warn.grace.b > 0 && warn.grace.b <= 200);
+  const final = await w.next(m => m.t === 'state' && m.result, 2000);
+  assert.deepEqual(final.result, { winner: 'w', reason: 'abandon' });
+  w.close();
+  delete process.env.ONLINE_GRACE_MS;
+});
+
+test('si vuelve dentro del tiempo de gracia, la partida sigue', async () => {
+  process.env.ONLINE_GRACE_MS = '400';
+  const room = createRoom('w');
+  const w = await connect(); let b = await connect();
+  w.send({ t: 'join', room, token: token(12), name: 'W' });
+  await w.next(m => m.t === 'state');
+  b.send({ t: 'join', room, token: token(13), name: 'B' });
+  await b.next(m => m.t === 'state' && m.you === 'b');
+  w.send({ t: 'move', from: 'd2', to: 'd4' });
+  await b.next(m => m.t === 'state' && m.moves.length === 1);
+
+  b.close();
+  await w.next(m => m.t === 'state' && m.grace.b !== null);
+  b = await connect();
+  b.send({ t: 'join', room, token: token(13), name: 'B' });
+  const back = await w.next(m => m.t === 'state' && m.grace.b === null);
+  assert.equal(back.result, null);
+  await new Promise(r => setTimeout(r, 500));
+  b.send({ t: 'move', from: 'd7', to: 'd5' });
+  const s = await w.next(m => m.t === 'state' && m.moves.length === 2);
+  assert.equal(s.result, null);
+  w.close(); b.close();
+  delete process.env.ONLINE_GRACE_MS;
+});

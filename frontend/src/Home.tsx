@@ -6,40 +6,35 @@
 import React, { useMemo, useState } from 'react';
 import {
   Swords, BookOpen, Users, ShieldAlert, Microscope, Flame, Target, Trophy,
-  CheckCircle2, Play, ChevronRight, TrendingUp,
+  CheckCircle2, Play, ChevronRight, TrendingUp, Lock, Dumbbell, Puzzle,
 } from 'lucide-react';
 import type { Color } from './api';
-import { COACH_LIST, coachInfo, type CoachId } from './coaches';
-import { DIFFICULTY_LABELS } from './levels';
+import { BOTS, botById, botByLevel, unlockedBots } from './bots';
 import { OPENINGS } from './openings';
+import { myPliesByKey, RIVAL_LINES } from './openingLines';
 import {
-  useProgress, streakOf, dailyChallenge, MIN_STREAK_MOVES, suggestedLevel, openingMastery, LEVEL_RATING,
-  type GameRecord,
+  useProgress, streakOf, PUZZLES_FOR_STREAK, dailyChallenge, MIN_STREAK_MOVES, openingMastery, suggestedBot, HINTS_PER_GAME, dueReviews,
+  type GameRecord, type GameMode,
 } from './progress';
 
 export interface PlaySetup {
-  coachId: CoachId;
-  level: number;
+  botId: string;
+  mode: GameMode;
   color: Color | 'random';
 }
 
 interface Props {
-  coachId: string;
-  onCoachChange: (id: CoachId) => void;
   onPlay: (setup: PlaySetup) => void;
   /** Partida contra la PC a medio jugar. */
-  resumable: { coachId: string; moves: number; level: number } | null;
+  resumable: { botId: string; moves: number; mode: GameMode } | null;
   onResume: () => void;
   onOpenings: () => void;
   onOnline: () => void;
   onProphylaxis: () => void;
+  onPuzzles: () => void;
   onAnalysis: () => void;
   onReviewGame: (g: GameRecord) => void;
 }
-
-/** Jugadas tuyas de cada apertura (índices de ply): 0, 2, 4… con blancas. */
-const myPlies = (side: Color, n: number) =>
-  Array.from({ length: n }, (_, i) => i).filter(i => (i % 2 === 0) === (side === 'w'));
 
 const RESULT_TEXT = { win: 'Victoria', loss: 'Derrota', draw: 'Tablas' } as const;
 
@@ -54,18 +49,24 @@ function relativeDate(iso: string): string {
 }
 
 const Home: React.FC<Props> = ({
-  coachId, onCoachChange, onPlay, resumable, onResume, onOpenings, onOnline, onProphylaxis, onAnalysis, onReviewGame,
+  onPlay, resumable, onResume, onOpenings, onOnline, onProphylaxis, onPuzzles, onAnalysis, onReviewGame,
 }) => {
   const progress = useProgress();
   const streak = streakOf(progress);
   const challenge = dailyChallenge(progress);
-  const [level, setLevel] = useState(() => suggestedLevel(progress.rating));
+  const unlocked = useMemo(() => unlockedBots(progress.beatenBots, progress.rating), [progress.beatenBots, progress.rating]);
+  const [botId, setBotId] = useState(() => suggestedBot(progress).id);
+  const [mode, setMode] = useState<GameMode>('partida');
   const [color, setColor] = useState<Color | 'random'>('w');
-  const coach = coachInfo(coachId);
+  const bot = botById(botId);
 
+  // Dominio de cada apertura, sumando la principal y las variantes del rival
   const openingRows = useMemo(() => OPENINGS.map(o => ({
-    o, ...openingMastery(progress, o.id, myPlies(o.side, o.moves.length)),
+    o, ...Object.entries(myPliesByKey(o))
+      .map(([k, plies]) => openingMastery(progress, k, plies))
+      .reduce((a, b) => ({ done: a.done + b.done, total: a.total + b.total }), { done: 0, total: 0 }),
   })), [progress]);
+  const dueCount = useMemo(() => dueReviews(progress).length, [progress]);
   const startedOpenings = openingRows.filter(r => r.done > 0).sort((a, b) => b.done / b.total - a.done / a.total);
 
   const record = useMemo(() => {
@@ -77,7 +78,8 @@ const Home: React.FC<Props> = ({
   const doChallenge = () => {
     if (challenge.action === 'openings') onOpenings();
     else if (challenge.action === 'prophylaxis') onProphylaxis();
-    else onPlay({ coachId: challenge.coachId ?? coach.id, level: challenge.level ?? level, color: 'random' });
+    else if (challenge.action === 'puzzles') onPuzzles();
+    else onPlay({ botId: challenge.botId ?? bot.id, mode: 'partida', color: 'random' });
   };
 
   return (
@@ -92,7 +94,7 @@ const Home: React.FC<Props> = ({
               {streak.activeToday ? 'Racha: hoy ya sumaste' : streak.days > 0 ? 'Racha: sumá hoy para no perderla' : 'Empezá tu racha hoy'}
             </p>
             <p className="stat-card__label stat-card__label--hint">
-              Suman: una partida de {MIN_STREAK_MOVES}+ jugadas, una línea de apertura completa o un ejercicio de profilaxis.
+              Suman: una partida de {MIN_STREAK_MOVES}+ jugadas, una línea de apertura completa, un ejercicio de profilaxis o {PUZZLES_FOR_STREAK} puzzles resueltos.
             </p>
           </div>
         </div>
@@ -124,10 +126,10 @@ const Home: React.FC<Props> = ({
 
       {resumable && (
         <button className="resume-banner" onClick={onResume}>
-          <img className="coach-avatar" src={coachInfo(resumable.coachId).avatar} alt="" aria-hidden="true" />
+          <img className="coach-avatar" src={botById(resumable.botId).avatar} alt="" aria-hidden="true" />
           <span className="resume-banner__text">
             <strong>Continuar partida</strong>
-            <span>contra {coachInfo(resumable.coachId).label} · {DIFFICULTY_LABELS[resumable.level]} · {resumable.moves} jugadas</span>
+            <span>contra {botById(resumable.botId).name} · {resumable.mode === 'partida' ? 'Partida' : 'Entrenamiento'} · {resumable.moves} jugadas</span>
           </span>
           <Play size={18} aria-hidden="true" />
         </button>
@@ -136,26 +138,53 @@ const Home: React.FC<Props> = ({
       {/* ─── Los tres caminos ─── */}
       <section className="home-paths" aria-label="¿Qué querés hacer?">
         <div className="path-card path-card--main">
-          <h2 className="path-card__title"><Swords size={18} aria-hidden="true" /> Jugar contra un coach</h2>
-          <p className="path-card__text">Elegí rival: cada uno juega con su estilo y te explica la partida.</p>
-          <div className="coach-grid" role="radiogroup" aria-label="Rival">
-            {COACH_LIST.map(c => (
-              <button key={c.id} role="radio" aria-checked={c.id === coach.id}
-                className={`coach-pick${c.id === coach.id ? ' coach-pick--active' : ''}`}
-                onClick={() => onCoachChange(c.id)}>
-                <img className="coach-pick__avatar" src={c.avatar} alt="" aria-hidden="true" />
-                <span className="coach-pick__name">{c.label}</span>
-                <span className="coach-pick__blurb">{c.blurb}</span>
-              </button>
-            ))}
+          <h2 className="path-card__title"><Swords size={18} aria-hidden="true" /> Jugar contra la computadora</h2>
+          <p className="path-card__text">Subí la escalera: cada rival tiene su estilo. Ganale en modo Partida y se desbloquea el siguiente.</p>
+          <ol className="bot-ladder" role="radiogroup" aria-label="Rival">
+            {BOTS.map(b => {
+              const open = unlocked.has(b.id);
+              const beaten = progress.beatenBots.includes(b.id);
+              return (
+                <li key={b.id}>
+                  <button role="radio" aria-checked={b.id === bot.id} disabled={!open}
+                    className={`bot-pick${b.id === bot.id ? ' bot-pick--active' : ''}${open ? '' : ' bot-pick--locked'}`}
+                    onClick={() => setBotId(b.id)}
+                    title={open ? b.blurb : `Ganale a ${BOTS[BOTS.indexOf(b) - 1]?.name} para desbloquearlo`}>
+                    <img className="bot-pick__avatar" src={b.avatar} alt="" aria-hidden="true" />
+                    <span className="bot-pick__name">{b.name}</span>
+                    <span className="bot-pick__elo">{open ? `~${b.elo}` : <Lock size={11} aria-label="Bloqueado" />}</span>
+                    {beaten && <CheckCircle2 size={13} className="bot-pick__beaten" aria-label="Le ganaste" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="rival-card rival-card--home">
+            <img className="rival-card__avatar" src={bot.avatar} alt="" aria-hidden="true" />
+            <div className="rival-card__text">
+              <p className="rival-card__name">{bot.name} <span className="rival-card__elo">~{bot.elo}</span></p>
+              <p className="rival-card__quote">“{bot.quote}”</p>
+              <p className="rival-card__blurb">{bot.blurb}</p>
+            </div>
           </div>
           <div className="play-setup">
-            <label className="play-setup__level">
-              <span>Nivel: <strong>{DIFFICULTY_LABELS[level]}</strong> <span className="play-setup__elo">(~{LEVEL_RATING[level]})</span></span>
-              <input type="range" min={1} max={8} step={1} value={level}
-                onChange={e => setLevel(parseInt(e.target.value, 10))}
-                className="vs-computer-panel__slider" aria-label={`Nivel: ${DIFFICULTY_LABELS[level]}`} />
-            </label>
+            <div className="mode-switch mode-switch--game" role="radiogroup" aria-label="Modo de juego">
+              <button role="radio" aria-checked={mode === 'partida'}
+                className={`mode-switch__option${mode === 'partida' ? ' mode-switch__option--active' : ''}`}
+                onClick={() => setMode('partida')}>
+                <Trophy size={13} aria-hidden="true" /> Partida
+              </button>
+              <button role="radio" aria-checked={mode === 'entrenamiento'}
+                className={`mode-switch__option${mode === 'entrenamiento' ? ' mode-switch__option--active' : ''}`}
+                onClick={() => setMode('entrenamiento')}>
+                <Dumbbell size={13} aria-hidden="true" /> Entrenamiento
+              </button>
+            </div>
+            <p className="play-setup__mode-hint">
+              {mode === 'partida'
+                ? `Sin ayudas ni deshacer, ${HINTS_PER_GAME} pistas, revisión al final. Suma a tu ELO y desbloquea rivales.`
+                : 'Flechas, pistas y deshacer sin límite. Ideal para practicar; no suma al ELO.'}
+            </p>
             <div className="color-picker" role="radiogroup" aria-label="Color con el que jugás">
               {(['w', 'random', 'b'] as const).map(c => (
                 <button key={c} role="radio" aria-checked={color === c}
@@ -166,8 +195,8 @@ const Home: React.FC<Props> = ({
                 </button>
               ))}
             </div>
-            <button className="btn-primary play-setup__go" onClick={() => onPlay({ coachId: coach.id, level, color })}>
-              <Play size={16} aria-hidden="true" /> Jugar contra {coach.label}
+            <button className="btn-primary play-setup__go" onClick={() => onPlay({ botId: bot.id, mode, color })}>
+              <Play size={16} aria-hidden="true" /> Jugar contra {bot.name}
             </button>
           </div>
         </div>
@@ -186,7 +215,14 @@ const Home: React.FC<Props> = ({
               ))}
             </ul>
           ) : (
-            <p className="path-card__hint">{OPENINGS.length} aperturas para blancas y negras.</p>
+            <p className="path-card__hint">
+              {OPENINGS.length} aperturas para blancas y negras, con {Object.values(RIVAL_LINES).flat().length} variantes del rival.
+            </p>
+          )}
+          {dueCount > 0 && (
+            <p className="path-card__due">
+              {dueCount === 1 ? 'Tenés 1 jugada para repasar' : `Tenés ${dueCount} jugadas para repasar`} (Aperturas → Repasar).
+            </p>
           )}
           <span className="path-card__cta">Empezar <ChevronRight size={14} aria-hidden="true" /></span>
         </button>
@@ -200,6 +236,13 @@ const Home: React.FC<Props> = ({
 
       {/* ─── Herramientas ─── */}
       <section className="home-tools" aria-label="Más herramientas">
+        <button className="tool-link" onClick={onPuzzles}>
+          <Puzzle size={16} aria-hidden="true" />
+          <span>
+            <strong>Puzzles{progress.puzzleAttempts > 0 ? ` · ${progress.puzzleRating}` : ''}</strong>
+            <span>Táctica a tu nivel, explicada por tu coach</span>
+          </span>
+        </button>
         <button className="tool-link" onClick={onProphylaxis}>
           <ShieldAlert size={16} aria-hidden="true" />
           <span><strong>Profilaxis</strong><span>Entrená a pensar en la jugada del rival</span></span>
@@ -223,14 +266,14 @@ const Home: React.FC<Props> = ({
         ) : (
           <ul className="history-list">
             {progress.games.slice(0, 8).map(g => {
-              const c = coachInfo(g.coachId);
+              const c = g.botId ? botById(g.botId) : botByLevel(g.level);
               return (
                 <li key={g.id} className={`history-row history-row--${g.result}`}>
                   <img className="coach-avatar coach-avatar--sm" src={c.avatar} alt="" aria-hidden="true" />
                   <span className="history-row__main">
                     <span className="history-row__result">{RESULT_TEXT[g.result]}</span>
                     <span className="history-row__meta">
-                      vs {c.label} · {DIFFICULTY_LABELS[g.level]} · {g.playerColor === 'w' ? 'blancas' : 'negras'} · {relativeDate(g.date)}
+                      vs {c.name} (~{c.elo}) · {g.mode === 'entrenamiento' ? 'entrenamiento' : g.playerColor === 'w' ? 'blancas' : 'negras'} · {relativeDate(g.date)}
                     </span>
                   </span>
                   {g.rated && (
@@ -239,7 +282,7 @@ const Home: React.FC<Props> = ({
                     </span>
                   )}
                   <button className="btn-icon" onClick={() => onReviewGame(g)}
-                    aria-label={`Revisar la partida contra ${c.label}`} title="Revisar">
+                    aria-label={`Revisar la partida contra ${c.name}`} title="Revisar">
                     <Microscope size={16} aria-hidden="true" />
                   </button>
                 </li>

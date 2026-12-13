@@ -7,16 +7,26 @@
 
 import { useSyncExternalStore } from 'react';
 import type { Color } from './api';
-import { COACH_LIST, coachInfo, type CoachId } from './coaches';
+import type { CoachId } from './coaches';
+import { BOTS, botByLevel, unlockedBots, type Bot } from './bots';
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 export type GameResult = 'win' | 'loss' | 'draw';
+/** Partida: sin ayudas, puntuable. Entrenamiento: con ayudas, deshacer libre, no suma. */
+export type GameMode = 'partida' | 'entrenamiento';
+/** Pistas por partida en modo Partida (en Entrenamiento no hay límite). */
+export const HINTS_PER_GAME = 3;
 
 export interface GameRecord {
   id: string;
   /** ISO de cuando terminó. */
   date: string;
+  /** Entrenador que acompañaba la partida. */
   coachId: CoachId;
+  /** Rival de la escalera (las partidas viejas no lo tienen: se deduce del nivel). */
+  botId?: string;
+  mode?: GameMode;
+  hintsUsed?: number;
   level: number;
   playerColor: Color;
   result: GameResult;
@@ -56,6 +66,8 @@ interface DayStats {
   ratedGames: number;
   openingClean: number;
   prophylaxis: number;
+  /** Puzzles resueltos sin pista ni ver la solución. */
+  puzzles?: number;
 }
 
 interface ProgressState {
@@ -67,6 +79,28 @@ interface ProgressState {
   days: Record<string, DayStats>;
   /** Apertura → índice de jugada (ply) → la última vez salió sin errores ni pistas. */
   openings: Record<string, Record<number, boolean>>;
+  /** Rivales de la escalera a los que les ganaste una Partida. */
+  beatenBots: string[];
+  /** Jugadas de apertura para repasar (repetición espaciada). */
+  reviews: Record<string, ReviewCard>;
+  /** Rating de puzzles (aparte del de partidas). */
+  puzzleRating: number;
+  puzzleAttempts: number;
+  /** Últimos puzzles vistos (para no repetirlos enseguida). */
+  puzzleSeen: string[];
+}
+
+/**
+ * Una jugada de apertura que fallaste. Caja de Leitner: cada acierto la pasa
+ * a la siguiente y la vuelve a preguntar más tarde; un error la devuelve a la 0.
+ */
+export interface ReviewCard {
+  openingId: string;
+  lineId: string;
+  ply: number;
+  box: number;
+  /** Día (YYYY-MM-DD) desde el que toca repasarla. */
+  due: string;
 }
 
 // ─── Persistencia ────────────────────────────────────────────────────────────
@@ -76,7 +110,8 @@ const MAX_DAYS = 120;
 export const START_RATING = 800;
 
 const empty = (): ProgressState => ({
-  v: 1, rating: START_RATING, ratedGames: 0, peak: START_RATING, games: [], days: {}, openings: {},
+  v: 1, rating: START_RATING, ratedGames: 0, peak: START_RATING, games: [], days: {}, openings: {}, beatenBots: [], reviews: {},
+  puzzleRating: START_RATING, puzzleAttempts: 0, puzzleSeen: [],
 });
 
 function load(): ProgressState {
@@ -138,12 +173,13 @@ function bumpToday(s: ProgressState, f: (d: DayStats) => DayStats): ProgressStat
 
 // Rendirse a las 3 jugadas no suma: solo partidas de verdad o ejercicios terminados
 const isActive = (d: DayStats | undefined) =>
-  !!d && ((d.longGames ?? 0) > 0 || (d.openingDone ?? 0) > 0 || d.openingClean > 0 || d.prophylaxis > 0);
+  !!d && ((d.longGames ?? 0) > 0 || (d.openingDone ?? 0) > 0 || d.openingClean > 0 || d.prophylaxis > 0 ||
+    (d.puzzles ?? 0) >= PUZZLES_FOR_STREAK);
 
 /**
  * Racha: días seguidos con actividad (una partida de al menos
- * MIN_STREAK_MOVES jugadas tuyas, una línea de apertura completa o un
- * ejercicio de profilaxis resuelto). Si hoy todavía no
+ * MIN_STREAK_MOVES jugadas tuyas, una línea de apertura completa, un
+ * ejercicio de profilaxis o PUZZLES_FOR_STREAK puzzles resueltos). Si hoy todavía no
  * jugaste, la racha de ayer sigue viva hasta la medianoche.
  */
 export function streakOf(s: ProgressState, now = new Date()): { days: number; activeToday: boolean } {
@@ -155,10 +191,8 @@ export function streakOf(s: ProgressState, now = new Date()): { days: number; ac
 }
 
 // ─── ELO estimado ────────────────────────────────────────────────────────────
-/** Fuerza aproximada de cada nivel de la PC (estimada, no oficial). */
-export const LEVEL_RATING: Record<number, number> = {
-  1: 500, 2: 750, 3: 1000, 4: 1250, 5: 1600, 6: 1900, 7: 2200, 8: 2600,
-};
+/** Fuerza aproximada de cada nivel de la PC (estimada, no oficial): la de su rival. */
+export const LEVEL_RATING: Record<number, number> = Object.fromEntries(BOTS.map(b => [b.level, b.elo]));
 
 /** Variación de ELO por una partida. K alto al principio para ubicarte rápido. */
 export function eloDelta(rating: number, ratedGames: number, level: number, result: GameResult): number {
@@ -176,6 +210,14 @@ export function suggestedLevel(rating: number): number {
   return best;
 }
 
+/** Rival recomendado: el más fuerte desbloqueado que no te supera por mucho. */
+export function suggestedBot(s: ProgressState): Bot {
+  const open = unlockedBots(s.beatenBots, s.rating);
+  const level = suggestedLevel(s.rating);
+  const fit = BOTS.filter(b => open.has(b.id) && b.level <= Math.max(level, 2));
+  return fit[fit.length - 1] ?? BOTS[0];
+}
+
 // ─── Registrar actividad ─────────────────────────────────────────────────────
 export function recordGame(g: Omit<GameRecord, 'id' | 'date' | 'ratingDelta'>): GameRecord {
   const delta = g.rated ? eloDelta(state.rating, state.ratedGames, g.level, g.result) : 0;
@@ -184,6 +226,10 @@ export function recordGame(g: Omit<GameRecord, 'id' | 'date' | 'ratingDelta'>): 
   if (g.rated) {
     const rating = Math.max(100, state.rating + delta);
     next = { ...next, rating, ratedGames: state.ratedGames + 1, peak: Math.max(state.peak, rating) };
+  }
+  // Ganarle a un rival en una Partida desbloquea al siguiente
+  if (g.rated && g.result === 'win' && g.botId && !next.beatenBots.includes(g.botId)) {
+    next = { ...next, beatenBots: [...next.beatenBots, g.botId] };
   }
   const long = ownMoveCount(g.moves.length, g.playerColor) >= MIN_STREAK_MOVES;
   next = bumpToday(next, d => ({
@@ -224,6 +270,66 @@ export function openingMastery(s: ProgressState, openingId: string, myPlies: num
   return { done: myPlies.filter(p => m[p]).length, total: myPlies.length };
 }
 
+// ─── Repaso de aperturas (repetición espaciada) ──────────────────────────────
+/** Días hasta volver a preguntar, según la caja. Pasada la última, está aprendida. */
+const REVIEW_DAYS = [0, 1, 3, 7, 16, 35];
+const reviewKey = (openingId: string, lineId: string, ply: number) => `${openingId}|${lineId}|${ply}`;
+
+/** Fallaste (o pediste pista en) una jugada: vuelve a la caja 0, para repasar hoy. */
+export function reviewMiss(openingId: string, lineId: string, ply: number) {
+  const k = reviewKey(openingId, lineId, ply);
+  const cur = state.reviews[k];
+  if (cur && cur.box === 0 && cur.due <= dayKey()) return;
+  commit({ ...state, reviews: { ...state.reviews, [k]: { openingId, lineId, ply, box: 0, due: dayKey() } } });
+}
+
+/** La acertaste a la primera: si estaba para repasar, sube de caja. */
+export function reviewHit(openingId: string, lineId: string, ply: number) {
+  const k = reviewKey(openingId, lineId, ply);
+  const cur = state.reviews[k];
+  if (!cur || cur.due > dayKey()) return;   // no tocaba: no adelanta el calendario
+  const box = cur.box + 1;
+  const reviews = { ...state.reviews };
+  if (box >= REVIEW_DAYS.length) delete reviews[k];
+  else reviews[k] = { ...cur, box, due: dayKey(addDays(new Date(), REVIEW_DAYS[box])) };
+  commit({ ...state, reviews });
+}
+
+/** Tarjetas para repasar hoy, las más atrasadas (y de caja más baja) primero. */
+export function dueReviews(s: ProgressState): ReviewCard[] {
+  const today = dayKey();
+  return Object.values(s.reviews)
+    .filter(c => c.due <= today)
+    .sort((a, b) => a.due.localeCompare(b.due) || a.box - b.box);
+}
+
+/** Terminaste una tanda de repaso (cuenta para la racha como una línea de apertura). */
+export function recordReviewSession(clean: boolean) { recordOpeningLine(clean); }
+
+// ─── Puzzles ─────────────────────────────────────────────────────────────────
+/** Puzzles resueltos limpios en un día para que cuente en la racha. */
+export const PUZZLES_FOR_STREAK = 3;
+const MAX_SEEN = 400;
+
+/**
+ * Terminaste un puzzle. Resolverlo sin ayuda suma rating según su dificultad;
+ * fallarlo, pedir pista o ver la solución cuenta como no resuelto.
+ */
+export function recordPuzzle(id: string, puzzleRating: number, solved: boolean): number {
+  const expected = 1 / (1 + 10 ** ((puzzleRating - state.puzzleRating) / 400));
+  const k = state.puzzleAttempts < 15 ? 48 : state.puzzleAttempts < 50 ? 32 : 20;
+  const delta = Math.round(k * ((solved ? 1 : 0) - expected));
+  const seen = [id, ...state.puzzleSeen.filter(x => x !== id)].slice(0, MAX_SEEN);
+  const next = {
+    ...state,
+    puzzleRating: Math.max(100, state.puzzleRating + delta),
+    puzzleAttempts: state.puzzleAttempts + 1,
+    puzzleSeen: seen,
+  };
+  commit(solved ? bumpToday(next, d => ({ ...d, puzzles: (d.puzzles ?? 0) + 1 })) : next);
+  return delta;
+}
+
 export function clearProgress() { commit(empty()); }
 
 // ─── Desafío del día ─────────────────────────────────────────────────────────
@@ -233,10 +339,9 @@ export interface DailyChallenge {
   done: boolean;
   /** Avance: "1/3". */
   progress?: string;
-  action: 'play' | 'openings' | 'prophylaxis';
-  /** Para 'play': con quién y a qué nivel. */
-  coachId?: CoachId;
-  level?: number;
+  action: 'play' | 'openings' | 'prophylaxis' | 'puzzles';
+  /** Para 'play': contra qué rival. */
+  botId?: string;
 }
 
 /** Número estable por fecha (mismo desafío todo el día). */
@@ -250,17 +355,23 @@ export function dailyChallenge(s: ProgressState, now = new Date()): DailyChallen
   const key = dayKey(now);
   const seed = seedOf(key);
   const today = s.days[key] ?? emptyDay();
-  const coach = COACH_LIST[seed % COACH_LIST.length];
-  switch (seed % 4) {
-    case 0: {
-      const level = suggestedLevel(s.rating);
+  const bot = suggestedBot(s);
+  switch (seed % 5) {
+    case 4:
       return {
-        title: `Ganale a ${coach.label}`,
-        detail: `Ganá una partida en nivel ${level} o más.`,
-        done: today.bestWinLevel >= level,
-        action: 'play', coachId: coach.id, level,
+        title: 'Ojo táctico',
+        detail: `Resolvé ${PUZZLES_FOR_STREAK + 2} puzzles sin pistas.`,
+        done: (today.puzzles ?? 0) >= PUZZLES_FOR_STREAK + 2,
+        progress: `${Math.min(PUZZLES_FOR_STREAK + 2, today.puzzles ?? 0)}/${PUZZLES_FOR_STREAK + 2}`,
+        action: 'puzzles',
       };
-    }
+    case 0:
+      return {
+        title: `Ganale a ${bot.name}`,
+        detail: `Ganale una partida a ${bot.name} (~${bot.elo}) o a alguien más fuerte.`,
+        done: today.bestWinLevel >= bot.level,
+        action: 'play', botId: bot.id,
+      };
     case 1:
       return {
         title: 'Línea perfecta',
@@ -278,10 +389,10 @@ export function dailyChallenge(s: ProgressState, now = new Date()): DailyChallen
       };
     default:
       return {
-        title: `Partida seria contra ${coachInfo(coach.id).label}`,
-        detail: `Terminá una partida puntuable de al menos ${MIN_STREAK_MOVES} jugadas (sin flechas de ayuda ni volver atrás).`,
+        title: `Partida seria contra ${botByLevel(Math.max(1, bot.level - 1)).name}`,
+        detail: `Terminá una partida en modo Partida de al menos ${MIN_STREAK_MOVES} jugadas.`,
         done: (today.ratedLong ?? 0) >= 1,
-        action: 'play', coachId: coach.id, level: suggestedLevel(s.rating),
+        action: 'play', botId: botByLevel(Math.max(1, bot.level - 1)).id,
       };
   }
 }
@@ -298,6 +409,9 @@ export interface SavedGame {
   assisted: boolean;
   recorded: boolean;
   takebacks?: Takeback[];
+  mode?: GameMode;
+  botId?: string;
+  hintsUsed?: number;
 }
 
 const GAME_KEY = 'chessy.currentGame.v1';

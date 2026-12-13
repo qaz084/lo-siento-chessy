@@ -354,3 +354,35 @@ export function engineLinesFacts(fen: string, lines: { san: string; score: strin
   });
   return out.join('\n');
 }
+
+/**
+ * Hechos de la solución de un puzzle: cada jugada del jugador con sus efectos
+ * y cómo termina la línea (mate o material), para que el coach explique la
+ * táctica sin inventar defensas que no existen.
+ */
+export function puzzleFacts(fen: string, solution: string[]): string {
+  const g = new Chess(fen);
+  const me = g.turn();
+  const out = [`SOLUCIÓN VERIFICADA del puzzle (juegan ${colorName(me)}; es correcta: no la discutas, explicala):`];
+  let line = '';
+  solution.forEach((san, i) => {
+    const before = g.fen();
+    const mover = g.turn();
+    let m;
+    try { m = g.move(san); } catch { return; }
+    const n = Math.floor(i / 2) + 1;
+    line += `${mover === me ? `${n}.` : ''}${m.san}${mover === me ? ' ' : ', '}`;
+    if (mover === me) {
+      const f = hypotheticalMoveFacts(before, m.san);
+      if (f) out.push(f);
+      if (g.isCheck()) out.push(`  - ${m.san} da JAQUE.`);
+    } else {
+      out.push(`  Respuesta forzada (o la mejor) de ${colorName(mover)}: ${m.san}.`);
+    }
+  });
+  out.splice(1, 0, `Línea: ${line.replace(/[ ,]+$/, '')}`);
+  out.push(g.isCheckmate()
+    ? 'FINAL: la línea termina en JAQUE MATE.'
+    : `FINAL: al terminar la línea, ${describeBalance(materialBalance(g, me), me)}.`);
+  return out.join('\n');
+}

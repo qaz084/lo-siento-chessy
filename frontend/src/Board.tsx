@@ -8,6 +8,8 @@
 //    librería se dibuja medio casillero afuera del borde y en pantallas
 //    angostas quedaba cortado.
 //  - Resaltado de la última jugada y del rey en jaque.
+//  - Premoves (con `premoveColor`): mientras juega el rival, dejás preparada
+//    una jugada; apenas te toca, se juega sola si es legal (si no, se borra).
 //
 // Las reglas las decide quien lo usa: `onMove` devuelve si la jugada se aceptó.
 import React, { useState, useMemo, useCallback, useEffect, useRef, memo } from 'react';
@@ -40,6 +42,8 @@ export interface BoardProps {
   dimmed?: boolean;
   /** Piezas comidas arriba y abajo del tablero (cada bando de su lado). */
   showCaptures?: boolean;
+  /** Color que puede dejar un premove mientras juega el rival (null = sin premoves). */
+  premoveColor?: Color | null;
 }
 
 const DARK_SQUARE  = { backgroundColor: '#334155' };
@@ -54,6 +58,7 @@ const CHECK_STYLE: React.CSSProperties     = {
 const MOVE_DOT_STYLE: React.CSSProperties = {
   background: 'radial-gradient(circle, rgba(15, 23, 42, 0.45) 22%, transparent 24%)',
 };
+const PREMOVE_STYLE: React.CSSProperties = { background: 'rgba(96, 165, 250, 0.5)' };
 const CAPTURE_RING_STYLE: React.CSSProperties = {
   background: 'radial-gradient(circle, transparent 58%, rgba(15, 23, 42, 0.45) 60%)',
 };
@@ -92,9 +97,49 @@ function toPosition(game: Chess): BoardPosition {
 
 interface Pending { from: Square; to: Square; color: Color; }
 
+const FILES = 'abcdefgh';
+const sq = (f: number, r: number) => (f >= 0 && f < 8 && r >= 0 && r < 8 ? (FILES[f] + (r + 1)) as Square : null);
+
+/**
+ * Casillas a las que podría ir una pieza en un premove. Como en lichess, se
+ * ignoran las demás piezas (la posición va a cambiar): solo la geometría. La
+ * legalidad se verifica al ejecutarlo.
+ */
+function premoveTargets(game: Chess, from: Square): Square[] {
+  const p = game.get(from);
+  if (!p) return [];
+  const f = FILES.indexOf(from[0]);
+  const r = Number(from[1]) - 1;
+  const out: Square[] = [];
+  const add = (s: Square | null) => { if (s) out.push(s); };
+  const ray = (df: number, dr: number) => { for (let i = 1; i < 8; i++) add(sq(f + df * i, r + dr * i)); };
+  switch (p.type) {
+    case 'p': {
+      const dir = p.color === 'w' ? 1 : -1;
+      add(sq(f, r + dir));
+      if ((p.color === 'w' && r === 1) || (p.color === 'b' && r === 6)) add(sq(f, r + 2 * dir));
+      add(sq(f - 1, r + dir)); add(sq(f + 1, r + dir));
+      break;
+    }
+    case 'n':
+      for (const [a, b] of [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]) add(sq(f + a, r + b));
+      break;
+    case 'k':
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) add(sq(f + a, r + b));
+      if (f === 4 && (r === 0 || r === 7)) { add(sq(6, r)); add(sq(2, r)); } // enroques
+      break;
+    default:
+      if (p.type !== 'b') { ray(1, 0); ray(-1, 0); ray(0, 1); ray(0, -1); }
+      if (p.type !== 'r') { ray(1, 1); ray(1, -1); ray(-1, 1); ray(-1, -1); }
+  }
+  // No a una casilla con una pieza propia que no se va a mover... salvo que
+  // la capture el rival antes (recaptura): se permite igual
+  return out;
+}
+
 const Board: React.FC<BoardProps> = ({
   fen, orientation, movable, onMove, arrows, squareStyles, lastMove,
-  animationDuration = 200, dimmed = false, showCaptures = true,
+  animationDuration = 200, dimmed = false, showCaptures = true, premoveColor = null,
 }) => {
   const game = useMemo(() => new Chess(fen), [fen]);
   const turn = game.turn();
@@ -114,15 +159,39 @@ const Board: React.FC<BoardProps> = ({
   const canMoveColor = useCallback((c: Color) =>
     !!onMove && movable !== null && c === turn && (movable === 'both' || movable === c),
   [onMove, movable, turn]);
+  // Premove: tus piezas mientras le toca al rival
+  const canPremove = useCallback((c: Color) =>
+    !!onMove && premoveColor === c && turn !== c, [onMove, premoveColor, turn]);
+
+  // Premove pendiente (se descarta si se apagan los premoves)
+  // `after`: posición en la que se dejó. Solo vale si la actual sale de esa con
+  // una jugada del rival (no se arrastra a otra partida ni a otra posición).
+  const [premoveState, setPremove] = useState<{ from: Square; to: Square; after: string } | null>(null);
+  const premove = useMemo(() => {
+    if (!premoveColor || !premoveState) return null;
+    if (premoveState.after === fen) return premoveState;
+    try {
+      const g = new Chess(premoveState.after);
+      return g.moves({ verbose: true }).some(m => m.after === fen) ? premoveState : null;
+    } catch { return null; }
+  }, [premoveColor, premoveState, fen]);
 
   const legalTargets = useMemo(() => {
     if (!selected) return [];
+    const p = game.get(selected);
+    if (p && canPremove(p.color)) return premoveTargets(game, selected).map(to => ({ to, captured: undefined }));
     return game.moves({ square: selected, verbose: true });
-  }, [game, selected]);
+  }, [game, selected, canPremove]);
 
   /** Intenta la jugada. Si es coronación, primero pide la pieza. */
   const attempt = useCallback((from: Square, to: Square): boolean => {
     if (!onMove) return false;
+    const mover = game.get(from);
+    if (mover && canPremove(mover.color)) {
+      setSelected(null);
+      if (premoveTargets(game, from).includes(to)) setPremove({ from, to, after: game.fen() });
+      return false;
+    }
     const legal = game.moves({ square: from, verbose: true }).some(m => m.to === to);
     if (!legal) return false;
     setSelected(null);
@@ -131,7 +200,7 @@ const Board: React.FC<BoardProps> = ({
       return false; // la pieza queda "flotando" en la casilla (ver displayPosition)
     }
     return onMove(from, to);
-  }, [game, onMove, setSelected, setPending]);
+  }, [game, onMove, setSelected, setPending, canPremove]);
 
   // Sonido de cada jugada, venga de donde venga (el usuario, la PC, el rival
   // en línea o navegar la lista). Si la pieza ya quedó en su casilla (soltada
@@ -149,6 +218,18 @@ const Board: React.FC<BoardProps> = ({
     const id = setTimeout(() => playMoveSound(kind), animationDuration);
     return () => clearTimeout(id);
   }, [fen, animationDuration]);
+
+  // Te toca: se juega el premove si es legal (coronación: dama); si no, se borra
+  useEffect(() => {
+    if (!premove || !premoveColor || turn !== premoveColor) return;
+    const pm = premove;
+    const id = setTimeout(() => {
+      setPremove(null);
+      const legal = game.moves({ square: pm.from, verbose: true }).some(m => m.to === pm.to);
+      if (legal && onMove) placedRef.current = onMove(pm.from, pm.to, isPromotionMove(game, pm.from, pm.to) ? 'q' : undefined);
+    }, 0);
+    return () => clearTimeout(id);
+  }, [premove, premoveColor, turn, game, onMove]);
 
   const choosePromotion = useCallback((piece: PromotionPiece | null) => {
     const p = pending;
@@ -178,16 +259,16 @@ const Board: React.FC<BoardProps> = ({
       return;
     }
     const piece = game.get(square);
-    if (piece && canMoveColor(piece.color) && square !== selected) setSelected(square);
-    else setSelected(null);
-  }, [pending, selected, legalTargets, attempt, game, canMoveColor, setSelected]);
+    if (piece && (canMoveColor(piece.color) || canPremove(piece.color)) && square !== selected) setSelected(square);
+    else { setSelected(null); setPremove(null); } // tocar afuera borra el premove
+  }, [pending, selected, legalTargets, attempt, game, canMoveColor, canPremove, setSelected]);
 
   const [dragging, setDragging] = useState(false);
   const onPieceDragBegin = useCallback((_piece: string, square: Square) => {
     const p = game.get(square);
-    setSelected(p && canMoveColor(p.color) ? square : null);
+    setSelected(p && (canMoveColor(p.color) || canPremove(p.color)) ? square : null);
     setDragging(true);
-  }, [game, canMoveColor, setSelected]);
+  }, [game, canMoveColor, canPremove, setSelected]);
   const onPieceDragEnd = useCallback(() => {
     setSelected(null);
     setDragging(false);
@@ -224,8 +305,8 @@ const Board: React.FC<BoardProps> = ({
   }, [dragging, setSelected]);
 
   const isDraggablePiece = useCallback(({ piece }: { piece: string }) =>
-    !pending && canMoveColor(piece[0] as Color),
-  [pending, canMoveColor]);
+    !pending && (canMoveColor(piece[0] as Color) || canPremove(piece[0] as Color)),
+  [pending, canMoveColor, canPremove]);
 
   // Mientras elegís la coronación, el peón se ve en la casilla de destino
   const displayPosition = useMemo<string | BoardPosition>(() => {
@@ -265,22 +346,24 @@ const Board: React.FC<BoardProps> = ({
     const lm = pending ? pending : lastMove;
     if (lm) { s[lm.from] = LAST_MOVE_STYLE; s[lm.to] = LAST_MOVE_STYLE; }
     if (checkSquare) s[checkSquare] = CHECK_STYLE;
+    if (premove) { s[premove.from] = PREMOVE_STYLE; s[premove.to] = PREMOVE_STYLE; }
     if (selected) {
       s[selected] = SELECTED_STYLE;
       for (const m of legalTargets) s[m.to] = m.captured ? CAPTURE_RING_STYLE : MOVE_DOT_STYLE;
     }
     return squareStyles ? { ...s, ...squareStyles } : s;
-  }, [pending, lastMove, checkSquare, selected, legalTargets, squareStyles]);
+  }, [pending, lastMove, checkSquare, selected, legalTargets, squareStyles, premove]);
 
   // Click derecho = soltar la pieza elegida, como en lichess y chess.com.
   // Se hace al apretar (no al soltar) para que funcione también al arrastrar
   // con el botón derecho para dibujar una flecha.
   const onMouseDownCapture = useCallback((e: React.MouseEvent) => {
-    if (e.button === 2 && selected) setSelected(null);
+    if (e.button === 2) { if (selected) setSelected(null); setPremove(null); }
   }, [selected, setSelected]);
   const onContextMenuCapture = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     if (selected) setSelected(null);
+    setPremove(null);
   }, [selected, setSelected]);
 
   const board = (
@@ -299,7 +382,7 @@ const Board: React.FC<BoardProps> = ({
         // La coronación la maneja este componente (ver PromotionPicker)
         onPromotionCheck={() => false}
         isDraggablePiece={isDraggablePiece}
-        arePiecesDraggable={!dimmed && movable !== null && !!onMove}
+        arePiecesDraggable={!!onMove && ((!dimmed && movable !== null) || !!premoveColor)}
         customArrows={uniqueArrows}
         customSquareStyles={mergedStyles}
         customDarkSquareStyle={DARK_SQUARE}

@@ -4,6 +4,12 @@
 // ?sala=<id> y se conecta por WebSocket a /ws. El servidor es la única fuente
 // de verdad: valida cada jugada con chess.js y manda el estado completo a todos.
 //
+// Reloj (opcional, al crear la sala): lo lleva el servidor. Corre desde que
+// las dos partes hicieron su primera jugada; quien se queda sin tiempo pierde
+// (o tablas, si al rival no le alcanza el material para dar mate).
+// Desconexión: quien se va a mitad de partida tiene un tiempo de gracia para
+// volver (ONLINE_GRACE_MS, 60 s por defecto); si no vuelve, pierde.
+//
 // Las salas viven en memoria: si reiniciás el backend, se pierden.
 // Cada navegador se identifica con un token aleatorio (guardado en
 // localStorage), así si recargás la página o se corta la conexión volvés a tu
@@ -17,7 +23,16 @@ type Color = 'w' | 'b';
 
 type ResultReason =
   | 'checkmate' | 'resign' | 'stalemate' | 'repetition'
-  | 'insufficient' | 'fifty-moves' | 'agreement';
+  | 'insufficient' | 'fifty-moves' | 'agreement' | 'timeout' | 'abandon';
+
+/** Control de tiempo en segundos. */
+interface TimeControl { base: number; inc: number; }
+
+interface Clock {
+  remaining: Record<Color, number>; // ms, sin contar el tramo en curso
+  turnStart: number | null;          // Date.now() en que arrancó el tramo (null = parado)
+  flagTimer: ReturnType<typeof setTimeout> | null;
+}
 
 interface Result { winner: Color | null; reason: ResultReason; }
 
@@ -38,6 +53,10 @@ interface Room {
   chat: ChatLine[];
   clients: Set<Client>;
   lastActivity: number;
+  tc: TimeControl | null;
+  clock: Clock | null;
+  /** Desconectado a mitad de partida: hasta cuándo puede volver. */
+  grace: Record<Color, { deadline: number; timer: ReturnType<typeof setTimeout> } | null>;
 }
 
 interface Client {
@@ -87,16 +106,43 @@ function cleanName(input: unknown): string {
 
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
+/** Tiempo de gracia para reconectarse (se lee en cada uso: las pruebas lo achican). */
+const graceMs = () => envInt('ONLINE_GRACE_MS', 60_000);
+
+function parseTimeControl(input: unknown): TimeControl | null {
+  if (!input || typeof input !== 'object') return null;
+  const base = Number((input as any).base);
+  const inc = Number((input as any).inc);
+  if (!Number.isFinite(base) || !Number.isFinite(inc)) return null;
+  if (base < 30 || base > 3 * 3600 || inc < 0 || inc > 60) return null;
+  return { base: Math.round(base), inc: Math.round(inc) };
+}
+
+const freshClock = (tc: TimeControl | null): Clock | null =>
+  tc ? { remaining: { w: tc.base * 1000, b: tc.base * 1000 }, turnStart: null, flagTimer: null } : null;
+
+/** ¿Le alcanza el material a `color` para dar mate? (si no, ganarle por tiempo es tablas) */
+function canStillWin(game: Chess, color: Color): boolean {
+  let minors = 0;
+  for (const row of game.board()) for (const c of row) {
+    if (!c || c.color !== color) continue;
+    if (c.type === 'p' || c.type === 'r' || c.type === 'q') return true;
+    if (c.type === 'n' || c.type === 'b') minors++;
+  }
+  return minors >= 2;
+}
+
 // ─── API pública (la usa server.ts) ──────────────────────────────────────────
 
 export class TooManyRoomsError extends Error {}
 
-/** Crea una sala. `color` es el color de quien la crea. */
-export function createRoom(color: unknown): string {
+/** Crea una sala. `color` es el color de quien la crea; `timeControl`, el reloj (opcional). */
+export function createRoom(color: unknown, timeControl?: unknown): string {
   sweepRooms();
   if (rooms.size >= MAX_ROOMS) throw new TooManyRoomsError('Hay demasiadas partidas abiertas. Probá en un rato.');
 
   const hostColor: Color = color === 'w' || color === 'b' ? color : (Math.random() < 0.5 ? 'w' : 'b');
+  const tc = parseTimeControl(timeControl);
   let id: string;
   do { id = randomBytes(6).toString('base64url'); } while (rooms.has(id));
 
@@ -113,6 +159,9 @@ export function createRoom(color: unknown): string {
     chat: [],
     clients: new Set(),
     lastActivity: Date.now(),
+    tc,
+    clock: freshClock(tc),
+    grace: { w: null, b: null },
   });
   return id;
 }
@@ -173,6 +222,7 @@ export function attachOnline(
       const room = client.room;
       if (!room) return;
       room.clients.delete(client);
+      checkAbsent(room);
       broadcast(room); // los demás ven que te desconectaste
     });
   });
@@ -246,9 +296,82 @@ function join(client: Client, msg: any): void {
   } else {
     room.seats[color]!.name = name; // por si cambió el nombre
   }
+  // Volvió a tiempo: se cancela la cuenta regresiva por abandono
+  if (color && room.grace[color]) {
+    clearTimeout(room.grace[color]!.timer);
+    room.grace[color] = null;
+  }
 
   touch(room);
   broadcast(room);
+}
+
+// ─── Reloj ───────────────────────────────────────────────────────────────────
+
+/** Tiempo que le queda a `c` ahora mismo (descontando el tramo en curso). */
+function timeLeft(room: Room, c: Color, now = Date.now()): number {
+  const clock = room.clock!;
+  const running = clock.turnStart !== null && room.game.turn() === c && !room.result;
+  return clock.remaining[c] - (running ? now - clock.turnStart! : 0);
+}
+
+function stopClock(room: Room): void {
+  const clock = room.clock;
+  if (!clock) return;
+  if (clock.turnStart !== null) {
+    const c = room.game.turn();
+    clock.remaining[c] = Math.max(0, timeLeft(room, c));
+    clock.turnStart = null;
+  }
+  if (clock.flagTimer) { clearTimeout(clock.flagTimer); clock.flagTimer = null; }
+}
+
+/** Programa la caída de bandera del bando que mueve. */
+function armFlag(room: Room): void {
+  const clock = room.clock!;
+  if (clock.flagTimer) clearTimeout(clock.flagTimer);
+  const c = room.game.turn();
+  clock.flagTimer = setTimeout(() => {
+    clock.flagTimer = null;
+    if (room.result || room.game.turn() !== c) return;
+    if (timeLeft(room, c) > 0) { armFlag(room); return; } // por las dudas (timers imprecisos)
+    stopClock(room);
+    room.clock!.remaining[c] = 0;
+    finish(room, { winner: canStillWin(room.game, other(c)) ? other(c) : null, reason: 'timeout' });
+  }, Math.max(0, timeLeft(room, c)) + 20);
+  clock.flagTimer.unref?.();
+}
+
+/** Termina la partida: para relojes y cuentas regresivas, y avisa a todos. */
+function finish(room: Room, result: Result): void {
+  room.result = result;
+  room.drawOffer = null;
+  stopClock(room);
+  for (const c of ['w', 'b'] as const) {
+    if (room.grace[c]) { clearTimeout(room.grace[c]!.timer); room.grace[c] = null; }
+  }
+  touch(room);
+  broadcast(room);
+}
+
+// ─── Desconexión a mitad de partida ─────────────────────────────────────────
+
+/** Si un jugador quedó sin conexión en una partida empezada, arranca su tiempo de gracia. */
+function checkAbsent(room: Room): void {
+  if (room.result || room.moves.length === 0 || !room.seats.w || !room.seats.b) return;
+  const connected = new Set([...room.clients].map(c => c.token));
+  for (const c of ['w', 'b'] as const) {
+    if (connected.has(room.seats[c]!.token) || room.grace[c]) continue;
+    const ms = graceMs();
+    const timer = setTimeout(() => {
+      room.grace[c] = null;
+      if (room.result) return;
+      const back = [...room.clients].some(cl => cl.token === room.seats[c]?.token);
+      if (!back) finish(room, { winner: other(c), reason: 'abandon' });
+    }, ms);
+    timer.unref?.();
+    room.grace[c] = { deadline: Date.now() + ms, timer };
+  }
 }
 
 function move(client: Client, room: Room, color: Color | null, msg: any): void {
@@ -259,6 +382,14 @@ function move(client: Client, room: Room, color: Color | null, msg: any): void {
       typeof msg.to !== 'string' || !SQUARE_RE.test(msg.to)) return sendState(client);
 
   const promotion = typeof msg.promotion === 'string' && /^[qrbn]$/.test(msg.promotion) ? msg.promotion : undefined;
+  // Con reloj: si ya no le quedaba tiempo, la jugada llega tarde
+  const now = Date.now();
+  if (room.clock && room.clock.turnStart !== null && timeLeft(room, color, now) <= 0) {
+    stopClock(room);
+    room.clock.remaining[color] = 0;
+    return finish(room, { winner: canStillWin(room.game, other(color)) ? other(color) : null, reason: 'timeout' });
+  }
+
   let san: string;
   try {
     const mv = room.game.move({ from: msg.from, to: msg.to, promotion });
@@ -270,7 +401,20 @@ function move(client: Client, room: Room, color: Color | null, msg: any): void {
 
   room.moves.push(san);
   room.drawOffer = null; // jugar rechaza una oferta de tablas pendiente
-  room.result = detectResult(room.game);
+
+  // Reloj: descuenta lo que pensó quien movió, suma el incremento y arranca el
+  // del rival (desde que los dos hicieron su primera jugada)
+  const clock = room.clock;
+  if (clock) {
+    if (clock.turnStart !== null) {
+      clock.remaining[color] = clock.remaining[color] - (now - clock.turnStart) + room.tc!.inc * 1000;
+    }
+    clock.turnStart = room.moves.length >= 2 ? now : null;
+  }
+
+  const result = detectResult(room.game);
+  if (result) return finish(room, result);
+  if (clock && clock.turnStart !== null) armFlag(room);
   touch(room);
   broadcast(room);
 }
@@ -286,10 +430,7 @@ function detectResult(game: Chess): Result | null {
 
 function resign(room: Room, color: Color | null): void {
   if (!color || room.result) return;
-  room.result = { winner: other(color), reason: 'resign' };
-  room.drawOffer = null;
-  touch(room);
-  broadcast(room);
+  finish(room, { winner: other(color), reason: 'resign' });
 }
 
 function offerDraw(room: Room, color: Color | null): void {
@@ -301,10 +442,7 @@ function offerDraw(room: Room, color: Color | null): void {
 
 function acceptDraw(room: Room, color: Color | null): void {
   if (!color || room.result || room.drawOffer !== other(color)) return;
-  room.result = { winner: null, reason: 'agreement' };
-  room.drawOffer = null;
-  touch(room);
-  broadcast(room);
+  finish(room, { winner: null, reason: 'agreement' });
 }
 
 function declineDraw(room: Room, color: Color | null): void {
@@ -327,6 +465,8 @@ function rematch(room: Room, color: Color | null): void {
     room.result = null;
     room.drawOffer = null;
     room.rematch.clear();
+    stopClock(room);
+    room.clock = freshClock(room.tc);
   }
   touch(room);
   broadcast(room);
@@ -371,6 +511,18 @@ function snapshot(room: Room, you: Color | null) {
     drawOffer: room.drawOffer,
     rematch: [...room.rematch],
     chat: room.chat,
+    // Reloj: lo que le queda a cada uno ahora (el cliente cuenta desde que
+    // recibe el mensaje, así no importa si su hora difiere de la del servidor)
+    clock: room.clock ? {
+      tc: room.tc,
+      remaining: { w: Math.max(0, timeLeft(room, 'w')), b: Math.max(0, timeLeft(room, 'b')) },
+      active: room.clock.turnStart !== null && !room.result ? room.game.turn() : null,
+    } : null,
+    // Desconectados a mitad de partida: ms que les quedan para volver
+    grace: {
+      w: room.grace.w ? Math.max(0, room.grace.w.deadline - Date.now()) : null,
+      b: room.grace.b ? Math.max(0, room.grace.b.deadline - Date.now()) : null,
+    },
   };
 }
 
@@ -408,6 +560,10 @@ function sweepRooms(): void {
     if (room.clients.size > 0) continue;
     const neverUsed = !room.seats.w && !room.seats.b;
     const ttl = neverUsed ? EMPTY_ROOM_TTL_MS : ROOM_TTL_MS;
-    if (now - room.lastActivity > ttl) rooms.delete(id);
+    if (now - room.lastActivity > ttl) {
+      stopClock(room);
+      for (const c of ['w', 'b'] as const) if (room.grace[c]) clearTimeout(room.grace[c]!.timer);
+      rooms.delete(id);
+    }
   }
 }

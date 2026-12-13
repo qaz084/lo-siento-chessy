@@ -8,8 +8,10 @@ import { Chess, type Square } from 'chess.js';
 import Board, { type PromotionPiece } from './Board';
 import {
   Link2, Copy, Check, Flag, Handshake, RotateCcw, LogOut, Users, Loader2,
-  WifiOff, Circle, Plus, Microscope,
+  WifiOff, Circle, Plus, Microscope, Timer,
 } from 'lucide-react';
+import ChessClock from './ChessClock';
+import { TIME_CONTROLS, timeControlById, tcLabel, type TimeControl } from './clock';
 import { API_URL, onlineSocketUrl, type Color, type ChatMessage } from './api';
 import { Collapsible, ChatPanel } from './ui';
 import { roomFromUrl, setRoomInUrl, roomLink } from './onlineUrl';
@@ -18,7 +20,7 @@ import type { ReviewRequest } from './review';
 // ─── Tipos del protocolo (espejo de backend/src/online.ts) ────────────────────
 type ResultReason =
   | 'checkmate' | 'resign' | 'stalemate' | 'repetition'
-  | 'insufficient' | 'fifty-moves' | 'agreement';
+  | 'insufficient' | 'fifty-moves' | 'agreement' | 'timeout' | 'abandon';
 
 interface RoomState {
   room: string;
@@ -31,6 +33,12 @@ interface RoomState {
   drawOffer: Color | null;
   rematch: Color[];
   chat: { color: Color | null; name: string; text: string; at: number }[];
+  /** Reloj (null = partida sin reloj). `remaining` es al momento de enviar el estado. */
+  clock: { tc: TimeControl; remaining: Record<Color, number>; active: Color | null } | null;
+  /** Desconectados a mitad de partida: ms que les quedan para volver. */
+  grace: Record<Color, number | null>;
+  /** performance.now() al recibirlo (desde ahí corre el reloj en pantalla). */
+  receivedAt?: number;
 }
 
 type ConnStatus = 'connecting' | 'open' | 'reconnecting';
@@ -73,7 +81,10 @@ function resultText(result: NonNullable<RoomState['result']>, state: RoomState):
   if (winner) {
     const loser = state.players[other(winner)]?.name ?? COLOR_NAME[other(winner)];
     const head = state.you ? (state.you === winner ? '¡Ganaste!' : 'Perdiste.') : `Ganan las ${COLOR_NAME[winner]}.`;
-    return reason === 'checkmate' ? `${head} Jaque mate.` : `${head} ${loser} abandonó.`;
+    if (reason === 'checkmate') return `${head} Jaque mate.`;
+    if (reason === 'timeout') return `${head} ${loser} se quedó sin tiempo.`;
+    if (reason === 'abandon') return `${head} ${loser} se desconectó y no volvió a tiempo.`;
+    return `${head} ${loser} abandonó.`;
   }
   const why: Record<ResultReason, string> = {
     stalemate: 'por ahogado',
@@ -81,7 +92,8 @@ function resultText(result: NonNullable<RoomState['result']>, state: RoomState):
     insufficient: 'por material insuficiente',
     'fifty-moves': 'por la regla de las 50 jugadas',
     agreement: 'de común acuerdo',
-    checkmate: '', resign: '',
+    timeout: 'por tiempo: al rival no le alcanzaba el material para dar mate',
+    checkmate: '', resign: '', abandon: '',
   };
   return `Tablas ${why[reason]}.`;
 }
@@ -136,6 +148,7 @@ const Lobby: React.FC<{
   onCancelJoin: () => void;
 }> = ({ joining, name, onNameChange, onCreate, onJoin, onCancelJoin }) => {
   const [color, setColor] = useState<Color | 'random'>('w');
+  const [tcId, setTcId] = useState('5+0');
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -146,7 +159,7 @@ const Lobby: React.FC<{
       const res = await fetch(`${API_URL}/rooms`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ color }),
+        body: JSON.stringify({ color, timeControl: timeControlById(tcId) }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || typeof data?.id !== 'string') {
@@ -195,6 +208,23 @@ const Lobby: React.FC<{
               ))}
             </div>
           </div>
+        )}
+
+        {!joining && (
+          <label className="online-field">
+            <span className="online-field__label"><Timer size={12} aria-hidden="true" /> Reloj</span>
+            <select className="time-control__select" value={tcId} onChange={e => setTcId(e.target.value)}>
+              <option value="none">Sin reloj</option>
+              {TIME_CONTROLS.map(g => (
+                <optgroup key={g.group} label={g.group}>
+                  {g.items.map(i => <option key={i.id} value={i.id}>{i.id} · {g.group}</option>)}
+                </optgroup>
+              ))}
+            </select>
+            <span className="online-field__hint">
+              Si alguien se desconecta en plena partida, tiene un minuto para volver; si no, pierde.
+            </span>
+          </label>
         )}
 
         {error && <p className="online-error" role="alert"><WifiOff size={13} aria-hidden="true" /> {error}</p>}
@@ -250,7 +280,7 @@ const OnlineRoom: React.FC<{
         let msg: { t?: string; message?: string; code?: string } & Partial<RoomState>;
         try { msg = JSON.parse(ev.data); } catch { return; }
         if (msg.t === 'state') {
-          setState(msg as RoomState);
+          setState({ ...(msg as RoomState), receivedAt: performance.now() } as RoomState);
           setPendingFen(null);
         } else if (msg.t === 'error') {
           if (msg.code === 'not-found') { closedByUs = true; setFatal(msg.message ?? 'La partida no existe.'); ws.close(); }
@@ -294,6 +324,26 @@ const OnlineRoom: React.FC<{
   const over  = !!state?.result;
   const rival = you ? state?.players[other(you)] ?? null : null;
   const canMove = conn === 'open' && !!you && !over && turn === you && !pendingFen && !!rival;
+  // Premove: mientras juega el rival, dejás tu jugada preparada
+  const premoveColor = conn === 'open' && you && !over && rival ? you : null;
+  const clock = state?.clock ?? null;
+  const clockFor = (c: Color) => clock && (
+    <ChessClock
+      remainingMs={clock.remaining[c]} since={state?.receivedAt ?? 0}
+      running={clock.active === c && !over} lowMs={Math.max(10_000, clock.tc.base * 100)}
+      label={c === you ? 'Tu reloj' : 'Reloj del rival'}
+    />
+  );
+  // Cuenta regresiva del rival desconectado
+  const rivalGrace = you && !over ? state?.grace?.[other(you)] ?? null : null;
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    if (rivalGrace === null) return;
+    const id = setInterval(() => setNow(performance.now()), 500);
+    return () => clearInterval(id);
+  }, [rivalGrace]);
+  const graceLeft = rivalGrace !== null && state?.receivedAt !== undefined
+    ? Math.max(0, Math.ceil((rivalGrace - Math.max(0, now - state.receivedAt)) / 1000)) : null;
 
   const onMove = useCallback((from: Square, to: Square, promotion?: PromotionPiece): boolean => {
     if (!canMove) return false;
@@ -369,14 +419,23 @@ const OnlineRoom: React.FC<{
   return (
     <>
       <section className="board-section" aria-label="Tablero de la partida en línea">
-        <Board
-          fen={fen}
-          orientation={you === 'b' ? 'b' : 'w'}
-          movable={canMove ? you : null}
-          onMove={onMove}
-          lastMove={lastMove}
-          dimmed={conn !== 'open'}
-        />
+        <div className={`board-clocks${clock ? ' board-clocks--timed' : ''}`}>
+          <Board
+            fen={fen}
+            orientation={you === 'b' ? 'b' : 'w'}
+            movable={canMove ? you : null}
+            onMove={onMove}
+            lastMove={lastMove}
+            dimmed={conn !== 'open'}
+            premoveColor={premoveColor}
+          />
+          {clock && (
+            <>
+              <div className="board-clocks__slot board-clocks__slot--top">{clockFor(you === 'b' ? 'w' : 'b')}</div>
+              <div className="board-clocks__slot board-clocks__slot--bottom">{clockFor(you === 'b' ? 'b' : 'w')}</div>
+            </>
+          )}
+        </div>
       </section>
 
       <nav className="board-controls" aria-label="Acciones de la partida">
@@ -416,6 +475,12 @@ const OnlineRoom: React.FC<{
             </p>
           )}
           <p className="online-status__text">{status}</p>
+          {clock && <p className="online-status__hint">Reloj {tcLabel(clock.tc)}{clock.active === null && !over ? ': empieza a correr después de la primera jugada de cada uno.' : ''}</p>}
+          {graceLeft !== null && (
+            <p className="online-status__grace" role="status">
+              {rival?.name ?? 'Tu rival'} se desconectó. Si no vuelve en {graceLeft} s, ganás la partida.
+            </p>
+          )}
 
           <ul className="online-players">
             {(['w', 'b'] as const).map(c => {

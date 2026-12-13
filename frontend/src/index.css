@@ -1688,3 +1688,84 @@ p, label, .chat-bubble__text, .panel-body {
 .retracted__san { font-weight: 700; color: var(--text-0); }
 .retracted__best { margin-left: auto; font-size: .72rem; color: var(--text-2); }
 .stat-card__label--hint { font-size: .68rem; opacity: .85; margin-top: .15rem; }
+
+/* ─── PARTIDA vs PC: rival, modo, acciones ───────────────────────────────── */
+.rival-card { display: flex; align-items: center; gap: .65rem; margin-bottom: .6rem; }
+.rival-card__avatar { width: 44px; height: 44px; border-radius: 50%; flex-shrink: 0; }
+.rival-card__text { min-width: 0; }
+.rival-card__name { font-size: .9rem; font-weight: 700; color: var(--text-0); }
+.rival-card__elo { font-size: .72rem; font-weight: 500; color: var(--gold); margin-left: .25rem; }
+.rival-card__quote { font-size: .75rem; font-style: italic; color: var(--text-1); line-height: 1.4; }
+.rival-card__blurb { font-size: .72rem; color: var(--text-2); margin-top: .15rem; }
+.rival-card--home { padding: .6rem .7rem; background: var(--bg-1); border-radius: var(--radius-md); margin: 0; }
+.rival-card--home .rival-card__avatar { width: 54px; height: 54px; }
+
+.mode-switch--game { margin: .2rem 0 .45rem; }
+.mode-switch__option:disabled { opacity: .55; cursor: default; }
+.play-setup__mode-hint { font-size: .75rem; color: var(--text-2); line-height: 1.4; margin-top: -.25rem; }
+
+.game-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin-top: .6rem; }
+.game-actions .btn-secondary { justify-content: center; }
+.btn-secondary--danger { color: #f87171; }
+.btn-secondary--danger:hover:not(:disabled) { border-color: #f87171; }
+.draw-note { margin-top: .5rem; font-size: .75rem; color: var(--text-1); }
+.board-settings__locked { font-size: .75rem; color: var(--text-2); line-height: 1.45; padding: .25rem .1rem; max-width: 220px; }
+.eval-bar--hidden { background: var(--bg-2); }
+
+.bot-ladder { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
+@media (max-width: 420px) { .bot-ladder { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.bot-pick {
+  position: relative; width: 100%;
+  display: flex; flex-direction: column; align-items: center; gap: .15rem;
+  padding: .5rem .3rem; cursor: pointer;
+  background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius-md);
+  color: var(--text-1); transition: border-color .15s, background .15s;
+}
+.bot-pick:hover:not(:disabled) { border-color: var(--gold-dim); }
+.bot-pick:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.bot-pick--active { border-color: var(--gold); background: var(--bg-3); }
+.bot-pick--locked { opacity: .45; cursor: not-allowed; filter: grayscale(.7); }
+.bot-pick__avatar { width: 40px; height: 40px; border-radius: 50%; }
+.bot-pick__name { font-size: .75rem; font-weight: 700; color: var(--text-0); }
+.bot-pick--active .bot-pick__name { color: var(--gold); }
+.bot-pick__elo { font-size: .66rem; color: var(--text-2); display: inline-flex; }
+.bot-pick__beaten { position: absolute; top: .3rem; right: .3rem; color: #4ade80; }
+.online-field__hint { display: block; font-size: .7rem; color: var(--text-2); margin-top: .3rem; }
+.online-status__grace { margin-top: .4rem; font-size: .78rem; color: #fbbf24; }
+
+/* ─── Aperturas: variantes del rival y repaso ─────────────────────────────── */
+.mode-switch:has(> :nth-child(3)) { grid-template-columns: repeat(3, 1fr); }
+.mode-switch__badge {
+  min-width: 1.1rem; padding: 0 .3rem; border-radius: 999px;
+  background: var(--gold); color: var(--bg-0); font-size: .68rem; font-weight: 700; line-height: 1.1rem;
+}
+.line-picker { margin-top: .6rem; }
+.line-picker .opening-picker__title { display: flex; align-items: center; gap: .3rem; }
+.opening-chip--line { font-size: .74rem; }
+.opening-deviation {
+  display: flex; align-items: center; gap: .4rem; margin: .4rem 0;
+  padding: .45rem .6rem; border-radius: var(--radius-sm);
+  background: rgba(251, 191, 36, .1); color: #fbbf24; font-size: .8rem;
+}
+.review-card__where {
+  display: flex; justify-content: space-between; gap: .5rem;
+  font-size: .72rem; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em;
+}
+.review-card__count { color: var(--gold); }
+.review-card__moves { font-family: var(--font-mono, monospace); font-size: .75rem; word-break: break-word; }
+.path-card__due { font-size: .78rem; color: var(--gold); margin: .2rem 0; }
+
+/* ─── Puzzles ─────────────────────────────────────────────────────────────── */
+.puzzle-info { display: flex; flex-direction: column; gap: .45rem; }
+.puzzle-info__rating { font-size: .9rem; color: var(--text-0); }
+.puzzle-info__themes { display: flex; flex-wrap: wrap; gap: .3rem; }
+.puzzle-theme {
+  font-size: .72rem; padding: .15rem .5rem; border-radius: 999px;
+  background: var(--bg-3); border: 1px solid var(--border); color: var(--text-1, var(--text-0));
+}
+.puzzle-info__hint, .puzzle-info__credit { font-size: .74rem; color: var(--text-2); }
+.puzzle-info__credit a { color: var(--gold); }
+.puzzle-solution { font-family: var(--font-mono, monospace); font-size: .8rem; }
+.puzzle-delta { display: inline-flex; align-items: center; gap: .2rem; margin-left: .5rem; font-size: .8rem; font-weight: 600; }
+.puzzle-delta--up { color: #4ade80; }
+.puzzle-delta--down { color: var(--danger); }

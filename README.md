@@ -2,11 +2,20 @@
 
 Tablero de ajedrez con coaches de IA: personajes originales, cada uno con su estilo de juego (El Estratega, El Táctico, El Clásico, La Tormenta, La Boa y El Purista).
 **Stockfish** calcula las mejores jugadas y la evaluación. Un LLM vía **Groq** explica las ideas con el estilo del coach y responde preguntas en el chat.
-Al entrar, la pantalla de **Inicio** ofrece tres caminos: jugar contra un coach (con blancas o negras, en 8 niveles), aprender aperturas o desafiar a un amigo.
-El progreso queda guardado en el navegador: la partida en curso, el historial de partidas, un ELO estimado (solo cuentan las partidas sin flechas de ayuda ni volver atrás), la racha diaria con un desafío del día y las jugadas dominadas de cada apertura.
-En la sección **Aperturas** seguís líneas principales paso a paso, con la explicación de cada jugada, y le podés preguntar al coach el porqué de cada movimiento. En el modo **Practicar** jugás vos tus jugadas de memoria, el rival responde solo, y tenés pistas si te trabás.
+Al entrar, la pantalla de **Inicio** ofrece tres caminos: jugar contra la computadora, aprender aperturas o desafiar a un amigo.
+- **Contra la computadora** hay una escalera de 8 rivales con nombre, retrato y ELO aproximado (de Pipo, ~500, a El Oráculo, ~2600). Ganarle a uno desbloquea el siguiente. Hay dos modos:
+  - **Partida**: el coach no habla, no hay barra de evaluación ni flechas, no se puede deshacer ni rehacer la historia. Tenés 3 pistas por partida, y al final viene la revisión. Solo estas partidas cuentan para el ELO.
+  - **Entrenamiento**: con todas las ayudas y deshacer ilimitado.
+  - En los dos modos hay botones para abandonar y ofrecer tablas (la PC las acepta si su posición no es mejor). En partidas con reloj se pueden hacer premoves.
+- El progreso queda guardado en el navegador: la partida en curso, el historial, un ELO estimado, la racha diaria con un desafío del día, las jugadas dominadas de cada apertura y el rating de puzzles.
+
+En la sección **Aperturas** seguís líneas principales paso a paso, con la explicación de cada jugada, y le podés preguntar al coach el porqué de cada movimiento.
+- En **Practicar** jugás de memoria y el rival responde solo. Puede jugar la línea principal, una variante que elijas o una variante al azar.
+- En **Repasar** vuelven las jugadas que fallaste, con repetición espaciada.
+
+En la sección **Puzzles** resolvés táctica a tu nivel (de la base abierta de Lichess) y el coach te explica la idea.
 En la sección **Profilaxis** entrenás a pensar en la respuesta del rival antes de mover: ejercicios en 9 niveles de dificultad, corregidos con Stockfish.
-En la sección **En línea** jugás contra un amigo: creás una partida y le pasás el link.
+En la sección **En línea** jugás contra un amigo: creás una partida, elegís el reloj y le pasás el link.
 
 ```
 frontend/  React + Vite + react-chessboard   →  http://localhost:5173
@@ -99,7 +108,7 @@ Levanta el backend y el frontend, y abre un túnel de Cloudflare (gratis, sin cu
 | `POST /move-comment` | Groq      | Comentario del coach tras una jugada de la computadora.        |
 | `POST /chat`         | Groq      | Pregunta libre al coach.                                       |
 | `POST /move`         | Stockfish | Jugada de la computadora según el nivel (1–8).                 |
-| `POST /rooms`        | —         | Crea una partida en línea (`color`: `w`, `b` o `random`).      |
+| `POST /rooms`        | —         | Crea una partida en línea (`color`: `w`, `b` o `random`; `timeControl`: `{ base, inc }` en segundos, opcional). |
 | `WS /ws`             | —         | Partidas en línea: unirse, mover, tablas, revancha y chat.      |
 | `GET /health`        | —         | Estado del servidor: motores, carga, salas y memoria.          |
 
@@ -120,7 +129,7 @@ Levanta el backend y el frontend, y abre un túnel de Cloudflare (gratis, sin cu
 - **Watchdog**: si una búsqueda se cuelga, el motor se reinicia y la request responde igual.
 - **Cachés LRU** de análisis y de textos del coach. Dos pedidos simultáneos de la misma posición comparten el trabajo.
 - **Partidas en línea**: el estado se serializa una vez por color y no una vez por cliente. Hay topes de sockets en total y por IP.
-- **Frontend**: las secciones Aperturas, Profilaxis y En línea se cargan recién cuando las abrís.
+- **Frontend**: las secciones Aperturas, Puzzles, Profilaxis y En línea se cargan recién cuando las abrís.
 
 Todas las variables están en [`backend/.env.example`](backend/.env.example).
 
@@ -145,9 +154,12 @@ Escenarios: `health`, `analyze`, `move`, `ws` (partidas en línea entre bots) y 
 
 ## Sección Aperturas
 
-Tiene dos modos:
+Tiene tres modos:
 - **Estudiar**: recorrés la línea con ←/→ y ves la explicación de cada jugada.
 - **Practicar**: movés las piezas de tu color. Si la jugada no es la de la línea, la pieza vuelve y se cuenta un error. Hay dos pistas: primero se marca la pieza a mover y después se muestra la jugada. Al terminar ves cuántos errores cometiste y cuántas pistas usaste.
+- **Repasar**: cada jugada que fallaste (o en la que pediste pista) practicando queda como tarjeta. Aparece la posición de antes y tenés que encontrar la jugada. Si acertás a la primera, se vuelve a preguntar en 1, 3, 7, 16 y 35 días; después se da por aprendida. Si fallás, vuelve al principio y se repite al final de la tanda. Terminar una tanda de 3 o más tarjetas cuenta para la racha.
+
+**Variantes del rival.** Además de la línea principal, cada apertura tiene variantes en las que el rival se desvía: la Berlinesa en la Española, la Eslava y el Gambito aceptado en el de Dama, la Alapin, la Moscú y 6.Bg5 contra la Najdorf, entre otras. Al estudiar o practicar elegís cuál, y en Practicar está la opción **Al azar**: el rival elige y vos tenés que saber contestar. Las variantes están en [`frontend/src/openingLines.ts`](frontend/src/openingLines.ts). Cada una indica en qué jugada se desvía (`from`) y trae sus jugadas explicadas y sus planes.
 
 Las aperturas están en [`frontend/src/openings.ts`](frontend/src/openings.ts). Cada una tiene:
 - `side`: el color con el que se estudia.
@@ -160,6 +172,24 @@ Las aperturas están en [`frontend/src/openings.ts`](frontend/src/openings.ts). 
 - Si una jugada es ilegal, la sección muestra la línea hasta ahí y un aviso.
 
 Cuando preguntás en el chat de esta sección, el backend recibe la apertura (`opening: { name, side, line }`) y la explicación que estás leyendo. Con eso el coach responde como profesor de aperturas.
+
+## Sección Puzzles
+
+Unos 500 puzzles de la [base de Lichess](https://database.lichess.org/#puzzles) (dominio público, CC0). Son los populares y bien medidos, repartidos entre 500 y 2600 de rating y por tema táctico.
+- Cada puzzle arranca con la jugada del rival que crea la oportunidad, y tenés que encontrar la línea entera. Como en Lichess, cualquier mate también vale.
+- Hay un rating de puzzles aparte del de partidas. Resolverlo sin ayuda suma. Equivocarte, pedir pista, pedirle una idea al coach o ver la solución cuenta como no resuelto.
+- Se elige un puzzle cerca de tu rating que no hayas visto hace poco.
+- **Explicado por tu coach**: el chat manda `puzzle: { solution, themes }` a `/chat`. El backend reproduce la solución desde el FEN (si no es legal, la descarta) y le pasa al LLM los efectos de cada jugada y cómo termina la línea. Si todavía no lo resolviste, el coach solo da pistas conceptuales.
+- Resolver 3 puzzles limpios en un día cuenta para la racha.
+
+Para regenerar la muestra:
+
+```bash
+curl -r 0-25000000 -o puzzles.zst https://database.lichess.org/lichess_db_puzzle.csv.zst   # alcanza con el principio del archivo
+node scripts/build-puzzles.mjs puzzles.zst                                                 # escribe frontend/src/puzzles.json
+```
+
+El script necesita Node 23.8 o más nuevo, porque usa `zlib.createZstdDecompress`.
 
 ## Sección Profilaxis
 
@@ -194,7 +224,10 @@ Quien crea la partida elige color y recibe un link con `?sala=<id>`. El primero 
 - Cada navegador tiene un token guardado en `localStorage`: si recargás la página o se corta la conexión, volvés a tu lugar.
 - Hay abandono, oferta de tablas, revancha (con los colores cambiados) y chat entre los jugadores.
 - **Las partidas viven en memoria**: si reiniciás el backend se pierden. Las salas sin actividad se borran a las 6 horas.
-- No hay reloj: cada uno piensa lo que quiera.
+- **Reloj opcional**: quien crea la partida elige el ritmo (por ejemplo 5+0 o 10+5) o "Sin reloj". El servidor lleva el tiempo. El reloj arranca después de la primera jugada de cada uno y suma el incremento. Si se te acaba el tiempo, perdés. Si al rival no le alcanza el material para dar mate, son tablas.
+- **Reconexión**: si un jugador se desconecta en una partida ya empezada (con o sin reloj), tiene un minuto para volver (`ONLINE_GRACE_MS`). El rival ve la cuenta regresiva. Si no vuelve, pierde por abandono.
+- Se pueden hacer premoves mientras juega el rival.
+- Todavía no hay emparejamiento automático: se juega con el link.
 
 ## Deploy
 

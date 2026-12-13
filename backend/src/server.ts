@@ -7,14 +7,14 @@ import { Chess } from 'chess.js';
 import {
   StockfishPool, EngineUnavailableError, EngineBusyError, scoreToCpForSide, type Suggestion,
 } from './services/StockfishService.js';
-import { buildBoardFacts, lastMoveFacts, engineLinesFacts, hypotheticalMoveFacts } from './boardFacts.js';
+import { buildBoardFacts, lastMoveFacts, engineLinesFacts, hypotheticalMoveFacts, puzzleFacts } from './boardFacts.js';
 import { buildReview, describeLine, fensOf, parseGameSans, CLASS_LABEL, MOVE_CLASSES, type GameReview, type MoveClass } from './gameReview.js';
 import { botThinkMs, formatTimeControl, parseReviewInput, parseTimeControl, summarizeTimeUsage } from './timeControl.js';
 import { bookMoves, pickBookMove, pickStyleMove, styleBias, type CoachId } from './coachStyle.js';
 import { createRoom, attachOnline, onlineStats, TooManyRoomsError } from './online.js';
 import { LruCache, memoizeAsync } from './cache.js';
 import {
-  clip, parseFen, parseMoves, parsePlayerColor, parseOpening, parseSan, getRivalFen,
+  clip, parseFen, parseMoves, parsePlayerColor, parseOpening, parsePuzzle, parseSan, getRivalFen,
   type Color, type PlayedMove, type StudyContext,
 } from './validation.js';
 
@@ -536,6 +536,7 @@ app.post('/chat', coachLimiter, async (req, res) => {
   const lastExplanation = clip(req.body?.lastExplanation, 2000);
   const coach           = personalities[coachId];
   const study           = parseOpening(req.body?.opening);
+  const puzzle          = parsePuzzle(req.body?.puzzle, fen);
 
   const sanList = (v: unknown) =>
     (Array.isArray(v) ? v : [])
@@ -600,7 +601,20 @@ Respondé como un profesor de aperturas, con tu estilo:
 
   // El system prompt incluye exactamente lo que el coach dijo en el panel —
   // así el chat sabe lo que "ya dijo" y no contradice ni repite sin contexto
-  const systemPrompt = study
+  // Sección "Puzzles": el coach explica la idea de una solución ya verificada
+  const puzzlePrompt = puzzle && `\n\nPUZZLE TÁCTICO: el jugador resuelve un ejercicio con ${colorName(puzzle.side)}.${puzzle.themes.length ? ` Temas: ${puzzle.themes.join(', ')}.` : ''}
+${lastExplanation ? `Estado: ${lastExplanation}\n` : ''}
+${puzzleFacts(fen, puzzle.solution)}
+
+Respondé como un profesor de táctica, con tu estilo:
+- Si el jugador todavía no resolvió el puzzle (lo dice el Estado), NO le digas la solución ni la primera jugada: dale una pista conceptual (qué pieza está floja, qué casilla mirar, qué tema táctico buscar).
+- Si ya lo resolvió o vio la solución, explicá la IDEA: qué patrón táctico es, qué amenaza la primera jugada y por qué el rival no puede defenderse bien.
+- Toda afirmación concreta sale de la SOLUCIÓN VERIFICADA y los HECHOS DEL TABLERO. No inventes defensas ni jugadas que no estén ahí.
+- Máximo 4 frases cortas, sin cerrar con un resumen.`;
+
+  const systemPrompt = puzzle
+    ? buildCoachSystem(coachId, fen, null, null, null, question) + puzzlePrompt
+    : study
     ? buildCoachSystem(coachId, fen, moves, null, study, question) + studyPrompt
     : buildCoachSystem(coachId, fen, moves, playerColor, null, question) +
     `\n\nLO QUE VOS (${coach.name}) ACABÁS DE DECIRLE AL JUGADOR EN EL PANEL DE ANÁLISIS:
@@ -847,7 +861,7 @@ CÓMO HABLAR:
 // Crea una sala; el resto (unirse, mover, chat) va por WebSocket en /ws.
 app.post('/rooms', roomsLimiter, (req, res) => {
   try {
-    res.json({ id: createRoom(req.body?.color) });
+    res.json({ id: createRoom(req.body?.color, req.body?.timeControl) });
   } catch (error: any) {
     if (error instanceof TooManyRoomsError) return res.status(503).json({ error: error.message });
     console.error('[/rooms] Error:', error.message);

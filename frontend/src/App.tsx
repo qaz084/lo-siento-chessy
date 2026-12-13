@@ -21,11 +21,12 @@ import EvalBar from './EvalBar';
 import { scoreToPawns } from './score';
 import { TIME_CONTROLS, timeControlById, tcLabel, quickTip, useChessClock, type TimeControl, type TipInput } from './clock';
 import { COACH_LIST, DEFAULT_COACH, coachInfo, isCoachId } from './coaches';
-import { DIFFICULTY_LABELS } from './levels';
+import { BOTS, botById, botByLevel, unlockedBots, type Bot as BotInfo } from './bots';
 import Home, { type PlaySetup } from './Home';
 import {
   loadSavedGame, saveGame, loadCoachId, saveCoachId, recordGame, useProgress,
-  type SavedGame, type GameRecord, type GameResult, type Takeback,
+  HINTS_PER_GAME,
+  type SavedGame, type GameRecord, type GameResult, type Takeback, type GameMode,
 } from './progress';
 
 // Las otras secciones se cargan recién cuando se abren (bundle inicial más chico)
@@ -33,6 +34,7 @@ const OpeningStudy = lazy(() => import('./OpeningStudy'));
 const OnlineGame   = lazy(() => import('./OnlineGame'));
 const GameReview   = lazy(() => import('./GameReview'));
 const Prophylaxis  = lazy(() => import('./Prophylaxis'));
+const Puzzles      = lazy(() => import('./Puzzles'));
 import type { ReviewRequest } from './review';
 import {
   ChevronLeft,
@@ -58,8 +60,14 @@ import {
   Volume2,
   VolumeX,
   ShieldAlert,
+  Puzzle,
   Flag,
   Home as HomeIcon,
+  Lightbulb,
+  Undo2,
+  Handshake,
+  Trophy,
+  Dumbbell,
 } from 'lucide-react';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
@@ -184,26 +192,30 @@ const ArrowToggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void; 
 
 // ─── COMPONENTE: VsComputerPanel ──────────────────────────────────────────────
 const VsComputerPanel: React.FC<{
-  enabled: boolean; level: number; onToggle: () => void;
-  onLevelChange: (l: number) => void; isComputerTurn: boolean; gameOver: string | null;
-  playerColor: Color; onColorChange: (c: Color) => void; coachLabel: string;
+  enabled: boolean; onToggle: () => void;
+  bot: BotInfo; onBotChange: (id: string) => void; unlocked: Set<string>;
+  mode: GameMode; onModeChange: (m: GameMode) => void;
+  isComputerTurn: boolean; gameOver: string | null;
+  playerColor: Color; onColorChange: (c: Color) => void;
   timeControlId: string; onTimeControlChange: (id: string) => void;
-  /** Partida en curso (ya jugaste): no se cambia nivel, color ni reloj. */
+  /** Partida en curso (ya jugaste): no se cambia rival, modo, color ni reloj. */
   locked: boolean;
-  /** Partida en curso sin ayudas (suma al ELO estimado). */
-  rated: boolean;
-  canResign: boolean;
-  onResign: () => void;
   /** La partida recién terminada, ya registrada en el historial. */
   lastRecord: GameRecord | null;
-  /** Mirando una jugada anterior de una partida puntuable en curso. */
-  viewingPast: boolean;
+  inProgress: boolean;
+  /** Pistas que quedan (null = sin límite). */
+  hintsLeft: number | null; canHint: boolean; onHint: () => void;
+  canUndo: boolean; onUndo: () => void;
+  canOfferDraw: boolean; onOfferDraw: () => void; drawNote: string | null;
+  onResign: () => void;
 }> = ({
-  enabled, level, onToggle, onLevelChange, isComputerTurn, gameOver, playerColor, onColorChange, coachLabel,
-  timeControlId, onTimeControlChange, locked, rated, canResign, onResign, lastRecord, viewingPast,
+  enabled, onToggle, bot, onBotChange, unlocked, mode, onModeChange, isComputerTurn, gameOver,
+  playerColor, onColorChange, timeControlId, onTimeControlChange, locked, lastRecord, inProgress,
+  hintsLeft, canHint, onHint, canUndo, onUndo, canOfferDraw, onOfferDraw, drawNote, onResign,
 }) => {
   const progress = useProgress();
   const clockId = useId();
+  const botId = useId();
   return (
   <div className="vs-computer-panel">
     <div className="vs-computer-panel__header">
@@ -213,33 +225,45 @@ const VsComputerPanel: React.FC<{
       </div>
       <button role="switch" aria-checked={enabled} onClick={onToggle}
         className={`arrow-toggle__switch${enabled ? ' arrow-toggle__switch--on' : ''}`}
-        aria-label={enabled ? 'Desactivar modo vs computadora' : 'Activar modo vs computadora'}>
+        aria-label={enabled ? 'Pasar a análisis libre' : 'Jugar contra la computadora'}>
         <span className="arrow-toggle__thumb" />
       </button>
     </div>
     {enabled && (
       <div className="vs-computer-panel__body">
-        <p className="vs-computer-panel__style">Tu rival: <strong>{coachLabel}</strong></p>
-        <p className={`rated-badge${rated ? ' rated-badge--on' : ''}`}>
-          {rated
-            ? <>Puntuable · tu ELO estimado: <strong>{progress.rating}</strong></>
-            : 'Con ayudas (flechas o volver atrás): no suma al ELO'}
-        </p>
-        {viewingPast && (
-          <p className="rewind-note" role="status">
-            Estás mirando una jugada anterior. Si jugás desde acá, la partida deja de ser puntuable.
-          </p>
-        )}
-        <div className="vs-computer-panel__level-row">
-          <label className="vs-computer-panel__level-label">
-            Nivel: <strong>{DIFFICULTY_LABELS[level]}</strong>
-          </label>
-          <input type="range" min={1} max={8} step={1} value={level} disabled={locked}
-            onChange={e => onLevelChange(parseInt(e.target.value))}
-            className="vs-computer-panel__slider"
-            aria-label={`Nivel de dificultad: ${DIFFICULTY_LABELS[level]}`} />
-          <div className="vs-computer-panel__level-ticks"><span>1</span><span>8</span></div>
+        <div className="rival-card">
+          <img className="rival-card__avatar" src={bot.avatar} alt="" aria-hidden="true" />
+          <div className="rival-card__text">
+            <p className="rival-card__name">{bot.name} <span className="rival-card__elo">~{bot.elo}</span></p>
+            <p className="rival-card__quote">“{bot.quote}”</p>
+          </div>
         </div>
+        {!locked && (
+          <div className="time-control">
+            <label htmlFor={botId} className="color-picker__label"><Swords size={12} aria-hidden="true" /> Rival</label>
+            <select id={botId} className="time-control__select" value={bot.id} onChange={e => onBotChange(e.target.value)}>
+              {BOTS.map(b => (
+                <option key={b.id} value={b.id} disabled={!unlocked.has(b.id)}>
+                  {b.name} (~{b.elo}){unlocked.has(b.id) ? '' : ' · bloqueado'}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div className="mode-switch mode-switch--game" role="radiogroup" aria-label="Modo de juego">
+          {(['partida', 'entrenamiento'] as const).map(m => (
+            <button key={m} role="radio" aria-checked={mode === m} disabled={locked}
+              className={`mode-switch__option${mode === m ? ' mode-switch__option--active' : ''}`}
+              onClick={() => onModeChange(m)}>
+              {m === 'partida' ? <><Trophy size={13} aria-hidden="true" /> Partida</> : <><Dumbbell size={13} aria-hidden="true" /> Entrenamiento</>}
+            </button>
+          ))}
+        </div>
+        <p className={`rated-badge${mode === 'partida' ? ' rated-badge--on' : ''}`}>
+          {mode === 'partida'
+            ? <>Sin ayudas, {HINTS_PER_GAME} pistas, revisión al final. Suma a tu ELO (<strong>{progress.rating}</strong>).</>
+            : 'Con flechas, pistas y deshacer libres. No suma al ELO.'}
+        </p>
         <div className="color-picker" role="radiogroup" aria-label="Color con el que jugás">
           <span className="color-picker__label"><User size={12} aria-hidden="true" /> Jugás con</span>
           {(['w', 'b'] as const).map(c => (
@@ -265,13 +289,13 @@ const VsComputerPanel: React.FC<{
         </div>
         <p className="time-control__hint">
           {locked
-            ? 'Partida en curso: el nivel, el color y el reloj quedan fijos hasta que termine.'
-            : 'Cambiar el reloj empieza una partida nueva. Al hacer tu primera jugada, el nivel, el color y el reloj quedan fijos.'}
+            ? 'Partida en curso: rival, modo, color y reloj quedan fijos hasta que termine.'
+            : 'Al hacer tu primera jugada, rival, modo, color y reloj quedan fijos.'}
         </p>
         {isComputerTurn && !gameOver && (
           <div className="vs-computer-panel__thinking" role="status">
             <Loader2 size={12} className="spin" aria-hidden="true" />
-            La computadora está pensando…
+            {bot.name} está pensando…
           </div>
         )}
         {gameOver && (
@@ -284,10 +308,25 @@ const VsComputerPanel: React.FC<{
             )}
           </div>
         )}
-        {canResign && (
-          <button className="btn-secondary vs-computer-panel__resign" onClick={onResign}>
-            <Flag size={13} aria-hidden="true" /> Rendirse
-          </button>
+        {drawNote && <p className="draw-note" role="status">{drawNote}</p>}
+        {inProgress && (
+          <div className="game-actions">
+            <button className="btn-secondary" onClick={onHint} disabled={!canHint}
+              title={hintsLeft === null ? 'Pista' : `Te quedan ${hintsLeft} pistas`}>
+              <Lightbulb size={13} aria-hidden="true" /> Pista{hintsLeft !== null && ` (${hintsLeft})`}
+            </button>
+            {mode === 'entrenamiento' && (
+              <button className="btn-secondary" onClick={onUndo} disabled={!canUndo}>
+                <Undo2 size={13} aria-hidden="true" /> Deshacer
+              </button>
+            )}
+            <button className="btn-secondary" onClick={onOfferDraw} disabled={!canOfferDraw}>
+              <Handshake size={13} aria-hidden="true" /> Tablas
+            </button>
+            <button className="btn-secondary btn-secondary--danger" onClick={onResign}>
+              <Flag size={13} aria-hidden="true" /> Abandonar
+            </button>
+          </div>
         )}
       </div>
     )}
@@ -378,7 +417,9 @@ function usePopover() {
 const BoardSettings: React.FC<{
   showArrows: boolean; onArrowsChange: (v: boolean) => void;
   showThreats: boolean; onThreatsChange: (v: boolean) => void;
-}> = ({ showArrows, onArrowsChange, showThreats, onThreatsChange }) => {
+  /** Partida sin ayudas en curso: las flechas no se pueden prender. */
+  locked?: boolean;
+}> = ({ showArrows, onArrowsChange, showThreats, onThreatsChange, locked }) => {
   const { open, setOpen, ref } = usePopover();
   return (
     <div ref={ref} className="board-settings">
@@ -389,8 +430,12 @@ const BoardSettings: React.FC<{
       {open && (
         <div className="board-settings__menu" role="group" aria-label="Ayudas sobre el tablero">
           <p className="header-settings__section-label board-settings__title">Visualización</p>
-          <ArrowToggle checked={showArrows} onChange={onArrowsChange} label="Mis mejores jugadas" />
-          <ArrowToggle checked={showThreats} onChange={onThreatsChange} label="Amenazas del rival" />
+          {locked ? (
+            <p className="board-settings__locked">En modo Partida no hay flechas de ayuda. Usá una pista, o jugá en Entrenamiento.</p>
+          ) : (<>
+            <ArrowToggle checked={showArrows} onChange={onArrowsChange} label="Mis mejores jugadas" />
+            <ArrowToggle checked={showThreats} onChange={onThreatsChange} label="Amenazas del rival" />
+          </>)}
         </div>
       )}
     </div>
@@ -483,10 +528,28 @@ const App: React.FC = () => {
   const [playerColor, setPlayerColor]       = useState<Color>(saved?.playerColor ?? 'w');
   const playerColorRef                      = useRef<Color>(playerColor);
   useEffect(() => { playerColorRef.current = playerColor; }, [playerColor]);
-  const [difficulty, setDifficulty]         = useState(saved?.difficulty ?? 4);
+  // Rival de la escalera (su nivel es la fuerza de la PC; su estilo, cómo juega)
+  const [botId, setBotId]                   = useState(() =>
+    (saved?.botId ? botById(saved.botId) : botByLevel(saved?.difficulty ?? 3)).id);
+  const bot                                 = botById(botId);
+  const difficulty                          = bot.level;
+  const botRef                              = useRef(bot);
   const difficultyRef                       = useRef(difficulty);
-  useEffect(() => { difficultyRef.current = difficulty; }, [difficulty]);
+  useEffect(() => { botRef.current = bot; difficultyRef.current = bot.level; }, [bot]);
+  // Partida (sin ayudas, puntuable) o Entrenamiento (ayudas y deshacer libres)
+  const [mode, setMode]                     = useState<GameMode>(saved?.mode ?? 'partida');
+  const modeRef                             = useRef(mode);
+  useEffect(() => { modeRef.current = mode; }, [mode]);
+  const [hintsUsed, setHintsUsed]           = useState(saved?.hintsUsed ?? 0);
+  const hintsUsedRef                        = useRef(hintsUsed);
+  useEffect(() => { hintsUsedRef.current = hintsUsed; }, [hintsUsed]);
+  // Pista vigente: para qué posición y cuánto muestra (1 = la pieza, 2 = la jugada)
+  const [hint, setHint]                     = useState<{ fen: string; level: 1 | 2 } | null>(null);
+  const [drawNote, setDrawNote]             = useState<string | null>(null);
+  const lastDrawOfferRef                    = useRef(-99);
   const [gameOver, setGameOver]             = useState<string | null>(saved?.gameOver ?? null);
+  const gameOverRef                         = useRef(gameOver);
+  useEffect(() => { gameOverRef.current = gameOver; }, [gameOver]);
   // Partida con ayudas (flechas, volver atrás, cambiar de color): no suma al ELO
   const [assisted, setAssisted]             = useState(saved?.assisted ?? false);
   const assistedRef                         = useRef(assisted);
@@ -566,7 +629,9 @@ const App: React.FC = () => {
       coachId: isCoachId(coach) ? coach : DEFAULT_COACH,
       level: Math.min(minLevelRef.current, difficultyRef.current),
       playerColor: me, result, endText: text, moves: [...moves],
-      timeControlId: timeControlIdRef.current, rated: !assistedRef.current,
+      timeControlId: timeControlIdRef.current,
+      rated: modeRef.current === 'partida' && !assistedRef.current,
+      botId: botRef.current.id, mode: modeRef.current, hintsUsed: hintsUsedRef.current,
       takebacks: takebacksRef.current.length ? [...takebacksRef.current] : undefined,
     }));
   }, []);
@@ -596,7 +661,7 @@ const App: React.FC = () => {
   const [showExport, setShowExport]   = useState(false);
   // Sección visible. La partida sigue en memoria mientras estudiás aperturas.
   // Si abriste un link de partida (?sala=...), arranca en la pestaña En línea
-  const [view, setView]               = useState<'home' | 'play' | 'study' | 'prophylaxis' | 'online' | 'review'>(() => (roomFromUrl() ? 'online' : 'home'));
+  const [view, setView]               = useState<'home' | 'play' | 'study' | 'prophylaxis' | 'puzzles' | 'online' | 'review'>(() => (roomFromUrl() ? 'online' : 'home'));
   // Revisión abierta: la partida y a qué vista se vuelve al cerrarla
   const [reviewing, setReviewing]     = useState<{ req: ReviewRequest; from: 'home' | 'play' | 'online'; key: number } | null>(null);
   const openReview = useCallback((req: ReviewRequest, from: 'home' | 'play' | 'online') => {
@@ -616,6 +681,8 @@ const App: React.FC = () => {
   const fetchAnalysis = useCallback(async (
     fen: string, coach: string, moves: string[], mode: CoachMode = { kind: 'explain' },
   ) => {
+    // Partida sin ayudas en curso: el coach mira en silencio (habla en la revisión)
+    if (vsComputerRef.current && modeRef.current === 'partida' && !gameOverRef.current) mode = { kind: 'none' };
     const { signal, isCurrent } = coachRequests.begin();
     const post = (path: string, body: unknown) => fetch(`${API_URL}${path}`, {
       method: 'POST',
@@ -658,7 +725,8 @@ const App: React.FC = () => {
         // Si esa fue la última jugada del jugador en una partida con reloj y
         // perdió mucho, el consejo rápido pasa a hablar de eso
         const tip = lastTipRef.current;
-        if (tip && tip.ply === idx - 1) {
+        // En modo Partida el consejo no delata errores (sería una ayuda)
+        if (tip && tip.ply === idx - 1 && modeRef.current !== 'partida') {
           const before = evalsRef.current[idx - 2] ?? '0.2';
           const drop = pawnsFor(before, playerColorRef.current) - pawnsFor(next.suggestions[0].score, playerColorRef.current);
           if (drop >= 2) setQuickTipText(quickTip({ ...tip, evalDrop: drop }));
@@ -797,7 +865,7 @@ const App: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         // La PC juega con el estilo (y el repertorio) del entrenador elegido
         body: JSON.stringify({
-          fen, level, coachId: coachIdRef.current,
+          fen, level, coachId: botRef.current.style,
           // Con reloj, el bot reparte su tiempo (si no, perdería por tiempo)
           clock: timeControlRef.current ? {
             timeLeftMs: Math.round(clockTimeLeft(fen.split(' ')[1] === 'b' ? 'b' : 'w')),
@@ -868,11 +936,11 @@ const App: React.FC = () => {
       const copy = new Chess(before.fen());
       const move = copy.move({ from, to, promotion });
 
-      // Volver atrás en una partida puntuable: avisar ANTES de que deje de serlo
+      // En modo Partida no se reescribe la historia: solo se mueve en la última
+      // posición (mirar jugadas anteriores sí se puede). En Entrenamiento, jugar
+      // desde una posición anterior es deshacer.
       const rewinding = vsComputer && currentStepRef.current < historyRef.current.length - 1;
-      if (rewinding && !assistedRef.current && !window.confirm(
-        'Si jugás desde una posición anterior, esta partida deja de ser puntuable (no suma al ELO). ¿Seguro?',
-      )) return false;
+      if (rewinding && modeRef.current === 'partida') return false;
 
       // Jugada tuya con las flechas prendidas: ya no es puntuable
       if (vsComputer && (showArrowsRef.current || showThreatsRef.current)) markAssisted();
@@ -984,7 +1052,7 @@ const App: React.FC = () => {
   // ─── toggleVsComputer ───────────────────────────────────────────────────────
   const toggleVsComputer = useCallback(() => {
     // Pasar a análisis libre a mitad de una partida puntuable: avisar antes
-    if (vsComputerRef.current && !assistedRef.current && sanHistoryRef.current.length > 0 && !gameOver
+    if (vsComputerRef.current && modeRef.current === 'partida' && !assistedRef.current && sanHistoryRef.current.length > 0 && !gameOver
       && !window.confirm('Si pasás a análisis libre, esta partida deja de ser puntuable (no suma al ELO). ¿Seguro?')) return;
     boardVersionRef.current += 1; // descarta un /move en vuelo
     computerMovingRef.current = false;
@@ -996,10 +1064,8 @@ const App: React.FC = () => {
 
   // Flechas de ayuda durante una partida contra la PC: deja de ser puntuable
   const setArrowHelp = (kind: 'own' | 'threat', on: boolean) => {
-    const ratedRunning = vsComputer && !gameOver && sanHistory.length > 0 && !assistedRef.current;
-    if (on && ratedRunning && !window.confirm(
-      'Si prendés las flechas de ayuda, esta partida deja de ser puntuable (no suma al ELO). ¿Seguro?',
-    )) return;
+    // En modo Partida (en curso) las flechas no se prenden: ver BoardSettings
+    if (on && vsComputer && mode === 'partida' && !gameOver && sanHistory.length > 0) return;
     if (kind === 'own') { showArrowsRef.current = on; setShowArrows(on); }
     else { showThreatsRef.current = on; setShowThreats(on); }
     if (on && vsComputer && !gameOver && sanHistory.length > 0) markAssisted();
@@ -1036,17 +1102,94 @@ const App: React.FC = () => {
   const myMoveCount = playerColor === 'w' ? Math.ceil(sanHistory.length / 2) : Math.floor(sanHistory.length / 2);
   const gameInProgress = vsComputer && !gameOver && myMoveCount >= 1;
 
-  // ─── resign: rendirse (cuenta como derrota) ───────────────────────────────
-  const resign = useCallback(() => {
-    if (!gameInProgress) return;
+  // Termina la partida en curso con un resultado (abandonar, tablas acordadas)
+  const finishNow = useCallback((text: string, winner: Color | null) => {
     boardVersionRef.current += 1; // descarta un /move en vuelo
     computerMovingRef.current = false;
-    const text = `Te rendiste. Ganó ${coachInfo(coachIdRef.current).label}.`;
     clockStop();
     setGameOver(text);
-    recordFinish(text, playerColorRef.current === 'w' ? 'b' : 'w');
+    setHint(null);
+    recordFinish(text, winner);
     if (timeControlRef.current) requestReview(text);
-  }, [gameInProgress, clockStop, recordFinish, requestReview]);
+  }, [clockStop, recordFinish, requestReview]);
+
+  // ─── Abandonar (con confirmación: cuenta como derrota) ────────────────────
+  const resign = () => {
+    if (!gameInProgress) return;
+    if (!window.confirm(`¿Abandonar la partida? Cuenta como derrota${mode === 'partida' ? ' y baja tu ELO' : ''}.`)) return;
+    finishNow(`Abandonaste. Ganó ${bot.name}.`, playerColor === 'w' ? 'b' : 'w');
+  };
+
+  // ─── Ofrecer tablas: el rival decide según la posición ────────────────────
+  // Acepta si va peor, o si está pareja y la partida ya avanzó; si no, sigue.
+  // Una oferta cada 6 jugadas, para que no sea un botón de "probar suerte".
+  const atLastPosition = currentStep === history.length - 1;
+  const canOfferDraw = gameInProgress && !isComputerTurn && atLastPosition;
+  const offerDraw = () => {
+    if (!canOfferDraw) return;
+    const plies = sanHistory.length;
+    if (plies - lastDrawOfferRef.current < 6) {
+      setDrawNote(`Ya le ofreciste tablas hace poco a ${bot.name}. Probá de nuevo en unas jugadas.`);
+      return;
+    }
+    lastDrawOfferRef.current = plies;
+    const score = analysis?.suggestions[0]?.score;
+    if (!score) { setDrawNote(`${bot.name} prefiere seguir jugando.`); return; }
+    const pc: Color = playerColor === 'w' ? 'b' : 'w';
+    const pcAdv = pawnsFor(score, pc);
+    const accept = game.isInsufficientMaterial() || pcAdv <= -1 || (Math.abs(pcAdv) <= 0.3 && plies >= 40);
+    if (accept) {
+      setDrawNote(null);
+      finishNow(`Tablas por acuerdo: ${bot.name} aceptó.`, null);
+    } else {
+      setDrawNote(pcAdv > 0.3
+        ? `${bot.name} rechazó las tablas: cree que va mejor.`
+        : `${bot.name} rechazó las tablas: todavía queda partida por jugar.`);
+    }
+  };
+
+  // ─── Pista: primero la pieza, después la jugada ───────────────────────────
+  // En Partida hay HINTS_PER_GAME por partida (cada nivel de pista gasta una).
+  const hintsLeft = mode === 'partida' ? Math.max(0, HINTS_PER_GAME - hintsUsed) : null;
+  const myTurnNow = gameInProgress && !isComputerTurn && atLastPosition && game.turn() === playerColor;
+  const hintHere = hint && hint.fen === game.fen() ? hint : null;
+  const canHint = myTurnNow && !!analysis?.suggestions[0] && (hintHere?.level ?? 0) < 2
+    && (hintsLeft === null || hintsLeft > 0);
+  const giveHint = () => {
+    if (!canHint) return;
+    if (mode === 'partida') setHintsUsed(h => h + 1);
+    setHint({ fen: game.fen(), level: hintHere ? 2 : 1 });
+  };
+
+  // ─── Deshacer (solo Entrenamiento y sin reloj) ────────────────────────────
+  // Vuelve a la posición anterior a tu última jugada (y a la respuesta de la
+  // PC). Lo descartado queda guardado para la revisión.
+  const canUndo = mode === 'entrenamiento' && !timed && gameInProgress;
+  const undo = () => {
+    if (!canUndo) return;
+    const sans = sanHistoryRef.current;
+    let i = sans.length - 1;
+    while (i >= 0 && ((i % 2 === 0) !== (playerColorRef.current === 'w'))) i--;
+    if (i < 0) return;
+    boardVersionRef.current += 1; // descarta un /move en vuelo
+    computerMovingRef.current = false;
+    takebacksRef.current = [...takebacksRef.current, { base: sans.slice(0, i), moves: sans.slice(i) }];
+    const newHist = historyRef.current.slice(0, i + 1);
+    const newSans = sans.slice(0, i);
+    const g = new Chess(newHist[i]);
+    gameRef.current = g;
+    historyRef.current = newHist;
+    sanHistoryRef.current = newSans;
+    currentStepRef.current = i;
+    evalsRef.current = evalsRef.current.slice(0, i);
+    moveTimesRef.current = moveTimesRef.current.slice(0, i);
+    setGame(g);
+    setHistory(newHist);
+    setSanHistory(newSans);
+    setCurrentStep(i);
+    setHint(null);
+    fetchAnalysis(g.fen(), coachIdRef.current, newSans);
+  };
 
   // ─── resetGame ──────────────────────────────────────────────────────────────
   // Una partida contra la PC a medio jugar se abandona: cuenta como derrota
@@ -1055,7 +1198,7 @@ const App: React.FC = () => {
   const resetGame = (): boolean => {
     if (gameInProgress && myMoveCount >= 2) {
       if (!window.confirm('¿Abandonar la partida en curso? Cuenta como derrota.')) return false;
-      recordFinish('Abandonaste la partida.', playerColorRef.current === 'w' ? 'b' : 'w');
+      recordFinish(`Abandonaste. Ganó ${bot.name}.`, playerColorRef.current === 'w' ? 'b' : 'w');
     }
     const fresh = new Chess();
     boardVersionRef.current += 1; // descarta un /move en vuelo
@@ -1089,6 +1232,11 @@ const App: React.FC = () => {
     takebacksRef.current = [];
     minLevelRef.current = difficultyRef.current;
     setLastRecord(null);
+    hintsUsedRef.current = 0;
+    setHintsUsed(0);
+    setHint(null);
+    setDrawNote(null);
+    lastDrawOfferRef.current = -99;
     // Si jugás con negras, el efecto "Turno de la PC" hace la primera jugada
     fetchAnalysis(fresh.fen(), coachIdRef.current, []);
     return true;
@@ -1101,21 +1249,32 @@ const App: React.FC = () => {
     timeControlIdRef.current = id;
   };
 
-  // ─── Inicio: empezar una partida contra un coach ──────────────────────────
+  // Cambiar de rival o de modo (antes de empezar)
+  const chooseBot = (id: string) => {
+    const b = botById(id);
+    botRef.current = b;
+    difficultyRef.current = b.level;
+    minLevelRef.current = b.level;
+    setBotId(b.id);
+  };
+  const chooseMode = (m: GameMode) => {
+    modeRef.current = m;
+    setMode(m);
+    // Entrenamiento arranca con las flechas; Partida, sin ninguna ayuda
+    setArrowHelp('own', m === 'entrenamiento');
+    setArrowHelp('threat', m === 'entrenamiento');
+  };
+
+  // ─── Inicio: empezar una partida contra un rival de la escalera ───────────
   const startGame = (setup: PlaySetup) => {
     if (!resetGame()) return;
-    handleCoachChange(setup.coachId);
     const color: Color = setup.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : setup.color;
     playerColorRef.current = color;
     setPlayerColor(color);
-    difficultyRef.current = setup.level;
-    minLevelRef.current = setup.level;
-    setDifficulty(setup.level);
+    chooseBot(setup.botId);
     vsComputerRef.current = true;
     setVsComputer(true);
-    // Partida puntuable: sin flechas (se pueden prender, pero deja de sumar)
-    setArrowHelp('own', false);
-    setArrowHelp('threat', false);
+    chooseMode(setup.mode);
     setView('play');
     window.scrollTo({ top: 0 });
   };
@@ -1136,9 +1295,9 @@ const App: React.FC = () => {
     saveGame(sanHistory.length === 0 && !vsComputer ? null : {
       moves: sanHistory, step: currentStep, vsComputer, playerColor, difficulty,
       timeControlId, gameOver, assisted, recorded: recordedRef.current,
-      takebacks: takebacksRef.current,
+      takebacks: takebacksRef.current, botId, mode, hintsUsed,
     });
-  }, [sanHistory, currentStep, vsComputer, playerColor, difficulty, timeControlId, gameOver, assisted]);
+  }, [sanHistory, currentStep, vsComputer, playerColor, difficulty, timeControlId, gameOver, assisted, botId, mode, hintsUsed]);
 
   // En mate no hay líneas de Stockfish: el resultado lo da el propio tablero
   const evalScore     = game.isCheckmate()
@@ -1164,7 +1323,7 @@ const App: React.FC = () => {
     if (!canReview) return;
     const other: Color = playerColor === 'w' ? 'b' : 'w';
     const players = vsComputer
-      ? { [playerColor]: 'Vos', [other]: `${coachInfo(coachId).label} (${DIFFICULTY_LABELS[difficulty] ?? difficulty})` } as Record<Color, string>
+      ? { [playerColor]: 'Vos', [other]: `${bot.name} (~${bot.elo})` } as Record<Color, string>
       : { w: 'Blancas', b: 'Negras' };
     openReview({
       moves: sanHistory, players, orientation,
@@ -1179,11 +1338,23 @@ const App: React.FC = () => {
     const other: Color = g.playerColor === 'w' ? 'b' : 'w';
     openReview({
       moves: g.moves,
-      players: { [g.playerColor]: 'Vos', [other]: `${coachInfo(g.coachId).label} (${DIFFICULTY_LABELS[g.level] ?? g.level})` } as Record<Color, string>,
+      players: { [g.playerColor]: 'Vos', [other]: (b => `${b.name} (~${b.elo})`)(g.botId ? botById(g.botId) : botByLevel(g.level)) } as Record<Color, string>,
       orientation: g.playerColor, playerColor: g.playerColor, result: g.endText,
       outcome: g.result, takebacks: g.takebacks,
     }, 'home');
   };
+
+  const progress = useProgress();
+  const unlocked = useMemo(() => unlockedBots(progress.beatenBots, progress.rating), [progress.beatenBots, progress.rating]);
+
+  // Pista en el tablero: la pieza (nivel 1) y la jugada (nivel 2)
+  const hintMove = hintHere ? analysis?.suggestions[0] ?? null : null;
+  const hintStyles = useMemo<Record<string, React.CSSProperties> | undefined>(() => (hintMove
+    ? { [hintMove.uci.slice(0, 2)]: { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' } }
+    : undefined), [hintMove]);
+  const hintArrows = useMemo<BoardArrow[]>(() => (hintMove && hintHere?.level === 2
+    ? [...arrows, [hintMove.uci.slice(0, 2) as Square, hintMove.uci.slice(2, 4) as Square, 'rgba(96, 165, 250, 0.85)']]
+    : arrows), [arrows, hintMove, hintHere]);
 
   // Mismo corte que el CSS de dos columnas (ver .app-main en index.css)
   const twoColumns = useMediaQuery(TWO_COLUMNS_QUERY);
@@ -1191,15 +1362,17 @@ const App: React.FC = () => {
   const showMoveList = useMediaQuery(WIDE_QUERY) && view === 'play';
   const vsPanel = (
     <VsComputerPanel
-      enabled={vsComputer} level={difficulty}
-      onToggle={toggleVsComputer} onLevelChange={setDifficulty}
+      enabled={vsComputer} onToggle={toggleVsComputer}
+      bot={bot} onBotChange={chooseBot} unlocked={unlocked}
+      mode={mode} onModeChange={chooseMode}
       isComputerTurn={isComputerTurn} gameOver={gameOver}
       playerColor={playerColor} onColorChange={handleColorChange}
-      coachLabel={coachInfo(coachId).label}
       timeControlId={timeControlId} onTimeControlChange={handleTimeControlChange}
-      locked={gameInProgress}
-      rated={!assisted} canResign={gameInProgress} onResign={resign} lastRecord={lastRecord}
-      viewingPast={gameInProgress && !assisted && currentStep < history.length - 1}
+      locked={gameInProgress} lastRecord={lastRecord} inProgress={gameInProgress}
+      hintsLeft={hintsLeft} canHint={canHint} onHint={giveHint}
+      canUndo={canUndo} onUndo={undo}
+      canOfferDraw={canOfferDraw} onOfferDraw={offerDraw} drawNote={gameOver ? null : drawNote}
+      onResign={resign}
     />
   );
 
@@ -1224,7 +1397,10 @@ const App: React.FC = () => {
     || analysis?.explanation
     || analysis?.coachNotice
     || (analysis?.coachAvailable === false ? COACH_UNAVAILABLE_TEXT : null)
-    || (vsComputer ? `Partida contra ${coachInfo(coachId).label}. Hacé tu jugada.` : 'Mové una pieza para que el coach analice la posición.');
+    || (vsComputer ? `Partida contra ${bot.name}. Hacé tu jugada.` : 'Mové una pieza para que el coach analice la posición.');
+  // Partida sin ayudas en curso: el coach no da consejos hasta el final
+  const quietCoach = vsComputer && mode === 'partida' && !gameOver;
+  const quietText = `Partida en curso: ${coachInfo(coachId).label} mira en silencio. Al terminar, revisamos juntos cada jugada.`;
 
   return (
     <>
@@ -1252,6 +1428,10 @@ const App: React.FC = () => {
               aria-current={view === 'prophylaxis' ? 'page' : undefined} onClick={() => setView('prophylaxis')}>
               <ShieldAlert size={14} aria-hidden="true" /> <span>Profilaxis</span>
             </button>
+            <button className={`view-tabs__tab${view === 'puzzles' ? ' view-tabs__tab--active' : ''}`}
+              aria-current={view === 'puzzles' ? 'page' : undefined} onClick={() => setView('puzzles')}>
+              <Puzzle size={14} aria-hidden="true" /> <span>Puzzles</span>
+            </button>
             <button className={`view-tabs__tab${view === 'online' ? ' view-tabs__tab--active' : ''}`}
               aria-current={view === 'online' ? 'page' : undefined} onClick={() => setView('online')}>
               <Users size={14} aria-hidden="true" /> <span>En línea</span>
@@ -1261,17 +1441,16 @@ const App: React.FC = () => {
           <HeaderSettings coachId={coachId} onCoachChange={handleCoachChange} />
         </header>
 
-        <main id="main-content" className={`app-main${showMoveList ? ' app-main--moves' : ''}${view === 'study' || view === 'prophylaxis' ? ' app-main--study' : ''}`}>
+        <main id="main-content" className={`app-main${showMoveList ? ' app-main--moves' : ''}${view === 'study' || view === 'prophylaxis' || view === 'puzzles' ? ' app-main--study' : ''}`}>
           {view === 'home' ? (
             <Home
-              coachId={coachId}
-              onCoachChange={handleCoachChange}
               onPlay={startGame}
-              resumable={gameInProgress ? { coachId, moves: sanHistory.length, level: difficulty } : null}
+              resumable={gameInProgress ? { botId, moves: sanHistory.length, mode } : null}
               onResume={() => setView('play')}
               onOpenings={() => setView('study')}
               onOnline={() => setView('online')}
               onProphylaxis={() => setView('prophylaxis')}
+              onPuzzles={() => setView('puzzles')}
               onAnalysis={openAnalysis}
               onReviewGame={reviewRecord}
             />
@@ -1284,6 +1463,7 @@ const App: React.FC = () => {
                   onClose={() => setView(reviewing.from)} />
               ) : view === 'online' ? <OnlineGame onReview={req => openReview(req, 'online')} />
                 : view === 'prophylaxis' ? <Prophylaxis coachId={coachId} />
+                : view === 'puzzles' ? <Puzzles coachId={coachId} />
                 : <OpeningStudy coachId={coachId} />}
             </Suspense>
           ) : (<>
@@ -1293,18 +1473,24 @@ const App: React.FC = () => {
             <MoveList sans={sanHistory} current={currentStep} onSelect={goTo} disabled={!canNavigate} />
           )}
           <section className="board-section" aria-label="Tablero de ajedrez">
-            <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} />
+            <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} hidden={quietCoach} />
             <div className={`board-clocks${timeControl ? ' board-clocks--timed' : ''}`}>
             <Board
               fen={fen}
               orientation={orientation}
               // Contra la PC solo movés tus piezas, y no mientras ella piensa
-              movable={vsComputer ? (boardDisabled ? null : playerColor) : 'both'}
+              // (en Partida, solo en la última posición: mirar atrás sí, reescribir no)
+              movable={vsComputer
+                ? (boardDisabled || (mode === 'partida' && !atLastPosition) ? null : playerColor)
+                : 'both'}
               onMove={onMove}
-              arrows={arrows}
+              arrows={hintArrows}
+              squareStyles={hintStyles}
               lastMove={lastMove}
               animationDuration={180}
-              dimmed={boardDisabled && !gameOver}
+              // Con reloj, mientras piensa la PC no se atenúa: podés dejar un premove
+              dimmed={boardDisabled && !gameOver && !timed}
+              premoveColor={vsComputer && timed && !gameOver && atLastPosition ? playerColor : null}
             />
             {timeControl && (
               <>
@@ -1328,6 +1514,7 @@ const App: React.FC = () => {
               <ChevronRight size={20} aria-hidden="true" />
             </button>
             <BoardSettings
+              locked={quietCoach}
               showArrows={showArrows} onArrowsChange={v => setArrowHelp('own', v)}
               showThreats={showThreats} onThreatsChange={v => setArrowHelp('threat', v)}
             />
@@ -1352,7 +1539,7 @@ const App: React.FC = () => {
               </button>
             )}
 
-            {!(vsComputer && !gameOver && !showArrows) && <Collapsible
+            {!quietCoach && <Collapsible
               defaultOpen={false}
               title={
                 loadingAnalysis
@@ -1383,14 +1570,14 @@ const App: React.FC = () => {
 
             <Collapsible title={coachPanelTitle} defaultOpen={true} accentBorder={true}>
               <p className="panel-body" aria-live="polite" aria-atomic="true">
-                {timedPanelText ?? (loadingCoach ? 'El coach está pensando…' : coachPanelText)}
+                {quietCoach && !timeControl ? quietText : timedPanelText ?? (loadingCoach ? 'El coach está pensando…' : coachPanelText)}
               </p>
             </Collapsible>
 
-            <ChatPanel
+            {quietCoach ? null : <ChatPanel
               log={chatLog} value={chatInput}
               onChange={setChatInput} onSend={sendChat} loading={loadingChat}
-            />
+            />}
           </aside>
           </>)}
         </main>
