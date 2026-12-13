@@ -14,25 +14,13 @@ import {
   Puzzle as PuzzleIcon, Lightbulb, Eye, ChevronRight, Check, X, HelpCircle, Sparkles, TrendingUp, TrendingDown,
 } from 'lucide-react';
 import { askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
-import { ChatPanel } from './ui';
+import { ChatPanel, RichText } from './ui';
+import { hasKey, useT } from './i18n';
 import { useProgress, getProgress, recordPuzzle } from './progress';
 import PUZZLES from './puzzles.json';
 import { actorsFor } from './speakMove';
 
 interface PuzzleData { id: string; fen: string; moves: string[]; rating: number; themes: string[]; }
-
-const THEME_NAMES: Record<string, string> = {
-  fork: 'Ataque doble', pin: 'Clavada', skewer: 'Enfilada', discoveredAttack: 'Ataque a la descubierta',
-  doubleCheck: 'Jaque doble', hangingPiece: 'Pieza colgada', trappedPiece: 'Pieza atrapada',
-  deflection: 'Desviación', attraction: 'Atracción', clearance: 'Despeje', interference: 'Interferencia',
-  intermezzo: 'Jugada intermedia', sacrifice: 'Sacrificio', xRayAttack: 'Rayos X',
-  capturingDefender: 'Eliminar al defensor', backRankMate: 'Mate del pasillo', smotheredMate: 'Mate ahogado',
-  mateIn1: 'Mate en 1', mateIn2: 'Mate en 2', mateIn3: 'Mate en 3', mate: 'Mate',
-  promotion: 'Coronación', advancedPawn: 'Peón avanzado', quietMove: 'Jugada tranquila',
-  defensiveMove: 'Jugada defensiva', exposedKing: 'Rey expuesto', kingsideAttack: 'Ataque al enroque',
-  queensideAttack: 'Ataque en el flanco de dama', zugzwang: 'Zugzwang',
-  endgame: 'Final', opening: 'Apertura', middlegame: 'Medio juego',
-};
 
 const RIVAL_DELAY_MS = 550;
 const HINT_STYLE = { background: 'color-mix(in srgb, var(--c-info) 45%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-info)' };
@@ -71,6 +59,7 @@ function solutionSan(p: PuzzleData): string[] {
 type Status = 'intro' | 'solving' | 'solved' | 'failed';
 
 const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
+  const { t } = useT();
   const progress = useProgress();
   const [puzzle, setPuzzle] = useState<PuzzleData>(() => pickPuzzle(getProgress().puzzleRating, getProgress().puzzleSeen));
   const [ply, setPly]       = useState(0);            // jugadas del puzzle ya hechas
@@ -92,7 +81,7 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
   const myTurn   = status === 'solving' && ply < puzzle.moves.length && ply % 2 === 1 && !revealing;
   const finished = status === 'solved' || status === 'failed';
   const solution = useMemo(() => solutionSan(puzzle), [puzzle]);
-  const themes   = puzzle.themes.map(t => THEME_NAMES[t]).filter(Boolean);
+  const themes   = puzzle.themes.filter(id => hasKey(`puzzles.theme.${id}`)).map(id => t(`puzzles.theme.${id}`));
 
   /** Registra el resultado una sola vez por puzzle. */
   const record = useCallback((solved: boolean) => {
@@ -219,7 +208,7 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
 
   return (
     <>
-      <section className="board-section" aria-label="Tablero del puzzle">
+      <section className="board-section" aria-label={t('puzzles.board')}>
         <Board
           fen={fen}
           orientation={me}
@@ -233,43 +222,43 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
       </section>
       <nav className="board-controls" aria-label="Puzzle">
         <span className="board-controls__step">
-          <PuzzleIcon size={14} aria-hidden="true" /> Tu rating de puzzles: <strong>{progress.puzzleRating}</strong>
+          <PuzzleIcon size={14} aria-hidden="true" /> <RichText text={t('puzzles.rating', { rating: String(progress.puzzleRating) })} />
         </span>
         <MoveInput />
       </nav>
 
-      <aside className="study-picker" aria-label="Sobre el puzzle">
+      <aside className="study-picker" aria-label={t('puzzles.about')}>
         <div className="opening-picker puzzle-info">
           <p className="opening-picker__title">Puzzle</p>
-          <p className="puzzle-info__rating">Dificultad ~{finished ? puzzle.rating : '?'}</p>
+          <p className="puzzle-info__rating">{t('puzzles.difficulty', { rating: finished ? String(puzzle.rating) : '?' })}</p>
           {finished && themes.length > 0 && (
             <div className="puzzle-info__themes">
-              {themes.map(t => <span key={t} className="puzzle-theme">{t}</span>)}
+              {themes.map(th => <span key={th} className="puzzle-theme">{th}</span>)}
             </div>
           )}
           <p className="puzzle-info__hint">
-            Resolverlo sin ayuda suma rating. Equivocarte, pedir pista o ver la solución cuenta como no resuelto.
-            {progress.puzzleAttempts > 0 && <> Llevás {progress.puzzleAttempts} intentados.</>}
+            {t('puzzles.rules')}
+            {progress.puzzleAttempts > 0 && t('puzzles.attempts', { count: progress.puzzleAttempts })}
           </p>
           <p className="puzzle-info__credit">
-            Puzzles de la base abierta de <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noreferrer">Lichess</a> (CC0).
+            {t('puzzles.creditBefore')} <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noreferrer">Lichess</a> (CC0).
           </p>
         </div>
       </aside>
 
-      <aside className="side-panel study-panel" aria-label="Resolver el puzzle">
+      <aside className="side-panel study-panel" aria-label={t('puzzles.solve')}>
         <div className={`practice-status${status === 'solved' ? ' practice-status--done' : wrong || status === 'failed' ? ' practice-status--wrong' : ''}`}
           role="status" aria-live="polite">
           {status === 'intro' ? (
-            <p className="practice-status__title">Mirá la jugada del rival…</p>
+            <p className="practice-status__title">{t('puzzles.watchRival')}</p>
           ) : finished ? (
             <>
               <p className="practice-status__title">
                 {status === 'solved' && !assisted
-                  ? <><Check size={16} aria-hidden="true" /> ¡Resuelto!</>
+                  ? <><Check size={16} aria-hidden="true" /> {t('puzzles.solved')}</>
                   : status === 'solved'
-                  ? <><Check size={16} aria-hidden="true" /> Llegaste, con ayuda.</>
-                  : <><X size={16} aria-hidden="true" /> Esta era la solución.</>}
+                  ? <><Check size={16} aria-hidden="true" /> {t('puzzles.solvedHelped')}</>
+                  : <><X size={16} aria-hidden="true" /> {t('puzzles.wasSolution')}</>}
                 {delta !== null && (
                   <span className={`puzzle-delta${delta >= 0 ? ' puzzle-delta--up' : ' puzzle-delta--down'}`}>
                     {delta >= 0 ? <TrendingUp size={13} aria-hidden="true" /> : <TrendingDown size={13} aria-hidden="true" />}
@@ -280,35 +269,35 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
               <p className="practice-status__text puzzle-solution">{numbered}</p>
               <div className="practice-status__actions">
                 <button className="btn-primary" onClick={nextPuzzle}>
-                  Siguiente puzzle <ChevronRight size={14} aria-hidden="true" />
+                  {t('puzzles.next')} <ChevronRight size={14} aria-hidden="true" />
                 </button>
                 <button className="btn-secondary" disabled={loadingChat}
-                  onClick={() => ask('¿Cuál es la idea de este puzzle? Explicame por qué funciona la solución.')}>
-                  <Sparkles size={13} aria-hidden="true" /> Que me lo explique el coach
+                  onClick={() => ask(t('puzzles.askExplain'))}>
+                  <Sparkles size={13} aria-hidden="true" /> {t('puzzles.explainBtn')}
                 </button>
               </div>
             </>
           ) : revealing ? (
-            <p className="practice-status__title"><Eye size={16} aria-hidden="true" /> Mirá la solución…</p>
+            <p className="practice-status__title"><Eye size={16} aria-hidden="true" /> {t('puzzles.watchSolution')}</p>
           ) : (
             <>
               <p className="practice-status__title">
                 {wrong
-                  ? <><X size={16} aria-hidden="true" /> {wrong} no es. Probá otra vez.</>
+                  ? <><X size={16} aria-hidden="true" /> {t('puzzles.wrong', { san: wrong })}</>
                   : ply > 1
-                  ? <><Check size={16} aria-hidden="true" /> Bien. Seguí: ¿cómo continúa?</>
-                  : <>Juegan {me === 'w' ? 'blancas' : 'negras'}: encontrá la mejor jugada.</>}
+                  ? <><Check size={16} aria-hidden="true" /> {t('puzzles.goOn')}</>
+                  : t('puzzles.toMove', { side: t(`side.lower.${me}`) })}
               </p>
               <div className="practice-status__actions">
                 <button className="btn-secondary" onClick={giveHint} disabled={hint}>
-                  <Lightbulb size={13} aria-hidden="true" /> Qué pieza mover
+                  <Lightbulb size={13} aria-hidden="true" /> {t('puzzles.hintPiece')}
                 </button>
                 <button className="btn-secondary" disabled={loadingChat}
-                  onClick={() => ask('Sin decirme la solución, ¿qué tengo que mirar en esta posición?', true)}>
-                  <HelpCircle size={13} aria-hidden="true" /> Pedile una idea al coach
+                  onClick={() => ask(t('puzzles.askIdea'), true)}>
+                  <HelpCircle size={13} aria-hidden="true" /> {t('openingReview.askIdeaBtn')}
                 </button>
                 <button className="btn-secondary" onClick={reveal}>
-                  <Eye size={13} aria-hidden="true" /> Ver la solución
+                  <Eye size={13} aria-hidden="true" /> {t('puzzles.reveal')}
                 </button>
               </div>
             </>
@@ -319,9 +308,9 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
           log={chatLog} value={chatInput}
           onChange={setChatInput} onSend={() => ask(chatInput, !finished)} loading={loadingChat}
           emptyText={finished
-            ? 'Preguntale al coach por qué funciona, qué pasaba con otra jugada o cómo reconocer el patrón.'
-            : 'Si te trabás, pedile una idea al coach (no te va a decir la solución, pero cuenta como ayuda).'}
-          placeholder={finished ? '¿Por qué funciona? ¿Y si el rival…?' : '¿Qué tengo que mirar?'}
+            ? t('puzzles.chatAfter')
+            : t('puzzles.chatBefore')}
+          placeholder={t(finished ? 'puzzles.placeholderAfter' : 'puzzles.placeholderBefore')}
         />
       </aside>
     </>

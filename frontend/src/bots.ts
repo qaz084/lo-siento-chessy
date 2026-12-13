@@ -5,6 +5,7 @@
 // Partida, o si tu ELO estimado ya está a la altura.
 
 import type { CoachId } from './coaches';
+import { t } from './i18n';
 
 export interface Bot {
   id: string;
@@ -22,23 +23,23 @@ export interface Bot {
 
 const art = (id: string) => `${import.meta.env?.BASE_URL ?? '/'}bots/${id}.svg`;
 
+// Nombre, frase y descripción en el idioma elegido (bots.<id>.* en i18n/*.json)
+const bot = (id: string, level: number, elo: number, style: CoachId): Bot => ({
+  id, level, elo, style, avatar: art(id),
+  get name() { return t(`bots.${id}.name`); },
+  get quote() { return t(`bots.${id}.quote`); },
+  get blurb() { return t(`bots.${id}.blurb`); },
+});
+
 export const BOTS: Bot[] = [
-  { id: 'pipo',    name: 'Pipo',        level: 1, elo: 500,  style: 'tactico',   avatar: art('pipo'),
-    quote: '¡Ya sé cómo se mueve el caballo! Casi siempre.', blurb: 'Recién empieza: deja piezas colgando.' },
-  { id: 'lula',    name: 'Lula',        level: 2, elo: 750,  style: 'clasico',   avatar: art('lula'),
-    quote: 'Primero desarrollo, después pienso. ¿O era al revés?', blurb: 'Conoce los principios, no siempre los aplica.' },
-  { id: 'tobias',  name: 'Tobías',      level: 3, elo: 1000, style: 'estratega', avatar: art('tobias'),
-    quote: 'Juego tranquilo. Si te apurás, te como algo.', blurb: 'Sólido, sin sustos, castiga los errores grandes.' },
-  { id: 'mara',    name: 'Mara',        level: 4, elo: 1250, style: 'tormenta',  avatar: art('mara'),
-    quote: 'Si veo un jaque, lo doy. Si veo dos, mejor.', blurb: 'Agresiva: busca tu rey desde la apertura.' },
-  { id: 'bruno',   name: 'Don Bruno',   level: 5, elo: 1600, style: 'purista',   avatar: art('bruno'),
-    quote: 'Las partidas se ganan en el final, pibe.', blurb: 'Simplifica y te gana el final.' },
-  { id: 'vera',    name: 'Vera',        level: 6, elo: 1900, style: 'boa',       avatar: art('vera'),
-    quote: 'No me voy a apurar. Vos sí.', blurb: 'Te quita jugadas hasta que no te queda ninguna.' },
-  { id: 'ivan',    name: 'Iván',        level: 7, elo: 2200, style: 'tactico',   avatar: art('ivan'),
-    quote: 'Calculo más rápido de lo que tardás en mover.', blurb: 'Táctico de nivel maestro.' },
-  { id: 'oraculo', name: 'El Oráculo',  level: 8, elo: 2600, style: 'estratega', avatar: art('oraculo'),
-    quote: 'Ya vi cómo termina esta partida.', blurb: 'La fuerza completa del motor.' },
+  bot('pipo',    1, 500,  'tactico'),
+  bot('lula',    2, 750,  'clasico'),
+  bot('tobias',  3, 1000, 'estratega'),
+  bot('mara',    4, 1250, 'tormenta'),
+  bot('bruno',   5, 1600, 'purista'),
+  bot('vera',    6, 1900, 'boa'),
+  bot('ivan',    7, 2200, 'tactico'),
+  bot('oraculo', 8, 2600, 'estratega'),
 ];
 
 export const DEFAULT_BOT = BOTS[2];

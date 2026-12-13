@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react';
 import type { Color } from './api';
 import type { CoachId } from './coaches';
 import { BOTS, botByLevel, unlockedBots, type Bot } from './bots';
+import { t } from './i18n';
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 export type GameResult = 'win' | 'loss' | 'draw';
@@ -359,38 +360,38 @@ export function dailyChallenge(s: ProgressState, now = new Date()): DailyChallen
   switch (seed % 5) {
     case 4:
       return {
-        title: 'Ojo táctico',
-        detail: `Resolvé ${PUZZLES_FOR_STREAK + 2} puzzles sin pistas.`,
+        get title() { return t('progress.challenge.puzzlesTitle'); },
+        get detail() { return t('progress.challenge.puzzlesDetail', { count: PUZZLES_FOR_STREAK + 2 }); },
         done: (today.puzzles ?? 0) >= PUZZLES_FOR_STREAK + 2,
         progress: `${Math.min(PUZZLES_FOR_STREAK + 2, today.puzzles ?? 0)}/${PUZZLES_FOR_STREAK + 2}`,
         action: 'puzzles',
       };
     case 0:
       return {
-        title: `Ganale a ${bot.name}`,
-        detail: `Ganale una partida a ${bot.name} (~${bot.elo}) o a alguien más fuerte.`,
+        get title() { return t('progress.challenge.beatTitle', { name: bot.name }); },
+        get detail() { return t('progress.challenge.beatDetail', { name: bot.name, elo: String(bot.elo) }); },
         done: today.bestWinLevel >= bot.level,
         action: 'play', botId: bot.id,
       };
     case 1:
       return {
-        title: 'Línea perfecta',
-        detail: 'Practicá una línea de apertura de memoria, sin errores y sin pistas.',
+        get title() { return t('progress.challenge.lineTitle'); },
+        get detail() { return t('progress.challenge.lineDetail'); },
         done: today.openingClean >= 1,
         action: 'openings',
       };
     case 2:
       return {
-        title: 'Pensá como el rival',
-        detail: 'Resolvé 3 ejercicios de profilaxis.',
+        get title() { return t('progress.challenge.prophylaxisTitle'); },
+        get detail() { return t('progress.challenge.prophylaxisDetail'); },
         done: today.prophylaxis >= 3,
         progress: `${Math.min(3, today.prophylaxis)}/3`,
         action: 'prophylaxis',
       };
     default:
       return {
-        title: `Partida seria contra ${botByLevel(Math.max(1, bot.level - 1)).name}`,
-        detail: `Terminá una partida en modo Partida de al menos ${MIN_STREAK_MOVES} jugadas.`,
+        get title() { return t('progress.challenge.seriousTitle', { name: botByLevel(Math.max(1, bot.level - 1)).name }); },
+        get detail() { return t('progress.challenge.seriousDetail', { count: MIN_STREAK_MOVES }); },
         done: (today.ratedLong ?? 0) >= 1,
         action: 'play', botId: botByLevel(Math.max(1, bot.level - 1)).id,
       };

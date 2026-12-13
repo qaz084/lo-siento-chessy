@@ -2,6 +2,8 @@
 
 // Por defecto el front habla con /api y Vite lo reenvía al backend (ver
 // vite.config.ts). En producción, VITE_API_URL apunta al backend publicado.
+import { lang, t } from './i18n';
+
 const RAW_API_URL = import.meta.env.VITE_API_URL || '/api';
 const DEFAULT_API_URL = '/api';
 
@@ -44,19 +46,19 @@ export async function askCoach(body: Record<string, unknown>): Promise<string> {
     const res = await fetch(`${API_URL}/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, lang: lang.get() }),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) {
       console.error('[chat] HTTP', res.status, data?.error);
       return (res.status === 503 || res.status === 429) && typeof data?.error === 'string'
         ? data.error
-        : 'No pude responder ahora mismo. Probá de nuevo en unos segundos.';
+        : t('chat.error.generic');
     }
     return typeof data?.answer === 'string' && data.answer.length > 0
-      ? data.answer : 'El entrenador no respondió.';
+      ? data.answer : t('chat.error.noAnswer');
   } catch (err) {
     console.error('[chat]', err);
-    return 'No hay conexión con el servidor. Revisá que el backend esté corriendo.';
+    return t('chat.error.offline');
   }
 }

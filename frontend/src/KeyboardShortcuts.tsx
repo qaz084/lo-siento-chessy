@@ -9,23 +9,26 @@ import React, { useEffect } from 'react';
 import { activeBoard, focusMoveInput, shortcutsOpen } from './boardControl';
 import { announce } from './announce';
 import { Modal } from './ui';
+import { useT } from './i18n';
 
 const TYPING = 'input, textarea, select, [contenteditable="true"], [role="dialog"]';
 
+// Teclas (las que tienen nombre se traducen: "a11y.keys.*") y su explicación
 const SHORTCUTS: { keys: string[]; text: string }[] = [
-  { keys: ['/'], text: 'Escribir una jugada en notación (Nf3, Cf3, g1f3, O-O).' },
-  { keys: ['B'], text: 'Ir al tablero.' },
-  { keys: ['L'], text: 'Leer la posición: piezas, turno, jaque y material.' },
-  { keys: ['?'], text: 'Abrir esta ayuda.' },
-  { keys: ['←', '→', '↑', '↓'], text: 'En el tablero: moverse por las casillas (respetan la orientación).' },
-  { keys: ['Enter', 'Espacio'], text: 'En el tablero: elegir una pieza y después la casilla de destino.' },
-  { keys: ['Esc'], text: 'Cancelar la selección, el premove o la coronación.' },
-  { keys: ['Inicio', 'Fin'], text: 'En el tablero: primera y última casilla de la fila. Fuera del tablero: primera y última jugada.' },
-  { keys: ['←', '→'], text: 'Fuera del tablero: jugada anterior y siguiente.' },
+  { keys: ['/'], text: 'notation' },
+  { keys: ['B'], text: 'board' },
+  { keys: ['L'], text: 'read' },
+  { keys: ['?'], text: 'help' },
+  { keys: ['←', '→', '↑', '↓'], text: 'arrows' },
+  { keys: ['Enter', 'a11y.keys.space'], text: 'select' },
+  { keys: ['Esc'], text: 'escape' },
+  { keys: ['a11y.keys.home', 'a11y.keys.end'], text: 'homeEnd' },
+  { keys: ['←', '→'], text: 'history' },
 ];
 
 const KeyboardShortcuts: React.FC = () => {
   const [open, setOpen] = shortcutsOpen.use();
+  const { t } = useT();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -51,12 +54,12 @@ const KeyboardShortcuts: React.FC = () => {
 
   if (!open) return null;
   return (
-    <Modal title="Atajos de teclado" onClose={() => setOpen(false)} className="shortcuts-modal">
+    <Modal title={t('a11y.shortcuts.title')} onClose={() => setOpen(false)} className="shortcuts-modal">
       <dl className="shortcuts">
         {SHORTCUTS.map((s, i) => (
           <div key={i} className="shortcuts__row">
-            <dt>{s.keys.map((k, j) => <kbd key={j}>{k}</kbd>)}</dt>
-            <dd>{s.text}</dd>
+            <dt>{s.keys.map((k, j) => <kbd key={j}>{k.startsWith('a11y.') ? t(k) : k}</kbd>)}</dt>
+            <dd>{t(`a11y.shortcuts.${s.text}`)}</dd>
           </div>
         ))}
       </dl>

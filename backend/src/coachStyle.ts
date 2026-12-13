@@ -577,3 +577,46 @@ export function pickStyleMove<T extends { uci: string }>(
   }
   return pick.move;
 }
+
+// ─── Idioma de las respuestas del coach ──────────────────────────────────────
+// El prompt del sistema (server.ts, buildCoachSystem) está escrito en
+// español; esta regla le dice al modelo en qué idioma contestar.
+export type CoachLang = 'es' | 'en' | 'pt';
+
+/** Nombre de los bandos en cada idioma (lo que el coach tiene que usar). */
+export const SIDE_NAMES: Record<CoachLang, { w: string; b: string }> = {
+  es: { w: 'Blancas', b: 'Negras' },
+  en: { w: 'White', b: 'Black' },
+  pt: { w: 'Brancas', b: 'Pretas' },
+};
+
+/** Regla del prompt del sistema: en qué idioma responder y con qué términos. */
+export function languageInstruction(lang: CoachLang): string {
+  switch (lang) {
+    case 'en':
+      return 'Respondé SIEMPRE en INGLÉS (English), aunque estas instrucciones estén en español; nunca uses palabras en español. Los bandos son "White" y "Black". Usá la terminología estándar del ajedrez en inglés: king, queen, rook, bishop, knight, pawn, check, checkmate, castling, y la notación con K, Q, R, B, N.';
+    case 'pt':
+      return 'Respondé SIEMPRE en PORTUGUÉS DE BRASIL, aunque estas instrucciones estén en español; nunca uses palabras en español. Los bandos son "Brancas" y "Pretas". Usá la terminología estándar del ajedrez en portugués: rei, dama, torre, bispo, cavalo, peão, xeque, xeque-mate, roque.';
+    default:
+      return 'Respondé SIEMPRE en español, sin palabras en inglés: los bandos son "Blancas" y "Negras", nunca "White" o "Black".';
+  }
+}
+
+/** Recordatorio corto para el final del mensaje del usuario. */
+export function languageReminder(lang: CoachLang): string {
+  switch (lang) {
+    case 'en': return 'Write your answer in English; the sides are White and Black.';
+    case 'pt': return 'Escreva a resposta em português do Brasil; os lados são Brancas e Pretas.';
+    default: return 'Español rioplatense; los bandos son Blancas y Negras.';
+  }
+}
+
+/**
+ * A veces el modelo nombra los bandos en inglés aunque se le pida otro
+ * idioma: los pasamos al idioma pedido (en inglés no se toca nada).
+ */
+export function localizeSides(text: string, lang: CoachLang): string {
+  if (lang === 'en') return text;
+  const { w, b } = SIDE_NAMES[lang];
+  return text.replace(/\bWhite\b/g, w).replace(/\bBlack\b/g, b);
+}

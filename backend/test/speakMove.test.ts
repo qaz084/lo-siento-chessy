@@ -3,6 +3,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
 import { describePosition, moveBetween, sanToWords, speakMove } from '../../frontend/src/speakMove.ts';
+import { lang } from '../../frontend/src/i18n/index.ts';
+
+// Node trae navigator.language (en-US): los textos de referencia son en español
+lang.set('es');
 
 const said = (moves: string[], actor: Parameters<typeof speakMove>[2], you: 'w' | 'b' | null = null) => {
   const g = new Chess();
@@ -47,4 +51,24 @@ test('SAN en palabras y la posición leída', () => {
   assert.equal(sanToWords('exd5+'), 'peón captura en d5, jaque');
   assert.equal(sanToWords('O-O-O'), 'enroque largo');
   assert.match(describePosition(new Chess().fen()), /^Blancas: rey e1, dama d1, torres a1 y h1, .*Juegan blancas\. Material igualado\.$/);
+});
+
+test('speakMove en inglés y en portugués', () => {
+  const g = new Chess();
+  g.move('e4'); g.move('d5');
+  const before = g.fen();
+  g.move('exd5');
+  const m = moveBetween(before, g.fen())!;
+  try {
+    lang.set('en');
+    assert.equal(speakMove(m, g.fen(), 'you').text, 'You captured the pawn on d5 with the pawn.');
+    assert.equal(sanToWords('Nf3'), 'knight to f3');
+    assert.match(describePosition(new Chess().fen()), /^White: king e1, queen d1, rooks a1 and h1/);
+    lang.set('pt');
+    assert.equal(speakMove(m, g.fen(), 'computer').text, 'O computador capturou o peão em d5 com o peão.');
+    assert.equal(sanToWords('O-O'), 'roque pequeno');
+    assert.match(describePosition(new Chess().fen()), /^Brancas: rei e1, dama d1, torres a1 e h1/);
+  } finally {
+    lang.set('es');
+  }
 });

@@ -1,5 +1,7 @@
 // ─── Puntajes del motor ──────────────────────────────────────────────────────
 
+import { formatFixed, t } from './i18n';
+
 /** Puntaje (perspectiva blancas: "1.3", "#-2", "1-0") → peones, con tope ±20. */
 export function scoreToPawns(score: string): number {
   if (score === '1-0') return 20;
@@ -32,10 +34,10 @@ export function formatScoreForSide(score: string): string {
   if (score === '1-0' || score === '0-1' || score === '½-½') return score;
   if (score.startsWith('#')) {
     const m = parseInt(score.slice(1), 10);
-    return `mate en ${Math.abs(m)} ${m > 0 ? 'blancas' : 'negras'}`;
+    return t('score.mate', { count: Math.abs(m), side: t(`score.side.${m > 0 ? 'w' : 'b'}`) });
   }
   const n = parseFloat(score);
   if (!Number.isFinite(n)) return score;
-  if (Math.abs(n) < 0.3) return 'igualado';
-  return `+${Math.abs(n).toFixed(1)} ${n > 0 ? 'blancas' : 'negras'}`;
+  if (Math.abs(n) < 0.3) return t('score.equal');
+  return t('score.adv', { value: formatFixed(Math.abs(n), 1), side: t(`score.side.${n > 0 ? 'w' : 'b'}`) });
 }

@@ -7,6 +7,7 @@
 import { Chess } from 'chess.js';
 import type { Color } from './api';
 import raw from './prophylaxisExercises.json';
+import { formatFixed, t } from './i18n';
 
 export interface MoveEval {
   san: string;
@@ -65,13 +66,13 @@ export const solutions = (ex: Exercise) => ex.moves.filter(m => m.loss <= tolera
 
 /** "0.8 peones" / "mate": cuánto pierde una jugada, en palabras. */
 export function lossText(loss: number): string {
-  if (loss >= 5000) return 'una partida perdida (hay mate)';
+  if (loss >= 5000) return t('prophylaxis.loss.mate');
   const p = loss / 100;
-  return `${p.toFixed(1).replace('.', ',')} ${p === 1 ? 'peón' : 'peones'}`;
+  return t('prophylaxis.loss.pawns', { count: p === 1 ? 1 : 2, n: formatFixed(p) });
 }
 
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-const PIECE: Record<string, string> = { p: 'un peón', n: 'un caballo', b: 'un alfil', r: 'una torre', q: 'la dama' };
+const PIECE = (p: string) => t(`reactions.piece.${p}`);
 
 /** Posición sin turno: el rival juega como si le tocara (para ver su amenaza). */
 export function rivalFen(fen: string): string {
@@ -122,7 +123,7 @@ export function refutationOutcome(fenBefore: string, sans: string[]): string | n
   for (const san of sans) {
     let m;
     try { m = g.move(san); } catch { break; }
-    if (g.isCheckmate()) return m.color === me ? null : 'y te da mate';
+    if (g.isCheckmate()) return m.color === me ? null : t('prophylaxis.outcome.mate');
     if (m.captured) (m.color === me ? mine : theirs).push(m.captured);
     if (m.promotion) (m.color === me ? mine : theirs).push(m.promotion === 'q' ? 'q' : m.promotion);
   }
@@ -130,11 +131,11 @@ export function refutationOutcome(fenBefore: string, sans: string[]): string | n
   if (sum(theirs) - sum(mine) < 1) return null;
   const top = [...theirs].sort((a, b) => VALUE[b] - VALUE[a])[0];
   const gives = mine.length === 0 ? ''
-    : mine.length === 1 ? ` a cambio de ${PIECE[mine[0]]}`
-    : mine.every(p => p === 'p') ? ` a cambio de ${mine.length} peones`
-    : ` a cambio de ${sum(mine)} puntos de material`;
-  const takes = theirs.length === 1 || top !== 'p' ? PIECE[top] : `${theirs.length} peones`;
-  return `y el rival gana ${takes}${gives}`;
+    : mine.length === 1 ? t('prophylaxis.outcome.forPiece', { piece: PIECE(mine[0]) })
+    : mine.every(p => p === 'p') ? t('prophylaxis.outcome.forPawns', { count: mine.length })
+    : t('prophylaxis.outcome.forPoints', { count: sum(mine) });
+  const takes = theirs.length === 1 || top !== 'p' ? PIECE(top) : t('prophylaxis.outcome.pawns', { count: theirs.length });
+  return t('prophylaxis.outcome.gains', { takes, gives });
 }
 
 // ─── Progreso (se guarda en el navegador) ────────────────────────────────────

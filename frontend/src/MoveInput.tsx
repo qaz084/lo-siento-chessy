@@ -8,6 +8,7 @@ import React, { useId, useState } from 'react';
 import { Keyboard, ScanEye, CornerDownLeft } from 'lucide-react';
 import { activeBoard, shortcutsOpen } from './boardControl';
 import { announce } from './announce';
+import { useT } from './i18n';
 
 const MoveInput: React.FC<{ showInput?: boolean }> = ({ showInput = true }) => {
   const [text, setText] = useState('');
@@ -16,6 +17,7 @@ const MoveInput: React.FC<{ showInput?: boolean }> = ({ showInput = true }) => {
   const errorId = useId();
   const hintId = useId();
   const [, openShortcuts] = shortcutsOpen.use();
+  const { t } = useT();
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,30 +39,30 @@ const MoveInput: React.FC<{ showInput?: boolean }> = ({ showInput = true }) => {
   };
 
   return (
-    <form className="move-input" onSubmit={submit} aria-label="Jugar con el teclado">
+    <form className="move-input" onSubmit={submit} aria-label={t('board.input.form')}>
       {showInput && (
         <>
-          <label htmlFor={inputId} className="sr-only">Jugada en notación</label>
+          <label htmlFor={inputId} className="sr-only">{t('board.input.label')}</label>
           <input id={inputId} data-move-input className="move-input__field" type="text" value={text}
             onChange={e => { setText(e.target.value); if (error) setError(null); }}
-            placeholder="Jugada: Nf3, Cf3, g1f3…" autoComplete="off" autoCapitalize="off"
+            placeholder={t('board.input.placeholder')} autoComplete="off" autoCapitalize="off"
             spellCheck={false} maxLength={12}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${errorId} ${hintId}` : hintId} />
           <span id={hintId} className="sr-only">
-            Acepta notación en inglés (Nf3), en español (Cf3), en portugués y UCI (g1f3). Enter para jugar.
+            {t('board.input.hint')}
           </span>
-          <button type="submit" className="btn-icon move-input__go" aria-label="Jugar" title="Jugar">
+          <button type="submit" className="btn-icon move-input__go" aria-label={t('board.input.play')} title={t('board.input.play')}>
             <CornerDownLeft size={16} aria-hidden="true" />
           </button>
         </>
       )}
       <button type="button" className="btn-icon move-input__read" onClick={readPosition}
-        aria-label="Leer la posición (L)" title="Leer la posición (L)">
+        aria-label={t('board.input.read')} title={t('board.input.read')}>
         <ScanEye size={16} aria-hidden="true" />
       </button>
       <button type="button" className="btn-icon move-input__help" onClick={() => openShortcuts(true)}
-        aria-label="Atajos de teclado (?)" title="Atajos de teclado (?)">
+        aria-label={t('board.input.shortcuts')} title={t('board.input.shortcuts')}>
         <Keyboard size={16} aria-hidden="true" />
       </button>
       {error && <p id={errorId} className="move-input__error" role="alert">{error}</p>}

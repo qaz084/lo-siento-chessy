@@ -10,12 +10,12 @@ import {
 import { buildBoardFacts, lastMoveFacts, engineLinesFacts, hypotheticalMoveFacts, puzzleFacts } from './boardFacts.js';
 import { buildReview, describeLine, fensOf, parseGameSans, CLASS_LABEL, MOVE_CLASSES, type GameReview, type MoveClass } from './gameReview.js';
 import { botThinkMs, formatTimeControl, parseReviewInput, parseTimeControl, summarizeTimeUsage } from './timeControl.js';
-import { bookMoves, pickBookMove, pickStyleMove, styleBias, type CoachId } from './coachStyle.js';
+import { bookMoves, pickBookMove, pickStyleMove, styleBias, languageInstruction, languageReminder, localizeSides, type CoachId } from './coachStyle.js';
 import { createRoom, attachOnline, onlineStats, TooManyRoomsError } from './online.js';
-import { LruCache, memoizeAsync } from './cache.js';
+import { LruCache, memoizeAsync, coachKey } from './cache.js';
 import {
-  clip, parseFen, parseMoves, parsePlayerColor, parseOpening, parsePuzzle, parseSan, getRivalFen,
-  type Color, type PlayedMove, type StudyContext,
+  clip, parseFen, parseMoves, parsePlayerColor, parseOpening, parsePuzzle, parseSan, getRivalFen, parseLang,
+  type Color, type Lang, type PlayedMove, type StudyContext,
 } from './validation.js';
 
 const app = express();
@@ -259,6 +259,7 @@ async function callGroq(
   messages: { role: string; content: string }[],
   maxTokens = 450,
   effort: Effort = 'low',
+  lang: Lang = 'es',
 ): Promise<string> {
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
@@ -286,14 +287,12 @@ async function callGroq(
   if (!response.ok || data?.error) {
     throw new Error(data?.error?.message || `Groq HTTP ${response.status}`);
   }
-  return stripMarkdown(data?.choices?.[0]?.message?.content ?? '');
+  return localizeSides(stripMarkdown(data?.choices?.[0]?.message?.content ?? ''), lang);
 }
 
 // El panel muestra texto plano: el modelo a veces igual mete **negritas** o #
 const stripMarkdown = (text: string) =>
   text.replace(/\*\*|__/g, '').replace(/^\s*#+\s*/gm, '')
-    // y a veces se le escapa el inglés para nombrar los bandos
-    .replace(/\bWhite\b/g, 'Blancas').replace(/\bBlack\b/g, 'Negras')
     .trim();
 
 // Llama a Groq y, si falla, devuelve null en vez de propagar el error:
@@ -303,10 +302,11 @@ async function tryCallGroq(
   messages: { role: string; content: string }[],
   maxTokens?: number,
   effort?: Effort,
+  lang: Lang = 'es',
 ): Promise<string | null> {
   if (!GROQ_API_KEY) return null;
   try {
-    return await callGroq(messages, maxTokens, effort);
+    return await callGroq(messages, maxTokens, effort, lang);
   } catch (e: any) {
     console.error(`[${label}] Groq no disponible:`, e?.message ?? e);
     return null;
@@ -390,6 +390,7 @@ function buildCoachSystem(
   playerColor: Color | null,
   study: StudyContext | null = null,
   question = '',
+  lang: Lang = 'es',
 ): string {
   const coach = personalities[coachId] ?? personalities.estratega;
   return `Sos ${coach.name}, un personaje original de entrenador de ajedrez con IA: ${coach.bio}. Hablás en primera persona.
@@ -410,7 +411,7 @@ REGLAS ESTRICTAS — NUNCA las rompas:
 10. Para explicar una jugada (la última u otra), usá EFECTOS DE LA ÚLTIMA JUGADA y los hechos del tablero. No afirmes que "abre una diagonal", "conecta las torres", "controla una casilla" o "prepara el enroque" si eso no figura ahí. Si no sabés el propósito exacto, explicá el principio general (desarrollo, centro, seguridad del rey) sin inventar detalles concretos.
 9. Si el jugador pregunta cómo capturar o atacar una pieza, respondé con los hechos de esa casilla: si no hay capturas legales, decilo claramente y, si sirve, mencioná las jugadas que la atacan según los hechos (y si esas jugadas son buenas o no).
 2. Sos el MISMO coach en el análisis del tablero y en el chat. Tus sugerencias son 100% coherentes.
-3. Respondé SIEMPRE en español, sin palabras en inglés: los bandos son "Blancas" y "Negras", nunca "White" o "Black".
+3. ${languageInstruction(lang)}
 4. No uses números de evaluación numérica (centipawns, +0.3, etc.).
 5. Nombrá piezas y casillas concretas cuando describas jugadas.
 6. Respetá el CONTEXTO DE LA PARTIDA: nunca le atribuyas al jugador una jugada que hizo su rival, ni confundas a quién le toca mover.
@@ -439,9 +440,10 @@ app.post('/explain', coachLimiter, async (req, res) => {
   const playerColor = parsePlayerColor(req.body?.playerColor);
   const moves      = parseMoves(req.body?.moves, fen);
   const coach      = personalities[coachId];
+  const lang       = parseLang(req.body?.lang);
 
   try {
-    const explanation = await coachCached(`explain|${coachId}|${playerColor ?? 'libre'}|${fen}`, async () => {
+    const explanation = await coachCached(coachKey(lang, 'explain', coachId, playerColor ?? 'libre', fen), async () => {
       // Sale de la caché si /analyze ya lo calculó (o lo está calculando)
       const { suggestions, threatSuggestions } = await analyzePosition(fen);
       const bestMoves  = suggestions.map(s => s.san).join(', ');
@@ -458,7 +460,7 @@ app.post('/explain', coachLimiter, async (req, res) => {
       return tryCallGroq('/explain', [
         {
           role: 'system',
-          content: buildCoachSystem(coachId, fen, moves, playerColor),
+          content: buildCoachSystem(coachId, fen, moves, playerColor, null, '', lang),
         },
         {
           role: 'user',
@@ -469,9 +471,10 @@ ${styleNote}
 Como ${coach.name}, con tu estilo ${coach.style}, respondé con EXACTAMENTE 3 frases:
 1. La idea principal detrás de ${bestMove} desde TU filosofía — qué ventaja genera o qué plan activa.
 2. ${bestThreat ? `Qué está planeando el rival con ${bestThreat} y por qué es relevante o peligroso.` : 'Cuál es el aspecto más crítico de esta posición ahora mismo.'}
-3. Tu consejo característico, como lo enseñarías vos: el principio o hábito que el jugador debería llevarse de esta posición.`,
+3. Tu consejo característico, como lo enseñarías vos: el principio o hábito que el jugador debería llevarse de esta posición.
+${languageReminder(lang)}`,
         },
-      ]);
+      ], undefined, undefined, lang);
     });
 
     res.json({ explanation: explanation ?? '', coachAvailable: explanation !== null });
@@ -496,7 +499,8 @@ app.post('/move-comment', coachLimiter, async (req, res) => {
   const playerColor: Color = fenAfter.split(' ')[1] === 'b' ? 'b' : 'w';
 
   try {
-    const comment = await coachCached(`move|${coachId}|${moveSAN}|${fenAfter}`, async () => {
+    const lang = parseLang(req.body?.lang);
+    const comment = await coachCached(coachKey(lang, 'move', coachId, moveSAN, fenAfter), async () => {
       // Mejor respuesta para el jugador tras el movimiento de la PC
       const { suggestions } = await analyzePosition(fenAfter);
       const bestReply = suggestions[0]?.san ?? null;
@@ -504,7 +508,7 @@ app.post('/move-comment', coachLimiter, async (req, res) => {
       return tryCallGroq('/move-comment', [
         {
           role: 'system',
-          content: buildCoachSystem(coachId, fenAfter, moves, playerColor),
+          content: buildCoachSystem(coachId, fenAfter, moves, playerColor, null, '', lang),
         },
         {
           role: 'user',
@@ -512,9 +516,10 @@ app.post('/move-comment', coachLimiter, async (req, res) => {
 
 Como ${coach.name}, respondé con EXACTAMENTE 2 frases:
 1. Cuál es la idea o amenaza detrás de ${moveSAN}: qué está planeando el rival, qué debilidad explota o qué plan activa.
-2. Qué deberías hacer ahora${bestReply ? ` — la mejor respuesta parece ser ${bestReply}` : ''} y por qué, con tu estilo característico.`,
+2. Qué deberías hacer ahora${bestReply ? ` — la mejor respuesta parece ser ${bestReply}` : ''} y por qué, con tu estilo característico.
+${languageReminder(lang)}`,
         },
-      ]);
+      ], undefined, undefined, lang);
     });
 
     res.json({ comment: comment ?? '', coachAvailable: comment !== null });
@@ -612,11 +617,12 @@ Respondé como un profesor de táctica, con tu estilo:
 - Toda afirmación concreta sale de la SOLUCIÓN VERIFICADA y los HECHOS DEL TABLERO. No inventes defensas ni jugadas que no estén ahí.
 - Máximo 4 frases cortas, sin cerrar con un resumen.`;
 
+  const lang = parseLang(req.body?.lang);
   const systemPrompt = puzzle
-    ? buildCoachSystem(coachId, fen, null, null, null, question) + puzzlePrompt
+    ? buildCoachSystem(coachId, fen, null, null, null, question, lang) + puzzlePrompt
     : study
-    ? buildCoachSystem(coachId, fen, moves, null, study, question) + studyPrompt
-    : buildCoachSystem(coachId, fen, moves, playerColor, null, question) +
+    ? buildCoachSystem(coachId, fen, moves, null, study, question, lang) + studyPrompt
+    : buildCoachSystem(coachId, fen, moves, playerColor, null, question, lang) +
     `\n\nLO QUE VOS (${coach.name}) ACABÁS DE DECIRLE AL JUGADOR EN EL PANEL DE ANÁLISIS:
 "${lastExplanation || '(aún no analizaste esta posición)'}"
 
@@ -634,7 +640,7 @@ Máximo 4 frases. No repitas lo que ya dijiste textualmente — profundizá o am
     { role: 'user', content: question },
   ];
 
-  const answer = await tryCallGroq('/chat', messages, 350, 'medium');
+  const answer = await tryCallGroq('/chat', messages, 350, 'medium', lang);
   if (answer === null) {
     return res.status(503).json({ error: COACH_UNAVAILABLE_MSG });
   }
@@ -685,13 +691,14 @@ app.post('/time-review', coachLimiter, async (req, res) => {
 
   const coachId = parseCoachId(req.body?.coachId);
   const coach = personalities[coachId];
+  const lang = parseLang(req.body?.lang);
   const result = clip(req.body?.result, 120) || 'sin resultado';
   const g = new Chess();
   for (const san of review.moves) g.move(san);
   const played: PlayedMove[] = review.moves.map((san, i) => ({ san, color: i % 2 === 0 ? 'w' : 'b' }));
 
   const answer = await tryCallGroq('/time-review', [
-    { role: 'system', content: buildCoachSystem(coachId, g.fen(), played, playerColor) },
+    { role: 'system', content: buildCoachSystem(coachId, g.fen(), played, playerColor, null, '', lang) },
     {
       role: 'user',
       content: `Terminó una partida RÁPIDA con reloj (${formatTimeControl(tc)}) entre el jugador y la computadora. Resultado: ${result}.
@@ -703,9 +710,10 @@ Como ${coach.name}, hacé un repaso de cómo manejó el reloj, en 4 o 5 frases:
 1. Qué hizo bien o mal con el tiempo, citando jugadas concretas de los datos.
 2. Si hubo errores, relacionalos con la velocidad (apurado o pensando de más).
 3. Dos hábitos concretos para la próxima partida ${formatTimeControl(tc)}, con tu estilo de entrenamiento.
-No inventes datos que no estén arriba.`,
+No inventes datos que no estén arriba.
+${languageReminder(lang)}`,
     },
-  ], 450);
+  ], 450, undefined, lang);
   if (answer === null) return res.status(503).json({ error: COACH_UNAVAILABLE_MSG });
   res.json({ review: answer });
 });
@@ -792,9 +800,10 @@ app.post('/review-explain', coachLimiter, async (req, res) => {
   const n           = Math.floor((sans.length - 1) / 2) + 1;
   const mover: Color = fenBefore.split(' ')[1] === 'b' ? 'b' : 'w';
   const label       = `${n}${mover === 'w' ? '.' : '...'}${played}`;
+  const lang        = parseLang(req.body?.lang);
 
   try {
-    const text = await coachCached(`review4|${coachId}|${cls}|${playerColor ?? '-'}|${opening}|${fenBefore}|${played}`, async () => {
+    const text = await coachCached(coachKey(lang, 'review4', coachId, cls, playerColor ?? '-', opening, fenBefore, played), async () => {
       const over = new Chess(fenAfter).isGameOver();
       const missing = [fenBefore, over ? null : fenAfter]
         .filter((f): f is string => !!f && !engineCache.get(`12|${f}`)).length;
@@ -811,7 +820,7 @@ app.post('/review-explain', coachLimiter, async (req, res) => {
         ? lastMoveFacts([...sans.slice(0, -1), best.san])?.replace(
           /^EFECTOS DE LA ÚLTIMA JUGADA/, 'EFECTOS DE LA MEJOR JUGADA (NO SE JUGÓ)')
         : null;
-      const system = buildCoachSystem(coachId, fenAfter, playedMoves, playerColor)
+      const system = buildCoachSystem(coachId, fenAfter, playedMoves, playerColor, null, '', lang)
         + (bestFacts ? `\n\n${bestFacts}` : '');
 
       const reply = after[0];
@@ -846,9 +855,9 @@ CÓMO HABLAR:
 - Nada de números de evaluación ni puntajes (no digas "+0,3", "-1,2", "centipeones" ni "la evaluación pasa de…"). Hablá de ideas: piezas, casillas, planes, material.
 - No repitas la clasificación ("es un error", "es la mejor") al principio: eso ya lo ve el jugador.
 - Basate SOLO en estos datos y en los hechos del tablero: no inventes capturas, amenazas, diagonales, columnas ni piezas que "se abren". Si una línea no gana material, no digas que gana material.
-- Español rioplatense; los bandos son Blancas y Negras.`,
+- ${languageReminder(lang)}`,
         },
-      ], 300);
+      ], 300, undefined, lang);
     });
 
     res.json({ explanation: text ?? '', coachAvailable: text !== null });

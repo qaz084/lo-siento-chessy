@@ -33,6 +33,7 @@ import { registerBoard, type BoardHandle, type PlayResult } from './boardControl
 import { parseMoveInput, type MoveCandidate, type NotationResult } from './notation';
 import { describePosition, moveBetween, pieceName, selectionText, speakMove, squareLabel, type MoveActor } from './speakMove';
 import { announceDetail } from './a11yPrefs';
+import { LOCALE, lang as langStore, t, useT } from './i18n';
 import { ArrowLayer, ArrowLegend, type BoardArrow } from './BoardArrows';
 
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
@@ -114,12 +115,14 @@ const DND_OPTIONS = { enableMouseEvents: true, enableKeyboardEvents: true, ignor
 /** Cancela el arrastre en curso (el backend lo hace al recibir Escape). */
 const cancelDrag = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 
-const PROMOTION_CHOICES: { piece: PromotionPiece; label: string; glyph: string }[] = [
-  { piece: 'q', label: 'Dama',    glyph: '♛︎' },
-  { piece: 'r', label: 'Torre',   glyph: '♜︎' },
-  { piece: 'b', label: 'Alfil',   glyph: '♝︎' },
-  { piece: 'n', label: 'Caballo', glyph: '♞︎' },
+// El nombre sale de speak.piece.* (Dama, Queen, Dama…)
+const PROMOTION_CHOICES: { piece: PromotionPiece; glyph: string }[] = [
+  { piece: 'q', glyph: '♛︎' },
+  { piece: 'r', glyph: '♜︎' },
+  { piece: 'b', glyph: '♝︎' },
+  { piece: 'n', glyph: '♞︎' },
 ];
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const isPromotionMove = (game: Chess, from: Square, to: Square) => {
   const p = game.get(from);
@@ -189,22 +192,20 @@ function premoveTargets(game: Chess, from: Square): Square[] {
   return out;
 }
 
-const PIECES_PLURAL: Record<PieceSymbol, string> = {
-  p: 'peones', n: 'caballos', b: 'alfiles', r: 'torres', q: 'damas', k: 'reyes',
-};
-const NUMBER_WORD = ['', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho'];
-
 /** Por qué no se pudo jugar lo que se escribió, en palabras. */
 function notationError(r: Exclude<NotationResult, { ok: true }>, text: string): string {
   switch (r.code) {
-    case 'empty': return 'Escribí una jugada, por ejemplo Nf3, Cf3 o g1f3.';
-    case 'syntax': return `No entiendo «${text.trim()}». Probá con Nf3, Cf3, e4, exd5, g1f3 u O-O.`;
-    case 'ambiguous':
-      return `Hay ${NUMBER_WORD[r.options.length] ?? r.options.length} ${PIECES_PLURAL[r.piece]} que pueden ir a ${r.to}: escribí ${r.options.slice(0, -1).join(', ')} o ${r.options[r.options.length - 1]}.`;
+    case 'empty': return t('board.notation.empty');
+    case 'syntax': return t('board.notation.syntax', { text: text.trim() });
+    case 'ambiguous': {
+      // "Nbd2 o Nfd2", "Nbd2 or Nfd2", "Nbd2 ou Nfd2"
+      const options = new Intl.ListFormat(LOCALE[langStore.get()], { type: 'disjunction' }).format(r.options);
+      return t('board.notation.ambiguous', { count: r.options.length, pieces: t(`speak.pieces.${r.piece}`), to: r.to, options });
+    }
     case 'no-move':
-      if (!r.to) return 'No se puede enrocar de ese lado ahora.';
-      if (!r.piece) return `${text.trim()} no es una jugada legal en esta posición.`;
-      return `${r.piece === 'r' || r.piece === 'q' ? 'Ninguna' : 'Ningún'} ${pieceName(r.piece)} puede ir a ${r.to}.`;
+      if (!r.to) return t('board.notation.noCastle');
+      if (!r.piece) return t('board.notation.illegal', { text: text.trim() });
+      return t(`board.notation.noPiece.${r.piece}`, { to: r.to });
   }
 }
 
@@ -328,7 +329,7 @@ const Board: React.FC<BoardProps> = ({
     const p = pending;
     setPending(null);
     if (p && piece) placedRef.current = !!onMove?.(p.from, p.to, piece);
-    else if (p) announce('Coronación cancelada.');
+    else if (p) announce(t('board.promotion.cancelled'));
   }, [pending, onMove, setPending]);
 
   // Selector de coronación: foco en la dama y, al cerrarlo, de vuelta adonde
@@ -494,11 +495,11 @@ const Board: React.FC<BoardProps> = ({
 
   /** Por qué no se puede mover ahora (para el teclado y el campo de jugada). */
   const lockedReason = useCallback((): string => {
-    if (!onMove) return 'Este tablero es solo para mirar.';
-    if (game.isGameOver()) return 'La partida terminó.';
-    if (dimmed) return 'Esperá: el rival está pensando.';
-    if (movable === null) return 'Ahora no podés mover.';
-    return 'No es tu turno.';
+    if (!onMove) return t('board.locked.viewOnly');
+    if (game.isGameOver()) return t('board.locked.over');
+    if (dimmed) return t('board.locked.thinking');
+    if (movable === null) return t('board.locked.cannotMove');
+    return t('board.locked.notYourTurn');
   }, [onMove, game, dimmed, movable]);
 
   /** Enter o Espacio sobre una casilla: la misma lógica que tocarla. */
@@ -509,16 +510,16 @@ const Board: React.FC<BoardProps> = ({
       const from = selected;
       if (mover && canPremove(mover.color)) {
         attempt(from, square);
-        announce(`Premove cargado: ${pieceName(mover.type)} de ${from} a ${square}.`);
+        announce(t('board.premoveSet', { piece: pieceName(mover.type), from, to: square }));
         return;
       }
       const ok = attempt(from, square);
-      if (!ok && isPromotionMove(game, from, square)) announce('Elegí la pieza para coronar.');
+      if (!ok && isPromotionMove(game, from, square)) announce(t('board.promotion.choose'));
       return;
     }
     const piece = game.get(square);
     if (piece && (canMoveColor(piece.color) || canPremove(piece.color))) {
-      if (square === selected) { setSelected(null); announce('Selección cancelada.'); return; }
+      if (square === selected) { setSelected(null); announce(t('board.selectionCancelled')); return; }
       setSelected(square);
       const seen = new Set<string>();
       const targets = targetsOf(square)
@@ -527,8 +528,8 @@ const Board: React.FC<BoardProps> = ({
       announce(selectionText(piece.type, square, targets));
       return;
     }
-    if (selected) { setSelected(null); announce('Selección cancelada.'); return; }
-    if (piece) announce(canMoveColor(piece.color === 'w' ? 'b' : 'w') ? 'Esa pieza es del rival.' : lockedReason());
+    if (selected) { setSelected(null); announce(t('board.selectionCancelled')); return; }
+    if (piece) announce(canMoveColor(piece.color === 'w' ? 'b' : 'w') ? t('board.rivalPiece') : lockedReason());
   }, [pending, selected, legalTargets, game, canPremove, attempt, canMoveColor, setSelected, targetsOf, lockedReason]);
 
   const onGridKeyDown = useCallback((e: React.KeyboardEvent) => {
@@ -554,7 +555,7 @@ const Board: React.FC<BoardProps> = ({
           e.stopPropagation();
           setSelected(null);
           setPremove(null);
-          announce(premove ? 'Premove borrado.' : 'Selección cancelada.');
+          announce(t(premove ? 'board.premoveCleared' : 'board.selectionCancelled'));
         }
         return;
       default: return;
@@ -565,6 +566,7 @@ const Board: React.FC<BoardProps> = ({
   }, [focusSq, orientation, activate, selected, premove, setSelected, focusCell]);
 
   const targetSet = useMemo(() => new Set(legalTargets.map(m => m.to)), [legalTargets]);
+  const { t: tr, lang: uiLang } = useT();
   const cells = useMemo(() => Array.from({ length: 8 }, (_, row) =>
     Array.from({ length: 8 }, (_, col) => {
       const s = squareAt(row, col, orientation);
@@ -578,12 +580,12 @@ const Board: React.FC<BoardProps> = ({
           premove: !!premove && (s === premove.from || s === premove.to),
         }),
       };
-    })), [orientation, game, pending, selected, checkSquare, targetSet, premove]);
+    })), [orientation, game, pending, selected, checkSquare, targetSet, premove, uiLang]); // eslint-disable-line react-hooks/exhaustive-deps -- uiLang: los nombres cambian con el idioma
 
   // ─── Registro para el campo de jugada y los atajos ─────────────────────────
   /** Juega una jugada escrita, con las mismas reglas que el tablero. */
   const play = useCallback((text: string): PlayResult => {
-    if (pending) return { ok: false, error: 'Primero elegí la pieza para coronar.' };
+    if (pending) return { ok: false, error: t('board.promotion.first') };
     if (!onMove || game.isGameOver()) return { ok: false, error: lockedReason() };
     let candidates: MoveCandidate[];
     let premoving = false;
@@ -604,20 +606,20 @@ const Board: React.FC<BoardProps> = ({
     } else {
       return { ok: false, error: lockedReason() };
     }
-    const r = parseMoveInput(text, candidates, 'es');
+    const r = parseMoveInput(text, candidates, langStore.get());
     if (!r.ok) return { ok: false, error: notationError(r, text) };
     const from = r.from as Square;
     const to = r.to as Square;
     setSelected(null);
     if (premoving) {
       setPremove({ from, to, after: game.fen() });
-      return { ok: true, message: `Premove cargado: ${pieceName(game.get(from)!.type)} de ${from} a ${to}.` };
+      return { ok: true, message: t('board.premoveSet', { piece: pieceName(game.get(from)!.type), from, to }) };
     }
     if (r.needsPromotion) {
       setPending({ from, to, color: game.get(from)!.color });
-      return { ok: true, message: 'Elegí la pieza para coronar.' };
+      return { ok: true, message: t('board.promotion.choose') };
     }
-    return onMove(from, to, r.promotion) ? { ok: true } : { ok: false, error: 'La jugada no se aceptó.' };
+    return onMove(from, to, r.promotion) ? { ok: true } : { ok: false, error: t('board.notAccepted') };
   }, [pending, onMove, game, lockedReason, canMoveColor, turn, premoveColor, canPremove, setSelected, setPending]);
 
   // Un objeto estable registrado una sola vez; lee lo último por un ref
@@ -669,7 +671,7 @@ const Board: React.FC<BoardProps> = ({
 
       {/* Grilla accesible: encima del tablero, transparente al mouse y al dedo */}
       {!decorative && (
-        <div ref={gridRef} className="board-grid" role="grid" aria-label="Tablero" data-fen={fen}
+        <div ref={gridRef} className="board-grid" role="grid" aria-label={tr('board.label')} data-fen={fen}
           aria-describedby={helpId} onKeyDown={onGridKeyDown} inert={pending ? true : undefined}>
           {cells.map((row, r) => (
             <div key={r} role="row" className="board-grid__row">
@@ -684,7 +686,7 @@ const Board: React.FC<BoardProps> = ({
       )}
       {!decorative && (
         <p id={helpId} className="sr-only">
-          Flechas para recorrer las casillas, Enter o Espacio para elegir una pieza y moverla, Escape para cancelar.
+          {tr('board.gridHelp')}
         </p>
       )}
 
@@ -692,21 +694,21 @@ const Board: React.FC<BoardProps> = ({
         <div className="promotion-overlay" onClick={() => choosePromotion(null)}
           onContextMenu={(e) => { e.preventDefault(); choosePromotion(null); }}>
           <div ref={pickerRef} className="promotion-picker" role="dialog" aria-modal="true"
-            aria-label="Elegí la pieza para coronar" onClick={(e) => e.stopPropagation()}
+            aria-label={tr('board.promotion.dialog')} onClick={(e) => e.stopPropagation()}
             onKeyDown={onPickerKeyDown}>
-            <p className="promotion-picker__title">Coronar</p>
+            <p className="promotion-picker__title">{tr('board.promotion.title')}</p>
             <div className="promotion-picker__options">
-              {PROMOTION_CHOICES.map(({ piece, label, glyph }) => (
+              {PROMOTION_CHOICES.map(({ piece, glyph }) => { const label = capitalize(tr(`speak.piece.${piece}`)); return (
                 <button key={piece} type="button"
                   className={`promotion-picker__option promotion-picker__option--${pending.color}`}
                   onClick={() => choosePromotion(piece)} aria-label={label} title={label}>
                   <span className="promotion-picker__glyph" aria-hidden="true">{glyph}</span>
                   <span className="promotion-picker__label">{label}</span>
                 </button>
-              ))}
+              ); })}
             </div>
             <button type="button" className="promotion-picker__cancel" onClick={() => choosePromotion(null)}>
-              Cancelar
+              {tr('common.cancel')}
             </button>
           </div>
         </div>

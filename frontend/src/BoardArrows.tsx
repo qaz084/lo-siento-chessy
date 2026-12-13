@@ -5,18 +5,19 @@
 // las del rival un "!". Una leyenda abajo del tablero explica cada una.
 import React from 'react';
 import type { Square } from 'chess.js';
+import { useT } from './i18n';
 
 /** Qué es cada flecha: define el trazo, la marca y la leyenda. */
 export type ArrowKind = 'own' | 'threat' | 'engine' | 'hint' | 'best' | 'line';
 export type BoardArrow = [Square, Square, string?, ArrowKind?];
 
 const KIND_STYLE: Record<ArrowKind, { dashed: boolean; mark: (i: number) => string; color: (i: number) => string; legend: string }> = {
-  own:    { dashed: false, mark: i => String(i + 1), color: i => `var(--c-arrow-own-${Math.min(i, 2) + 1})`, legend: 'Tus mejores jugadas (1 = la mejor)' },
-  engine: { dashed: false, mark: i => String(i + 1), color: i => `var(--c-arrow-own-${Math.min(i, 2) + 1})`, legend: 'Lo que recomienda el motor (1 = la mejor)' },
-  threat: { dashed: true,  mark: () => '!', color: i => `var(--c-arrow-threat-${Math.min(i, 2) + 1})`, legend: 'Amenazas del rival (línea cortada, !)' },
-  hint:   { dashed: false, mark: () => '?', color: () => 'var(--c-arrow-hint)', legend: 'Pista (?)' },
-  best:   { dashed: false, mark: () => '★', color: () => 'var(--c-arrow-best)', legend: 'Mejor jugada (★)' },
-  line:   { dashed: false, mark: () => '●', color: () => 'var(--c-arrow-line)', legend: 'Jugada de la línea (●)' },
+  own:    { dashed: false, mark: i => String(i + 1), color: i => `var(--c-arrow-own-${Math.min(i, 2) + 1})`, legend: 'board.arrows.own' },
+  engine: { dashed: false, mark: i => String(i + 1), color: i => `var(--c-arrow-own-${Math.min(i, 2) + 1})`, legend: 'board.arrows.engine' },
+  threat: { dashed: true,  mark: () => '!', color: i => `var(--c-arrow-threat-${Math.min(i, 2) + 1})`, legend: 'board.arrows.threat' },
+  hint:   { dashed: false, mark: () => '?', color: () => 'var(--c-arrow-hint)', legend: 'board.arrows.hint' },
+  best:   { dashed: false, mark: () => '★', color: () => 'var(--c-arrow-best)', legend: 'board.arrows.best' },
+  line:   { dashed: false, mark: () => '●', color: () => 'var(--c-arrow-line)', legend: 'board.arrows.line' },
 };
 
 const FILES = 'abcdefgh';
@@ -98,10 +99,11 @@ export const ArrowLayer: React.FC<{ arrows: readonly BoardArrow[]; orientation: 
 
 /** Leyenda de las flechas que hay en el tablero (una línea por tipo). */
 export const ArrowLegend: React.FC<{ arrows: readonly BoardArrow[] }> = ({ arrows }) => {
+  const { t } = useT();
   const kinds = [...new Set(arrows.map(a => a[3]).filter((k): k is ArrowKind => !!k))];
   if (!kinds.length) return null;
   return (
-    <ul className="arrow-legend" aria-label="Qué significa cada flecha">
+    <ul className="arrow-legend" aria-label={t('board.arrows.legend')}>
       {kinds.map(k => {
         const st = KIND_STYLE[k];
         return (
@@ -111,7 +113,7 @@ export const ArrowLegend: React.FC<{ arrows: readonly BoardArrow[] }> = ({ arrow
                 strokeDasharray={st.dashed ? '4 3' : undefined} />
               <polygon points="27,6 19,1 19,11" fill="currentColor" />
             </svg>
-            <span>{st.legend}</span>
+            <span>{t(st.legend)}</span>
           </li>
         );
       })}

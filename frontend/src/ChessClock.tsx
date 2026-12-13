@@ -3,6 +3,7 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { formatClock } from './clock';
 import { announce } from './announce';
+import { t } from './i18n';
 
 interface Props {
   remainingMs: number;   // sin contar el tramo en curso
@@ -36,7 +37,7 @@ const ChessClock: React.FC<Props> = ({ remainingMs, since, running, label, lowMs
     const mark = seconds === 10 ? 10 : seconds > 0 && seconds % 5 === 0 ? seconds : null;
     if (mark !== null && warnedRef.current !== mark) {
       warnedRef.current = mark;
-      announce(`Quedan ${mark} segundos en tu reloj.`, { assertive: true });
+      announce(t('clock.secondsLeft', { count: mark }), { assertive: true });
     }
   }, [seconds, announceLow, running]);
   return (

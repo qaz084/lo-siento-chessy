@@ -1,0 +1,1657 @@
+{
+  "common": {
+    "close": "Cerrar",
+    "cancel": "Cancelar",
+    "send": "Enviar",
+    "retry": "Reintentar",
+    "loading": "Cargando…",
+    "noConnection": "No hay conexión con el servidor."
+  },
+  "chat": {
+    "title": "Chat con el coach",
+    "empty": "Hacé una pregunta sobre la posición o las sugerencias del coach.",
+    "placeholder": "¿Por qué esa jugada? ¿Qué hago si…?",
+    "inputLabel": "Pregunta al entrenador",
+    "error": {
+      "generic": "No pude responder ahora mismo. Probá de nuevo en unos segundos.",
+      "noAnswer": "El entrenador no respondió.",
+      "offline": "No hay conexión con el servidor. Revisá que el backend esté corriendo."
+    }
+  },
+  "a11y": {
+    "shortcuts": {
+      "title": "Atajos de teclado",
+      "notation": "Escribir una jugada en notación (Nf3, Cf3, g1f3, O-O).",
+      "board": "Ir al tablero.",
+      "read": "Leer la posición: piezas, turno, jaque y material.",
+      "help": "Abrir esta ayuda.",
+      "arrows": "En el tablero: moverse por las casillas (respetan la orientación).",
+      "select": "En el tablero: elegir una pieza y después la casilla de destino.",
+      "escape": "Cancelar la selección, el premove o la coronación.",
+      "homeEnd": "En el tablero: primera y última casilla de la fila. Fuera del tablero: primera y última jugada.",
+      "history": "Fuera del tablero: jugada anterior y siguiente."
+    },
+    "keys": {
+      "space": "Espacio",
+      "home": "Inicio",
+      "end": "Fin"
+    },
+    "panel": {
+      "title": "Accesibilidad e idioma",
+      "language": "Idioma",
+      "languageHint": "También cambia el idioma de las respuestas del coach.",
+      "announce": "Detalle de los anuncios",
+      "announceBrief": "Breve",
+      "announceFull": "Completo",
+      "announceHint": "Breve: solo la jugada. Completo: jugada, captura, jaque y la reacción del coach.",
+      "contrast": "Alto contraste",
+      "contrastAuto": "Como el sistema",
+      "contrastOn": "Activado",
+      "contrastOff": "Desactivado",
+      "contrastHint": "Texto blanco puro, bordes visibles y el tablero de alto contraste.",
+      "fontScale": "Tamaño del texto",
+      "cvd": "Colores para daltonismo",
+      "cvdNone": "Normal",
+      "cvdProtanDeutan": "Protanopía o deuteranopía (azul y naranja)",
+      "cvdTritan": "Tritanopía (turquesa y rosa)",
+      "cvdHint": "Cambia los colores de las flechas, la clasificación de las jugadas y el ánimo del coach. Las amenazas siempre van con línea cortada y las jugadas con su símbolo.",
+      "board": "Tablero",
+      "seeShortcuts": "Ver los atajos de teclado"
+    }
+  },
+  "board": {
+    "input": {
+      "form": "Jugar con el teclado",
+      "label": "Jugada en notación",
+      "placeholder": "Jugada: Nf3, Cf3, g1f3…",
+      "hint": "Acepta notación en inglés (Nf3), en español (Cf3), en portugués y UCI (g1f3). Enter para jugar.",
+      "play": "Jugar",
+      "read": "Leer la posición (L)",
+      "shortcuts": "Atajos de teclado (?)"
+    },
+    "themes": {
+      "pizarra": "Pizarra",
+      "clasico": "Clásico",
+      "madera": "Madera",
+      "alto-contraste": "Alto contraste"
+    },
+    "label": "Tablero",
+    "gridHelp": "Flechas para recorrer las casillas, Enter o Espacio para elegir una pieza y moverla, Escape para cancelar.",
+    "promotion": {
+      "dialog": "Elegí la pieza para coronar",
+      "title": "Coronar",
+      "cancelled": "Coronación cancelada.",
+      "choose": "Elegí la pieza para coronar.",
+      "first": "Primero elegí la pieza para coronar."
+    },
+    "selectionCancelled": "Selección cancelada.",
+    "premoveCleared": "Premove borrado.",
+    "premoveSet": "Premove cargado: {piece} de {from} a {to}.",
+    "rivalPiece": "Esa pieza es del rival.",
+    "notAccepted": "La jugada no se aceptó.",
+    "locked": {
+      "viewOnly": "Este tablero es solo para mirar.",
+      "over": "La partida terminó.",
+      "thinking": "Esperá: el rival está pensando.",
+      "cannotMove": "Ahora no podés mover.",
+      "notYourTurn": "No es tu turno."
+    },
+    "notation": {
+      "empty": "Escribí una jugada, por ejemplo Nf3, Cf3 o g1f3.",
+      "syntax": "No entiendo «{text}». Probá con Nf3, Cf3, e4, exd5, g1f3 u O-O.",
+      "ambiguous": "Hay {count} {pieces} que pueden ir a {to}: escribí {options}.",
+      "noCastle": "No se puede enrocar de ese lado ahora.",
+      "illegal": "{text} no es una jugada legal en esta posición.",
+      "noPiece": {
+        "p": "Ningún peón puede ir a {to}.",
+        "n": "Ningún caballo puede ir a {to}.",
+        "b": "Ningún alfil puede ir a {to}.",
+        "r": "Ninguna torre puede ir a {to}.",
+        "q": "Ninguna dama puede ir a {to}.",
+        "k": "El rey no puede ir a {to}."
+      }
+    },
+    "captured": {
+      "by": "{side} capturaron: {list}",
+      "advantage": ". Ventaja de material: +{count}",
+      "none": "{side} no capturaron piezas"
+    },
+    "arrows": {
+      "legend": "Qué significa cada flecha",
+      "own": "Tus mejores jugadas (1 = la mejor)",
+      "engine": "Lo que recomienda el motor (1 = la mejor)",
+      "threat": "Amenazas del rival (línea cortada, !)",
+      "hint": "Pista (?)",
+      "best": "Mejor jugada (★)",
+      "line": "Jugada de la línea (●)"
+    }
+  },
+  "speak": {
+    "piece": {
+      "p": "peón",
+      "n": "caballo",
+      "b": "alfil",
+      "r": "torre",
+      "q": "dama",
+      "k": "rey"
+    },
+    "pieces": {
+      "p": "peones",
+      "n": "caballos",
+      "b": "alfiles",
+      "r": "torres",
+      "q": "damas",
+      "k": "reyes"
+    },
+    "the": {
+      "p": "el peón",
+      "n": "el caballo",
+      "b": "el alfil",
+      "r": "la torre",
+      "q": "la dama",
+      "k": "el rey"
+    },
+    "white": {
+      "p": "peón blanco",
+      "n": "caballo blanco",
+      "b": "alfil blanco",
+      "r": "torre blanca",
+      "q": "dama blanca",
+      "k": "rey blanco"
+    },
+    "black": {
+      "p": "peón negro",
+      "n": "caballo negro",
+      "b": "alfil negro",
+      "r": "torre negra",
+      "q": "dama negra",
+      "k": "rey negro"
+    },
+    "selected": {
+      "p": "seleccionado",
+      "n": "seleccionado",
+      "b": "seleccionado",
+      "r": "seleccionada",
+      "q": "seleccionada",
+      "k": "seleccionado"
+    },
+    "square": {
+      "empty": "vacía",
+      "inCheck": "en jaque",
+      "capturable": "se puede capturar",
+      "target": "jugada posible",
+      "premove": "premove"
+    },
+    "selection": "{piece} en {square} {selected}.",
+    "noMoves": "No tiene jugadas.",
+    "movesList": {
+      "one": "{count} jugada: {list}.",
+      "other": "{count} jugadas: {list}."
+    },
+    "side": {
+      "w": "Blancas",
+      "b": "Negras"
+    },
+    "turn": {
+      "w": "Juegan blancas",
+      "b": "Juegan negras"
+    },
+    "materialEven": "Material igualado",
+    "materialUp": {
+      "w": {
+        "one": "Blancas tienen {count} punto más de material",
+        "other": "Blancas tienen {count} puntos más de material"
+      },
+      "b": {
+        "one": "Negras tienen {count} punto más de material",
+        "other": "Negras tienen {count} puntos más de material"
+      }
+    },
+    "actor": {
+      "you": {
+        "played": "Jugaste",
+        "captured": "Capturaste",
+        "short": "Vos"
+      },
+      "computer": {
+        "played": "La computadora jugó",
+        "captured": "La computadora capturó",
+        "short": "Computadora"
+      },
+      "rival": {
+        "played": "Tu rival jugó",
+        "captured": "Tu rival capturó",
+        "short": "Rival"
+      },
+      "white": {
+        "played": "Blancas jugaron",
+        "captured": "Blancas capturaron",
+        "short": "Blancas"
+      },
+      "black": {
+        "played": "Negras jugaron",
+        "captured": "Negras capturaron",
+        "short": "Negras"
+      }
+    },
+    "castle": {
+      "short": "enroque corto",
+      "long": "enroque largo"
+    },
+    "castleBy": "{who}: {castle}",
+    "brief": {
+      "move": "{who}: {piece} a {to}",
+      "capture": "{who}: {piece} captura en {to}"
+    },
+    "promotesTo": ", corona {piece}",
+    "promote": "{who}: el peón corona {piece} en {to}",
+    "promoteCapture": "{who}: el peón corona {piece} capturando en {to}",
+    "capture": "{subject} {captured} en {to} con {piece}",
+    "move": "{subject} {piece} de {from} a {to}",
+    "end": {
+      "mateYouWin": "Jaque mate. Ganaste",
+      "mateYouLose": "Jaque mate. Perdiste",
+      "mateW": "Jaque mate. Ganan las blancas",
+      "mateB": "Jaque mate. Ganan las negras",
+      "stalemate": "Ahogado: tablas",
+      "insufficient": "Tablas por material insuficiente",
+      "threefold": "Tablas por triple repetición",
+      "draw": "Tablas"
+    },
+    "check": "Jaque",
+    "san": {
+      "to": "{piece} a {to}",
+      "takes": "{piece} captura en {to}",
+      "check": ", jaque",
+      "mate": ", jaque mate"
+    }
+  },
+  "evaluation": {
+    "label": "Evaluación",
+    "hidden": "Evaluación oculta durante la partida",
+    "loading": "Evaluando…",
+    "whiteWon": "Ganan las blancas",
+    "blackWon": "Ganan las negras",
+    "draw": "Tablas",
+    "mateW": "Blancas dan mate en {count}",
+    "mateB": "Negras dan mate en {count}",
+    "equal": "Igualdad",
+    "upW": {
+      "one": "Blancas ganan por {pawns} peón",
+      "other": "Blancas ganan por {pawns} peones"
+    },
+    "upB": {
+      "one": "Negras ganan por {pawns} peón",
+      "other": "Negras ganan por {pawns} peones"
+    }
+  },
+  "clock": {
+    "secondsLeft": {
+      "one": "Queda {count} segundo en tu reloj.",
+      "other": "Quedan {count} segundos en tu reloj."
+    },
+    "group": {
+      "Bala": "Bala",
+      "Blitz": "Blitz",
+      "Rápida": "Rápida",
+      "Clásica": "Clásica"
+    },
+    "seconds": "{count} s",
+    "tip": {
+      "rushedBlunder": "Esa salió apurada y costó caro. Antes de soltar la pieza: ¿qué jaques, capturas o amenazas tiene el rival? Ese chequeo lleva dos segundos y vale la partida.",
+      "lowInc": "Apuro de tiempo: jugadas simples y seguras, cambiá piezas y no calcules variantes largas. Cada jugada te suma {inc} s: jugando rápido, recuperás reloj.",
+      "lowNoInc": "Apuro de tiempo y sin incremento: jugadas simples y seguras, cambiá piezas, nada de cálculos largos. Ahora el reloj importa más que la posición.",
+      "forced": "Era prácticamente la única jugada y te llevó {time}. Las forzadas se juegan al instante: guardá ese tiempo para las posiciones críticas.",
+      "slowOpening": "{time} en la apertura es mucho para un {tc}. Jugá rápido lo que conocés: el tiempo que ganás ahora lo vas a necesitar después.",
+      "slow": "Pensaste {time}; en un {tc} tu ritmo sano ronda los {budget} por jugada. Gastá así solo en momentos críticos (cambios, ataques al rey, finales).",
+      "rivalLow": "Tu rival está apurado: mantené piezas en el tablero, jugá rápido y ponele problemas. Que cada jugada lo obligue a pensar.",
+      "thoughtButMissed": "Pensaste y aun así se escapó algo. Ordená la búsqueda: primero las amenazas del rival, después tus jugadas forzadas, recién ahí las tranquilas."
+    },
+    "tips": {
+      "estratega": [
+        "Jugá la primera jugada que te parezca sana y usá el reloj solo para verificar que no cuelga nada.",
+        "En partidas rápidas gana el que comete menos errores, no el que juega las mejores jugadas: mantené la posición simple.",
+        "Si no hay nada urgente, mejorá tu peor pieza y seguí. No hace falta encontrar la jugada perfecta."
+      ],
+      "tactico": [
+        "Primero jaques, capturas y amenazas, de los dos lados. Si no hay nada forzado, jugá rápido algo útil.",
+        "En blitz los patrones valen más que el cálculo: si la jugada se ve natural, probablemente sea buena. Jugala.",
+        "Poné problemas: una amenaza obliga al rival a gastar tiempo pensando la respuesta."
+      ],
+      "tormenta": [
+        "Gastá el tiempo en los momentos críticos, cuando la posición se abre. En las jugadas de desarrollo, jugá rápido.",
+        "Con iniciativa, el reloj del rival corre más: cada amenaza lo obliga a pensar a él.",
+        "Prepará tus aperturas: el tiempo que no gastás al principio es el que tenés para el ataque."
+      ],
+      "boa": [
+        "Antes de cada jugada, una pregunta rápida: ¿qué quiere hacer el rival? Impedirlo suele ser la jugada.",
+        "No hace falta calcular variantes largas en posiciones tranquilas: mejorá una pieza y pasale el turno.",
+        "Con ventaja, jugá simple y seguro. Sin riesgos, el reloj no te puede traicionar."
+      ],
+      "purista": [
+        "Jugá la jugada natural: casi siempre es la correcta y no cuesta tiempo encontrarla.",
+        "Si vas mejor, simplificá: un final claro se juega rápido y sin sustos.",
+        "No busques complicaciones con poco reloj. La claridad ahorra tiempo."
+      ],
+      "clasico": [
+        "Desarrollá, enrocá y ocupá el centro sin pensar de más: los principios te ahorran tiempo.",
+        "No juegues \"por las dudas\": cada jugada tiene que tener un propósito claro, y eso se decide rápido.",
+        "Conocé bien tus aperturas: cada jugada que sale de memoria es tiempo que te queda para el medio juego."
+      ]
+    }
+  },
+  "coach": {
+    "mood": {
+      "neutral": "atento",
+      "contento": "contento",
+      "sorprendido": "sorprendido",
+      "preocupado": "preocupado",
+      "horrorizado": "horrorizado"
+    },
+    "presence": {
+      "label": "Tu coach, {name}",
+      "writing": "Escribiendo la explicación…",
+      "more": "Ver explicación completa"
+    }
+  },
+  "moves": {
+    "title": "Jugadas",
+    "label": "Jugadas de la partida",
+    "hint": "Usá las flechas del teclado para moverte",
+    "empty": "Todavía no hay jugadas.",
+    "first": "Ir al inicio",
+    "firstTitle": "Inicio (Home)",
+    "prev": "Jugada anterior",
+    "prevTitle": "Anterior (←)",
+    "next": "Jugada siguiente",
+    "nextTitle": "Siguiente (→)",
+    "last": "Ir a la última jugada",
+    "lastTitle": "Última (End)"
+  },
+  "reactions": {
+    "estratega": {
+      "idle": [
+        "Tranqui, hacé tu jugada. Yo miro la estructura.",
+        "Pensá en un plan, no solo en la próxima jugada."
+      ],
+      "byClass": {
+        "brilliant": [
+          "¡¿Entregaste material y funciona?! Eso es ver lejos.",
+          "Sacrificio con fundamento. Me sacaste una sonrisa.",
+          "¡Brillante! Eso no se le ocurre a cualquiera."
+        ],
+        "great": [
+          "Era la única que sostenía todo. Muy bien visto.",
+          "Esa no era fácil de encontrar. Bien ahí.",
+          "¡Justo la que pedía la posición!"
+        ],
+        "best": [
+          "Exacto. Es la que yo hubiera jugado.",
+          "Limpia y precisa. Así se construye una ventaja.",
+          "La mejor. Seguí así."
+        ],
+        "excellent": [
+          "Muy buena, sólida y sin riesgos.",
+          "Bien jugado: casi tan buena como la mejor.",
+          "Prolija. Mantenés todo bajo control."
+        ],
+        "good": [
+          "Se puede jugar. Había algo un poco mejor.",
+          "Correcta, aunque la posición daba para más.",
+          "Está bien, pero pensá en tu plan."
+        ],
+        "inaccuracy": [
+          "Mmm, se escapó un poquito de ventaja.",
+          "No es grave, pero había algo más preciso.",
+          "Ojo, esa afloja un poco la posición."
+        ],
+        "mistake": [
+          "Ojo, eso complica la posición.",
+          "Esa cuesta. Revisá qué amenaza el rival.",
+          "Uy, ahí se perdió terreno."
+        ],
+        "blunder": [
+          "¡Uy! Eso es un error grave.",
+          "¡No, no! Eso cambia la partida.",
+          "Error grave. Respirá y mirá qué dejaste colgado."
+        ]
+      },
+      "loses": [
+        "¡Uy! Eso regala {piece}.",
+        "¡Cuidado! Ahí dejás sin defensa {piece}."
+      ],
+      "win": [
+        "¡Ganaste! Partida bien construida.",
+        "Victoria. Ahora revisemos qué funcionó."
+      ],
+      "loss": [
+        "Esta se perdió. Revisémosla juntos.",
+        "Perder también enseña. Vamos a la revisión."
+      ],
+      "draw": [
+        "Tablas. Partida equilibrada.",
+        "Nadie pudo romper. Tablas."
+      ]
+    },
+    "tactico": {
+      "idle": [
+        "Buscá jaques, capturas y amenazas. Siempre.",
+        "Dale, que las tácticas no esperan."
+      ],
+      "byClass": {
+        "brilliant": [
+          "¡¡SACRIFICIO!! Así me gusta.",
+          "¡Qué golpe! Lo calculaste todo.",
+          "¡Fuegos artificiales! Brillante."
+        ],
+        "great": [
+          "¡Esa era la única! Bien calculado.",
+          "Encontraste la jugada forzada. ¡Bien!",
+          "¡Precisión táctica pura!"
+        ],
+        "best": [
+          "¡Esa! Directo al objetivo.",
+          "La mejor. Rápido y certero.",
+          "Bien calculado."
+        ],
+        "excellent": [
+          "Buena, mantenés la iniciativa.",
+          "Sólida. Seguí presionando.",
+          "Bien, el ataque sigue vivo."
+        ],
+        "good": [
+          "Ok, pero había algo más filoso.",
+          "Jugable. ¿Viste las capturas?",
+          "Está bien, aunque podías apretar más."
+        ],
+        "inaccuracy": [
+          "Mmm, perdiste un tiempo.",
+          "Esa no aprieta. Buscá jugadas forzadas.",
+          "Se te escapó un poco de iniciativa."
+        ],
+        "mistake": [
+          "¡Ojo! Le diste una táctica al rival.",
+          "Esa deja algo flojo. Revisá las capturas.",
+          "Uh, el rival tiene un golpe ahí."
+        ],
+        "blunder": [
+          "¡Uyyy! Eso es un error grave.",
+          "¡No! Ahí hay una táctica en contra.",
+          "¡Pará! Eso se pierde feo."
+        ]
+      },
+      "loses": [
+        "¡Uy! Eso regala {piece}.",
+        "¡Se te cuelga {piece}!"
+      ],
+      "win": [
+        "¡Ganaste! ¡Qué ataque!",
+        "¡Victoria! Lo cerraste bien."
+      ],
+      "loss": [
+        "Perdiste. Veamos qué táctica se escapó.",
+        "Esta no. Vamos a revisar los golpes."
+      ],
+      "draw": [
+        "Tablas. Faltó un golpe final.",
+        "Tablas. Ninguno encontró el remate."
+      ]
+    },
+    "clasico": {
+      "idle": [
+        "Desarrollo, centro y enroque. Lo de siempre.",
+        "Jugá limpio y preciso. Te miro."
+      ],
+      "byClass": {
+        "brilliant": [
+          "¡Brillante! Y además correcta.",
+          "Un sacrificio de manual. ¡Bravo!",
+          "¡Qué jugada! Precisión total."
+        ],
+        "great": [
+          "La única jugada buena. Muy bien.",
+          "Exactitud de maestro. Bien.",
+          "Esa era difícil. Bien encontrada."
+        ],
+        "best": [
+          "Precisa. Como en los libros.",
+          "La mejor. Nada que corregir.",
+          "Exacta. Así se juega."
+        ],
+        "excellent": [
+          "Muy buena. Prolija y correcta.",
+          "Sólida. Muy bien.",
+          "Buena elección."
+        ],
+        "good": [
+          "Correcta, pero había algo más preciso.",
+          "Se puede jugar. Buscá la exactitud.",
+          "Está bien. Hay mejores."
+        ],
+        "inaccuracy": [
+          "Una imprecisión. Nada grave.",
+          "Mmm, había algo más exacto.",
+          "Se fue un poquito de ventaja."
+        ],
+        "mistake": [
+          "Eso es un error. Revisá la posición.",
+          "Ojo, esa jugada debilita.",
+          "Así se complica la partida."
+        ],
+        "blunder": [
+          "¡Error grave! Mirá bien el tablero.",
+          "¡Uy! Eso no se juega.",
+          "Error grave. Revisemos qué pasó."
+        ]
+      },
+      "loses": [
+        "¡Uy! Eso regala {piece}.",
+        "¡Cuidado, {piece} queda sin defensa!"
+      ],
+      "win": [
+        "Ganaste. Partida prolija.",
+        "¡Victoria! Bien jugado."
+      ],
+      "loss": [
+        "Se perdió. A revisar con calma.",
+        "Derrota. Veamos dónde se torció."
+      ],
+      "draw": [
+        "Tablas. Resultado justo.",
+        "Tablas. Bien defendido."
+      ]
+    },
+    "tormenta": {
+      "idle": [
+        "¡Dale! Atacá, que el rey rival tiembla.",
+        "Iniciativa ante todo. ¡Mové!"
+      ],
+      "byClass": {
+        "brilliant": [
+          "¡¡SÍ!! ¡Eso es ajedrez de verdad!",
+          "¡Sacrificio y ataque! ¡Me encanta!",
+          "¡Tormenta total! Brillante."
+        ],
+        "great": [
+          "¡La única! ¡Bien ahí!",
+          "¡Esa sostiene todo! ¡Bravo!",
+          "¡Encontraste el camino!"
+        ],
+        "best": [
+          "¡Esa! Seguí atacando.",
+          "¡La mejor! El rival está en problemas.",
+          "¡Bien! Presión y más presión."
+        ],
+        "excellent": [
+          "Buena. Mantené la iniciativa.",
+          "Bien, seguí empujando.",
+          "Sólida. ¡Ahora a atacar!"
+        ],
+        "good": [
+          "Ok, pero ¿y el ataque?",
+          "Jugable. Le faltó energía.",
+          "Bien, pero podías ser más agresivo."
+        ],
+        "inaccuracy": [
+          "Mmm, esa le da aire al rival.",
+          "Perdiste un poco de impulso.",
+          "No dejes que respire."
+        ],
+        "mistake": [
+          "¡Ojo! Le diste contrajuego.",
+          "¡Eso frena el ataque!",
+          "Uy, ahora el rival te ataca a vos."
+        ],
+        "blunder": [
+          "¡NOOO! ¡Error grave!",
+          "¡Uy, uy, uy! Eso no.",
+          "¡Pará! Eso se pierde todo."
+        ]
+      },
+      "loses": [
+        "¡Uy! Eso regala {piece}.",
+        "¡NO! ¡Se cuelga {piece}!"
+      ],
+      "win": [
+        "¡GANASTE! ¡Qué tormenta!",
+        "¡Victoria! Atacaste sin miedo."
+      ],
+      "loss": [
+        "Perdiste. ¡La próxima atacamos mejor!",
+        "Derrota. Revisemos y volvemos."
+      ],
+      "draw": [
+        "Tablas. ¡Faltó remate!",
+        "Tablas. ¡Había que arriesgar!"
+      ]
+    },
+    "boa": {
+      "idle": [
+        "Paciencia. Primero, que el rival no tenga jugadas.",
+        "Pensá qué quiere el rival antes de mover."
+      ],
+      "byClass": {
+        "brilliant": [
+          "Brillante. Y con la posición bajo control.",
+          "Un sacrificio que asfixia. Muy bien.",
+          "Eso no lo esperaba nadie. Bien."
+        ],
+        "great": [
+          "La única jugada. La encontraste.",
+          "Precisa. Así se aprieta.",
+          "Bien visto: era la única."
+        ],
+        "best": [
+          "La mejor. Le quitás el aire.",
+          "Exacta. Paciencia y precisión.",
+          "Bien. El rival se queda sin jugadas."
+        ],
+        "excellent": [
+          "Buena. Todo bajo control.",
+          "Sólida. Sin dar contrajuego.",
+          "Bien, sin apuro."
+        ],
+        "good": [
+          "Se puede jugar. Había algo más restrictivo.",
+          "Correcta. Pensá qué quiere el rival.",
+          "Está bien. ¿Y la profilaxis?"
+        ],
+        "inaccuracy": [
+          "Mmm, le diste un poco de aire.",
+          "Una imprecisión. Paciencia.",
+          "Esa le deja una casilla al rival."
+        ],
+        "mistake": [
+          "Ojo, eso le da contrajuego.",
+          "Error. ¿Qué amenaza el rival?",
+          "Ahí se aflojó la presión."
+        ],
+        "blunder": [
+          "Uy. Error grave.",
+          "¡Cuidado! Eso se pierde.",
+          "Error grave. Antes de mover, mirá su respuesta."
+        ]
+      },
+      "loses": [
+        "Uy. Eso regala {piece}.",
+        "Ahí dejás sin defensa {piece}."
+      ],
+      "win": [
+        "Ganaste. Lo ahogaste de a poco.",
+        "Victoria. Paciencia premiada."
+      ],
+      "loss": [
+        "Perdiste. Revisemos sin apuro.",
+        "Derrota. Veamos qué se le escapó."
+      ],
+      "draw": [
+        "Tablas. Sin riesgos.",
+        "Tablas. Bien sostenido."
+      ]
+    },
+    "purista": {
+      "idle": [
+        "Simple y natural. Jugá lo que pide la posición.",
+        "Sin trucos. Hacé tu jugada."
+      ],
+      "byClass": {
+        "brilliant": [
+          "Brillante, y además simple de explicar.",
+          "¡Qué jugada! Natural y fuerte.",
+          "Brillante. Así de fácil parece."
+        ],
+        "great": [
+          "La única. Y la viste. Bien.",
+          "Exacta. Así de simple.",
+          "Bien encontrada."
+        ],
+        "best": [
+          "Natural y la mejor. Así se juega.",
+          "Simple y correcta.",
+          "La mejor. Sin complicaciones."
+        ],
+        "excellent": [
+          "Buena. Clara y sólida.",
+          "Muy bien. Simple.",
+          "Correcta y limpia."
+        ],
+        "good": [
+          "Se puede jugar. Había algo más natural.",
+          "Correcta, pero complicás de más.",
+          "Está bien. Simplificá."
+        ],
+        "inaccuracy": [
+          "Una imprecisión. Buscá lo simple.",
+          "Mmm, complicaste un poco.",
+          "Había algo más natural."
+        ],
+        "mistake": [
+          "Error. Volvé a lo simple.",
+          "Ojo, eso debilita.",
+          "Así se complica sin necesidad."
+        ],
+        "blunder": [
+          "Uy. Error grave.",
+          "Eso no. Mirá bien el tablero.",
+          "Error grave. Simple: revisá qué queda colgado."
+        ]
+      },
+      "loses": [
+        "Uy. Eso regala {piece}.",
+        "Ahí se pierde {piece}."
+      ],
+      "win": [
+        "Ganaste. Simple y efectivo.",
+        "Victoria. Bien jugado."
+      ],
+      "loss": [
+        "Perdiste. Lo revisamos con calma.",
+        "Derrota. Veamos qué faltó."
+      ],
+      "draw": [
+        "Tablas. Partida limpia.",
+        "Tablas. Nada que reprochar."
+      ]
+    },
+    "piece": {
+      "q": "la dama",
+      "r": "una torre",
+      "b": "un alfil",
+      "n": "un caballo",
+      "p": "un peón",
+      "k": "el rey"
+    }
+  },
+  "coaches": {
+    "estratega": {
+      "label": "El Estratega",
+      "blurb": "Posicional, práctico, exprime los finales"
+    },
+    "tactico": {
+      "label": "El Táctico",
+      "blurb": "Jugadas forzadas, cálculo rápido, iniciativa"
+    },
+    "clasico": {
+      "label": "El Clásico",
+      "blurb": "1.e4, pareja de alfiles, precisión"
+    },
+    "tormenta": {
+      "label": "La Tormenta",
+      "blurb": "Dinámica, iniciativa, ataque al rey"
+    },
+    "boa": {
+      "label": "La Boa",
+      "blurb": "Profilaxis y restricción: te quita el aire"
+    },
+    "purista": {
+      "label": "El Purista",
+      "blurb": "Simple y natural, maestro de los finales"
+    }
+  },
+  "bots": {
+    "pipo": {
+      "name": "Pipo",
+      "quote": "¡Ya sé cómo se mueve el caballo! Casi siempre.",
+      "blurb": "Recién empieza: deja piezas colgando."
+    },
+    "lula": {
+      "name": "Lula",
+      "quote": "Primero desarrollo, después pienso. ¿O era al revés?",
+      "blurb": "Conoce los principios, no siempre los aplica."
+    },
+    "tobias": {
+      "name": "Tobías",
+      "quote": "Juego tranquilo. Si te apurás, te como algo.",
+      "blurb": "Sólido, sin sustos, castiga los errores grandes."
+    },
+    "mara": {
+      "name": "Mara",
+      "quote": "Si veo un jaque, lo doy. Si veo dos, mejor.",
+      "blurb": "Agresiva: busca tu rey desde la apertura."
+    },
+    "bruno": {
+      "name": "Don Bruno",
+      "quote": "Las partidas se ganan en el final, pibe.",
+      "blurb": "Simplifica y te gana el final."
+    },
+    "vera": {
+      "name": "Vera",
+      "quote": "No me voy a apurar. Vos sí.",
+      "blurb": "Te quita jugadas hasta que no te queda ninguna."
+    },
+    "ivan": {
+      "name": "Iván",
+      "quote": "Calculo más rápido de lo que tardás en mover.",
+      "blurb": "Táctico de nivel maestro."
+    },
+    "oraculo": {
+      "name": "El Oráculo",
+      "quote": "Ya vi cómo termina esta partida.",
+      "blurb": "La fuerza completa del motor."
+    }
+  },
+  "review": {
+    "class": {
+      "brilliant": {
+        "name": "Brillante",
+        "phrase": "una jugada brillante"
+      },
+      "great": {
+        "name": "Genial",
+        "phrase": "una jugada genial"
+      },
+      "best": {
+        "name": "Mejor",
+        "phrase": "la mejor jugada"
+      },
+      "excellent": {
+        "name": "Excelente",
+        "phrase": "una jugada excelente"
+      },
+      "good": {
+        "name": "Buena",
+        "phrase": "una buena jugada"
+      },
+      "book": {
+        "name": "Teórica",
+        "phrase": "una jugada teórica"
+      },
+      "inaccuracy": {
+        "name": "Imprecisión",
+        "phrase": "una imprecisión"
+      },
+      "mistake": {
+        "name": "Error",
+        "phrase": "un error"
+      },
+      "miss": {
+        "name": "Omisión",
+        "phrase": "una oportunidad perdida"
+      },
+      "blunder": {
+        "name": "Error grave",
+        "phrase": "un error grave"
+      }
+    },
+    "san": {
+      "castleLong": "el enroque largo",
+      "castleShort": "el enroque corto",
+      "K": "el rey",
+      "Q": "la dama",
+      "R": "la torre",
+      "B": "el alfil",
+      "N": "el caballo",
+      "P": "el peón",
+      "takes": "{piece} que come en {to}",
+      "to": "{piece} a {to}"
+    },
+    "material": {
+      "lots": "muchísimo material",
+      "big": "material importante",
+      "piece": "una pieza",
+      "twoPawns": "dos peones",
+      "pawn": "un peón"
+    },
+    "comment": {
+      "mate": "¡Jaque mate! Con {what} se terminó la partida.",
+      "bookKnown": "{label} es una jugada conocida de la teoría de aperturas.",
+      "book1": "Seguimos en la {opening}: {label} es teoría conocida.",
+      "book2": "{label} es teoría de la {opening}, todo según el libro.",
+      "outOfBook": "Acá se sale de la teoría de la {opening}. ",
+      "bookEnds": "Acá termina la teoría. ",
+      "rivalMates": " Ojo: después de esto el rival tiene mate ({line}).",
+      "bestMates": " Con {best} había mate: {line}.",
+      "costReply": " Comparado con {best}, esto cuesta {material}: el rival sigue con {line}.",
+      "costNoReply": " Con {best} quedabas con {material} más.",
+      "betterWas": " Mejor era {best}.",
+      "wins": " Y gana {material}: {line}.",
+      "brilliant": "¡Qué jugada! Con {what} entregás material, pero el motor confirma que funciona.",
+      "great": "¡Muy bien visto! {label} era prácticamente la única jugada que sostenía la posición.",
+      "best1": "Bien jugado: {what} era justo lo que pedía la posición.",
+      "best2": "Exacto, {label} es la jugada que elige el motor.",
+      "best3": "{label}, la mejor. Nada que corregir acá.",
+      "excellent1": "Muy bien, {label} es casi tan buena como la mejor.",
+      "excellent1Best": "Muy bien, {label} es casi tan buena como la mejor ({best}).",
+      "excellent2": "Jugada sólida.",
+      "excellent2Best": "Jugada sólida. {best} era apenas más precisa, pero la diferencia es mínima.",
+      "good": "{label} se puede jugar.",
+      "goodBest": "{label} se puede jugar, aunque {best} aprovechaba mejor la posición.",
+      "inaccuracy": "{label} no es grave, pero se escapó algo de ventaja.",
+      "mistake": "Acá se complicó: con {what} se pierde ventaja.",
+      "miss": "¡Se escapó una oportunidad! El rival había dejado algo.",
+      "blunder": "Uy, {label} es un error grave."
+    },
+    "summary": {
+      "you": "Vos",
+      "tone": {
+        "lossGood": "buena precisión en general, pero con errores que costaron la partida",
+        "precise": "una partida muy precisa",
+        "solid": "una partida sólida",
+        "mixed": "una partida con altibajos",
+        "hard": "una partida difícil"
+      },
+      "side": "{name}: {tone} ({accuracy} de precisión{retracted})",
+      "withRetracted": ", contando las jugadas que retiraste",
+      "good": {
+        "one": ", con {count} jugada destacada",
+        "other": ", con {count} jugadas destacadas"
+      },
+      "badAfterGood": {
+        "one": " y {count} error para repasar",
+        "other": " y {count} errores para repasar"
+      },
+      "bad": {
+        "one": ", {count} error para repasar",
+        "other": ", {count} errores para repasar"
+      },
+      "win": "Ganaste. ",
+      "draw": "Tablas. ",
+      "lossShort": "Perdiste, y la partida duró muy poco: hay pocas jugadas para sacar conclusiones. ",
+      "loss": "Perdiste esta partida: veamos dónde se escapó. ",
+      "retracted": {
+        "one": " Además retiraste {count} jugada volviendo atrás{bad}: abajo la podés repasar.",
+        "other": " Además retiraste {count} jugadas volviendo atrás{bad}: abajo las podés repasar."
+      },
+      "retractedBad": {
+        "one": " ({count} era un error)",
+        "other": " ({count} eran errores)"
+      },
+      "start": " Empezá la revisión y te explico cada jugada."
+    },
+    "error": {
+      "review": "No se pudo revisar la partida.",
+      "explain": "No pude explicar esta jugada ahora. Probá de nuevo.",
+      "coachUnavailable": "El coach no está disponible en este momento (puede ser el límite de consultas). Probá de nuevo en unos segundos."
+    },
+    "ui": {
+      "graph": "Gráfico de la evaluación a lo largo de la partida. Hacé click para ir a una jugada.",
+      "failed": "No se pudo revisar la partida.",
+      "analyzing": {
+        "one": "Estoy analizando la jugada con el motor…",
+        "other": "Estoy analizando las {count} jugadas con el motor…"
+      },
+      "retractedTitle": "Retiraste {move}: {phrase}",
+      "retractedNote": "Volviste atrás y la cambiaste, pero en una partida real esta jugada ya estaba hecha.",
+      "backToSummary": "Volver al resumen",
+      "startHint": "Posición inicial. Avanzá con <b>Siguiente</b> o con las flechas del teclado.",
+      "wasBest": "{san} era la mejor",
+      "is": "{san} es {phrase}",
+      "engineLine": "Línea del motor: <b>{line}</b>. Compará con lo que se jugó ({san}).",
+      "thinking": "{name} está pensando la explicación…",
+      "board": "Tablero de la revisión",
+      "nav": "Navegación de la revisión",
+      "first": "Al inicio",
+      "last": "Al final",
+      "flip": "Dar vuelta el tablero",
+      "close": "Cerrar la revisión",
+      "back": "Volver",
+      "title": "Revisión de la partida",
+      "explain": "Explicar",
+      "best": "Mejor",
+      "next": "Siguiente",
+      "seeSummary": "Ver resumen",
+      "auto": "Que {name} explique solo los errores y las jugadas destacadas al llegar",
+      "move": "Jugada",
+      "moves": "Jugadas",
+      "accuracy": "Precisión",
+      "retracted": "Jugadas que retiraste",
+      "bestWas": "mejor: {san}",
+      "start": "Empezar revisión"
+    }
+  },
+  "progress": {
+    "challenge": {
+      "puzzlesTitle": "Ojo táctico",
+      "puzzlesDetail": "Resolvé {count} puzzles sin pistas.",
+      "beatTitle": "Ganale a {name}",
+      "beatDetail": "Ganale una partida a {name} (~{elo}) o a alguien más fuerte.",
+      "lineTitle": "Línea perfecta",
+      "lineDetail": "Practicá una línea de apertura de memoria, sin errores y sin pistas.",
+      "prophylaxisTitle": "Pensá como el rival",
+      "prophylaxisDetail": "Resolvé 3 ejercicios de profilaxis.",
+      "seriousTitle": "Partida seria contra {name}",
+      "seriousDetail": "Terminá una partida en modo Partida de al menos {count} jugadas."
+    }
+  },
+  "score": {
+    "mate": "mate en {count} {side}",
+    "side": {
+      "w": "blancas",
+      "b": "negras"
+    },
+    "equal": "igualado",
+    "adv": "+{value} {side}"
+  },
+  "home": {
+    "result": {
+      "win": "Victoria",
+      "loss": "Derrota",
+      "draw": "Tablas"
+    },
+    "date": {
+      "today": "hoy",
+      "yesterday": "ayer"
+    },
+    "progressLabel": "Tu progreso",
+    "streak": {
+      "days": {
+        "one": "{count} día",
+        "other": "{count} días"
+      },
+      "today": "Racha: hoy ya sumaste",
+      "keep": "Racha: sumá hoy para no perderla",
+      "start": "Empezá tu racha hoy",
+      "hint": "Suman: una partida de {moves}+ jugadas, una línea de apertura completa, un ejercicio de profilaxis o {puzzles} puzzles resueltos."
+    },
+    "elo": {
+      "label": "ELO estimado",
+      "provisional": " (provisional, {count}/5 partidas)",
+      "peak": " · máximo {peak}"
+    },
+    "challenge": {
+      "kicker": "Desafío del día",
+      "done": "¡Cumplido! Mañana hay otro.",
+      "go": "Ir"
+    },
+    "resume": {
+      "title": "Continuar partida",
+      "detail": {
+        "one": "contra {name} · {mode} · {count} jugada",
+        "other": "contra {name} · {mode} · {count} jugadas"
+      }
+    },
+    "paths": "¿Qué querés hacer?",
+    "vsComputer": {
+      "title": "Jugar contra la computadora",
+      "text": "Subí la escalera: cada rival tiene su estilo. Ganale en modo Partida y se desbloquea el siguiente."
+    },
+    "rival": "Rival",
+    "unlockHint": "Ganale a {name} para desbloquearlo",
+    "locked": "Bloqueado",
+    "beaten": "Le ganaste",
+    "playAgainst": "Jugar contra {name}",
+    "openings": {
+      "title": "Aprender aperturas",
+      "text": "Seguí las líneas principales jugada por jugada y practicalas de memoria.",
+      "hint": "{openings} aperturas para blancas y negras, con {lines} variantes del rival.",
+      "due": {
+        "one": "Tenés {count} jugada para repasar (Aperturas → Repasar).",
+        "other": "Tenés {count} jugadas para repasar (Aperturas → Repasar)."
+      }
+    },
+    "start": "Empezar",
+    "friend": {
+      "title": "Desafiar a un amigo",
+      "text": "Creá una partida y pasale el link. Al terminar, la revisan juntos con el coach.",
+      "cta": "Crear partida"
+    },
+    "toolsLabel": "Más herramientas",
+    "tools": {
+      "puzzles": "Puzzles",
+      "puzzlesText": "Táctica a tu nivel, explicada por tu coach",
+      "prophylaxis": "Profilaxis",
+      "prophylaxisText": "Entrená a pensar en la jugada del rival",
+      "analysis": "Análisis libre",
+      "analysisText": "Tablero con motor, flechas y coach"
+    },
+    "history": {
+      "title": "Tus partidas",
+      "record": "{win} G · {draw} T · {loss} P",
+      "empty": "Todavía no terminaste ninguna partida. Las que juegues contra un coach quedan acá para revisarlas.",
+      "meta": "vs {name} (~{elo}) · {how} · {when}",
+      "training": "entrenamiento",
+      "white": "blancas",
+      "black": "negras",
+      "review": "Revisar la partida contra {name}",
+      "reviewShort": "Revisar"
+    }
+  },
+  "play": {
+    "mode": {
+      "partida": "Partida",
+      "entrenamiento": "Entrenamiento"
+    },
+    "modeLabel": "Modo de juego",
+    "modeHint": {
+      "partida": "Sin ayudas ni deshacer, {hints} pistas, revisión al final. Suma a tu ELO y desbloquea rivales.",
+      "entrenamiento": "Flechas, pistas y deshacer sin límite. Ideal para practicar; no suma al ELO."
+    },
+    "colorLabel": "Color con el que jugás",
+    "color": {
+      "w": "Blancas",
+      "b": "Negras",
+      "random": "Al azar"
+    },
+    "coachUnavailable": "El coach no está disponible en este momento. Las jugadas de Stockfish siguen disponibles en \"Mejores jugadas\".",
+    "toggle": {
+      "default": "Ayudas visuales",
+      "on": "Activar {label}",
+      "off": "Desactivar {label}"
+    },
+    "vs": {
+      "title": "vs Computadora",
+      "toAnalysis": "Pasar a análisis libre",
+      "toComputer": "Jugar contra la computadora",
+      "rival": "Rival",
+      "locked": " · bloqueado",
+      "ratedOn": "Sin ayudas, {hints} pistas, revisión al final. Suma a tu ELO:",
+      "ratedOff": "Con flechas, pistas y deshacer libres. No suma al ELO.",
+      "youPlay": "Jugás con",
+      "clock": "Reloj",
+      "noClock": "Sin reloj",
+      "lockedHint": "Partida en curso: rival, modo, color y reloj quedan fijos hasta que termine.",
+      "lockHint": "Al hacer tu primera jugada, rival, modo, color y reloj quedan fijos.",
+      "thinking": "{name} está pensando…",
+      "elo": "ELO estimado: {rating} ({delta})",
+      "hint": "Pista",
+      "hintsLeft": {
+        "one": "Te queda {count} pista",
+        "other": "Te quedan {count} pistas"
+      },
+      "undo": "Deshacer",
+      "draw": "Tablas",
+      "resign": "Abandonar"
+    },
+    "export": {
+      "title": "Exportar partida",
+      "close": "Cerrar modal",
+      "empty": "(partida vacía)",
+      "copied": "¡Copiado!",
+      "copy": "Copiar",
+      "download": "Descargar .pgn",
+      "fen": "FEN actual",
+      "copyFen": "Copiar FEN",
+      "fileName": "partida"
+    },
+    "settings": {
+      "label": "Configuración del tablero",
+      "short": "Configuración",
+      "group": "Ayudas sobre el tablero",
+      "title": "Visualización",
+      "theme": "Colores del tablero y accesibilidad…",
+      "locked": "En modo Partida no hay flechas de ayuda. Usá una pista, o jugá en Entrenamiento.",
+      "own": "Mis mejores jugadas",
+      "threats": "Amenazas del rival"
+    },
+    "sound": {
+      "mute": "Silenciar el sonido de las piezas",
+      "unmute": "Activar el sonido de las piezas"
+    },
+    "coachPicker": {
+      "label": "Elegir entrenador — actual: {name}",
+      "menu": "Elegir entrenador",
+      "title": "Entrenador",
+      "note": "Personajes de IA, cada uno con su estilo de juego. Contra la computadora, la PC juega con el estilo del entrenador elegido."
+    },
+    "review": {
+      "error": "No pude armar el repaso de la partida.",
+      "offline": "No pude armar el repaso. Revisá la conexión con el servidor."
+    },
+    "over": {
+      "flagYou": "Se te acabó el tiempo",
+      "flagPc": "A la computadora se le acabó el tiempo",
+      "flagWin": "{who}. Ganan {side}.",
+      "flagDraw": "{who}, pero {side} no tienen material para dar mate: tablas.",
+      "mate": "¡Jaque mate! Ganaron {side}.",
+      "stalemate": "Tablas por ahogado.",
+      "draw": "¡Tablas!",
+      "resigned": "Abandonaste. Ganó {name}.",
+      "agreed": "Tablas por acuerdo: {name} aceptó."
+    },
+    "analysisError": "No se pudo analizar la posición. Revisá la conexión con el servidor.",
+    "confirm": {
+      "toAnalysis": "Si pasás a análisis libre, esta partida deja de ser puntuable (no suma al ELO). ¿Seguro?",
+      "resign": "¿Abandonar la partida? Cuenta como derrota.",
+      "resignRated": "¿Abandonar la partida? Cuenta como derrota y baja tu ELO.",
+      "resignOngoing": "¿Abandonar la partida en curso? Cuenta como derrota."
+    },
+    "drawNote": {
+      "tooSoon": "Ya le ofreciste tablas hace poco a {name}. Probá de nuevo en unas jugadas.",
+      "keepPlaying": "{name} prefiere seguir jugando.",
+      "better": "{name} rechazó las tablas: cree que va mejor.",
+      "early": "{name} rechazó las tablas: todavía queda partida por jugar."
+    },
+    "panel": {
+      "reviewingClock": "Estoy repasando cómo usaste el reloj…",
+      "clockRunning": "Reloj en marcha ({tc}). Mientras jugás te doy consejos para manejar el tiempo; al terminar, repasamos la partida.",
+      "coachTip": "Consejo del entrenador",
+      "gameReview": "Repaso de la partida",
+      "quickTip": "Consejo rápido",
+      "yourClock": "Tu reloj",
+      "pcClock": "Reloj de la computadora",
+      "vsStart": "Partida contra {name}. Hacé tu jugada.",
+      "freeStart": "Mové una pieza para que el coach analice la posición.",
+      "silent": "Te miro en silencio. Hablamos en la revisión.",
+      "aboutMove": "Sobre tu jugada {san}: ",
+      "quiet": "Partida en curso: {name} mira en silencio. Al terminar, revisamos juntos cada jugada.",
+      "thinking": "El coach está pensando…",
+      "analyzing": "Analizando…",
+      "bestMoves": "Mejores jugadas",
+      "suggested": "Jugadas sugeridas",
+      "noData": "Sin datos todavía.",
+      "threats": "Amenazas del rival",
+      "label": "Panel del entrenador",
+      "reviewGame": "Revisar partida"
+    },
+    "tabs": {
+      "coach": "Coach",
+      "moves": "Jugadas",
+      "chat": "Chat"
+    },
+    "controls": {
+      "label": "Controles del tablero",
+      "prev": "Jugada anterior",
+      "next": "Jugada siguiente",
+      "move": "Jugada",
+      "start": "Inicio",
+      "review": "Revisar",
+      "reviewTitle": "Revisar la partida jugada por jugada",
+      "reviewDisabled": "Jugá algunas jugadas para poder revisar",
+      "export": "Exportar",
+      "exportTitle": "Exportar la partida (PGN o FEN)",
+      "reset": "Reiniciar",
+      "resetTitle": "Empezar una partida nueva"
+    },
+    "boardLabel": "Tablero de ajedrez",
+    "you": "Vos"
+  },
+  "nav": {
+    "label": "Secciones",
+    "home": "Inicio",
+    "play": "Jugar",
+    "study": "Aperturas",
+    "prophylaxis": "Profilaxis",
+    "puzzles": "Puzzles",
+    "online": "En línea",
+    "skip": "Saltar al contenido principal",
+    "goHome": "Ir al inicio"
+  },
+  "openings": {
+    "ideas": "Principios e ideas",
+    "mode": {
+      "label": "Modo",
+      "study": "Estudiar",
+      "practice": "Practicar",
+      "review": "Repasar",
+      "reviewHint": "Las jugadas que fallaste vuelven a aparecer, cada vez más espaciadas",
+      "due": {
+        "one": "{count} para repasar",
+        "other": "{count} para repasar"
+      }
+    },
+    "rivalPlays": "Qué juega el rival",
+    "rivalLine": "Variante del rival",
+    "mainLine": "Principal",
+    "random": "Al azar",
+    "board": "Tablero de la apertura",
+    "practiceControls": "Controles de la práctica",
+    "restartPractice": "Reiniciar la práctica",
+    "restart": "Reiniciar",
+    "score": "{mistakes} errores, {hints} pistas",
+    "varNav": "Navegar la variante",
+    "backToMain": "Volver a la línea principal",
+    "backToLine": "Volver a la línea",
+    "varPrev": "Jugada anterior de la variante",
+    "varNext": "Jugada siguiente de la variante",
+    "varStep": "Variante {cur} / {total}",
+    "nav": "Navegar la apertura",
+    "toStart": "Ir al inicio",
+    "toEnd": "Ir al final",
+    "hideNextArrow": "Ocultar la flecha de la próxima jugada",
+    "showNextArrow": "Mostrar la flecha de la próxima jugada",
+    "hideNext": "Ocultar próxima jugada",
+    "showNext": "Mostrar próxima jugada",
+    "pick": "Elegir apertura",
+    "withWhite": "Con blancas",
+    "withBlack": "Con negras",
+    "groupWhite": "Aperturas con blancas",
+    "groupBlack": "Aperturas con negras",
+    "vs": "vs {name}",
+    "mastered": "Jugadas dominadas en la práctica",
+    "panel": "Estudio de aperturas",
+    "done": "¡Completaste la línea!",
+    "perfect": "Perfecto: sin errores y sin pistas.",
+    "result": "Errores: {mistakes} · Pistas: {hints}. Repetila hasta hacerla sin ayuda.",
+    "repeat": "Repetir",
+    "backToStudy": "Volver a estudiar",
+    "wrong": "{san} no es la jugada de la línea. Probá otra vez.",
+    "yourTurn": "Tu turno: ¿qué jugarías?",
+    "hint0": "Pista: qué pieza mover",
+    "hint1": "Mostrar la jugada",
+    "hint2": "Jugada a la vista",
+    "askWrong": "Practicando esta apertura, acá jugué {san} y no es la jugada de la línea. ¿Por qué {san} no es lo mejor? No me digas cuál es la correcta: decime qué principio o idea estoy olvidando.",
+    "whyNot": "¿Por qué no {san}?",
+    "rivalToMove": "El rival está por jugar…",
+    "variation": "Variante",
+    "from": "desde {move}",
+    "fromStart": "desde el inicio",
+    "varNote": "La línea sigue con <b>{line}</b>; acá probás <b>{tried}</b>.",
+    "varMoves": "Jugadas de la variante",
+    "engineFor": "El motor sugiere para {side}",
+    "engineError": "No se pudo analizar la posición.",
+    "noMoves": "No hay jugadas: la partida terminó en esta posición.",
+    "playThis": "Jugar esta jugada",
+    "advantage": "Ventaja según el motor (1 = un peón)",
+    "askVarTried": "En vez de {line}, probé {tried}. ¿Qué cambia respecto de la línea y cómo conviene seguir con {side}?",
+    "askVar": "¿Cómo evaluás esta variante y cómo conviene seguir con {side}?",
+    "whatChanges": "¿Qué cambia con esta variante?",
+    "varHint": "Seguí moviendo piezas de cualquier color o tocá una sugerencia. ←/→ recorren la variante.",
+    "metaStudy": "La estudiás con <b>{side}</b>",
+    "metaPractice": "La practicás con <b>{side}</b>",
+    "metaAgainst": " · contra <b>{name}</b>",
+    "metaLine": " · variante <b>{name}</b>",
+    "deviation": "¡El rival se desvió! Juega la {name}. ¿Sabés cómo seguir?",
+    "yourMove": "tu jugada",
+    "rival": "el rival",
+    "startPos": "Posición inicial",
+    "advanceHint": "Avanzá con → o con los botones debajo del tablero.",
+    "otherMoveHint": "¿Y si se juega otra cosa? Mové cualquier pieza para abrir una variante: el motor te sugiere cómo seguir.",
+    "youStart": "Empezás vos: arrastrá la pieza que jugarías.",
+    "askWhy": "¿Por qué se juega {move} en esta posición?",
+    "askCoach": "Preguntarle al coach por esta jugada",
+    "lineEndLabel": "Cómo sigue la partida",
+    "lineEndTitle": "Terminó la teoría: empieza el medio juego",
+    "lineEndText": "Desde acá no hay más jugadas para memorizar: se juega con planes. Estos son los típicos de esta posición:",
+    "keepPlaying": "Mové cualquier pieza para seguir la partida: el motor te sugiere las mejores jugadas.",
+    "askLineEnd": "Terminó la línea de {name}. ¿Cómo sigo desde acá con {side}? ¿Cuál es el plan principal y qué jugada lo empieza?",
+    "howContinue": "¿Cómo sigo desde acá?",
+    "lineMoves": "Jugadas de la línea",
+    "chatEmpty": "Preguntale al coach sobre esta apertura: por qué se juega cada jugada, qué pasa si el rival se desvía, qué planes vienen después…",
+    "chatPlaceholder": "¿Por qué esta jugada? ¿Y si el rival juega…?"
+  },
+  "side": {
+    "lower": {
+      "w": "blancas",
+      "b": "negras"
+    },
+    "cap": {
+      "w": "Blancas",
+      "b": "Negras"
+    }
+  },
+  "openingReview": {
+    "doneTitle": "¡Tanda terminada!",
+    "firstTry": "{first} de {total} a la primera.",
+    "missedBack": "Las que fallaste vuelven a aparecer mañana.",
+    "spaced": "Las vas a volver a ver más adelante, cada vez más espaciadas.",
+    "another": "Otra tanda",
+    "emptyTitle": "No tenés jugadas para repasar",
+    "emptyText": "Cuando practicás una apertura y fallás una jugada (o pedís pista), queda guardada acá. Te la volvemos a preguntar hoy, mañana, en 3 días, en una semana… hasta que la sepas sin pensar.",
+    "next": "Próximo repaso: {date}.",
+    "thereItIs": "Ahí está. La vas a volver a ver.",
+    "firstGo": "¡A la primera!",
+    "nextBtn": "Siguiente",
+    "finish": "Terminar",
+    "question": "Jugás con {side}: ¿qué va acá?",
+    "askIdea": "Estoy repasando esta apertura y no me sale la jugada. Sin decirme cuál es, ¿qué idea o principio tengo que tener en cuenta acá?",
+    "askIdeaBtn": "Pedile una idea al coach",
+    "chatEmpty": "Si no te acordás por qué se juega, preguntale al coach.",
+    "chatPlaceholder": "¿Por qué esta jugada?",
+    "board": "Tablero del repaso",
+    "label": "Repaso",
+    "step": "Repaso {cur} / {total}",
+    "panel": "Repaso de aperturas"
+  },
+  "puzzles": {
+    "hintPiece": "Qué pieza mover",
+    "theme": {
+      "fork": "Ataque doble",
+      "pin": "Clavada",
+      "skewer": "Enfilada",
+      "discoveredAttack": "Ataque a la descubierta",
+      "doubleCheck": "Jaque doble",
+      "hangingPiece": "Pieza colgada",
+      "trappedPiece": "Pieza atrapada",
+      "deflection": "Desviación",
+      "attraction": "Atracción",
+      "clearance": "Despeje",
+      "interference": "Interferencia",
+      "intermezzo": "Jugada intermedia",
+      "sacrifice": "Sacrificio",
+      "xRayAttack": "Rayos X",
+      "capturingDefender": "Eliminar al defensor",
+      "backRankMate": "Mate del pasillo",
+      "smotheredMate": "Mate ahogado",
+      "mateIn1": "Mate en 1",
+      "mateIn2": "Mate en 2",
+      "mateIn3": "Mate en 3",
+      "mate": "Mate",
+      "promotion": "Coronación",
+      "advancedPawn": "Peón avanzado",
+      "quietMove": "Jugada tranquila",
+      "defensiveMove": "Jugada defensiva",
+      "exposedKing": "Rey expuesto",
+      "kingsideAttack": "Ataque al enroque",
+      "queensideAttack": "Ataque en el flanco de dama",
+      "zugzwang": "Zugzwang",
+      "endgame": "Final",
+      "opening": "Apertura",
+      "middlegame": "Medio juego"
+    },
+    "board": "Tablero del puzzle",
+    "rating": "Tu rating de puzzles: <b>{rating}</b>",
+    "about": "Sobre el puzzle",
+    "difficulty": "Dificultad ~{rating}",
+    "rules": "Resolverlo sin ayuda suma rating. Equivocarte, pedir pista o ver la solución cuenta como no resuelto.",
+    "attempts": {
+      "one": " Llevás {count} intentado.",
+      "other": " Llevás {count} intentados."
+    },
+    "creditBefore": "Puzzles de la base abierta de",
+    "solve": "Resolver el puzzle",
+    "watchRival": "Mirá la jugada del rival…",
+    "solved": "¡Resuelto!",
+    "solvedHelped": "Llegaste, con ayuda.",
+    "wasSolution": "Esta era la solución.",
+    "next": "Siguiente puzzle",
+    "askExplain": "¿Cuál es la idea de este puzzle? Explicame por qué funciona la solución.",
+    "explainBtn": "Que me lo explique el coach",
+    "watchSolution": "Mirá la solución…",
+    "wrong": "{san} no es. Probá otra vez.",
+    "goOn": "Bien. Seguí: ¿cómo continúa?",
+    "toMove": "Juegan {side}: encontrá la mejor jugada.",
+    "askIdea": "Sin decirme la solución, ¿qué tengo que mirar en esta posición?",
+    "reveal": "Ver la solución",
+    "chatAfter": "Preguntale al coach por qué funciona, qué pasaba con otra jugada o cómo reconocer el patrón.",
+    "chatBefore": "Si te trabás, pedile una idea al coach (no te va a decir la solución, pero cuenta como ayuda).",
+    "placeholderAfter": "¿Por qué funciona? ¿Y si el rival…?",
+    "placeholderBefore": "¿Qué tengo que mirar?"
+  },
+  "prophylaxis": {
+    "loss": {
+      "mate": "una partida perdida (hay mate)",
+      "pawns": {
+        "one": "{n} peón",
+        "other": "{n} peones"
+      }
+    },
+    "outcome": {
+      "mate": "y te da mate",
+      "gains": "y el rival gana {takes}{gives}",
+      "pawns": "{count} peones",
+      "forPiece": " a cambio de {piece}",
+      "forPawns": " a cambio de {count} peones",
+      "forPoints": " a cambio de {count} puntos de material"
+    },
+    "level": {
+      "1": "Primeros pasos",
+      "2": "Mirá sus capturas",
+      "3": "Jaques y dobles",
+      "4": "Respuestas tranquilas",
+      "5": "Sin ayuda",
+      "6": "Una sola salida",
+      "7": "Refutaciones largas",
+      "8": "Varias tentaciones",
+      "9": "Maestro"
+    },
+    "thisIs": "Esta es",
+    "exactly": "Exacto",
+    "theThreat": "la amenaza del rival",
+    "threatText": "Si le tocara, jugaría <b>{line}</b>. Ahora sí: tu jugada. Cuidado con las capturas y los jaques: antes de jugarlos, mirá qué te contesta.",
+    "pickMove": "Elegir mi jugada",
+    "notThreat": "{san} no es lo más peligroso. Buscá algo más fuerte.",
+    "step1": "Paso 1: ¿qué quiere el rival?",
+    "imagine": "Imaginá que le toca a {side}. Mové una pieza <b>{color}</b>: la jugada que más te molestaría.",
+    "pieceColor": {
+      "w": "blanca",
+      "b": "negra"
+    },
+    "showThreat": "Mostrame la amenaza",
+    "step2": "Paso 2: tu jugada",
+    "yourMove": "Juegan {side}: tu jugada",
+    "trapHint": "Antes de jugar <b>{trap}</b> (marcada en rojo), preguntate: ¿qué me contesta el rival?",
+    "arrowHint": "La flecha roja es lo que quiere jugar el rival. Tu jugada tiene que tenerlo en cuenta.",
+    "checkHint": "Antes de mover, revisá cada candidata: ¿qué contesta el rival? Desconfiá de lo que parece gratis.",
+    "blueHint": " La pieza que conviene mover está marcada en azul.",
+    "hintThreat": "Pista: ¿qué amenaza?",
+    "hintDanger": "Pista: ¿dónde está el peligro?",
+    "hintPiece": "Pista: qué pieza mover",
+    "noMoreHints": "Sin más pistas",
+    "wasTrap": "{san}? Era la trampa: el rival también juega.",
+    "rivalPlays": "{san}? El rival también juega.",
+    "notGrave": "{san} no pierde nada grave, pero hay algo mejor.",
+    "after": "Después de {san} viene <b>{reply}</b>: {line}",
+    "youLose": "Perdés {loss} respecto de la mejor jugada.",
+    "tryAgain": "Volver a intentar",
+    "askMissed": "Jugué {san} y el rival contestó {reply}. ¿Qué no vi? No me digas la jugada correcta.",
+    "whatMissed": "¿Qué no vi?",
+    "levelUp": "¡Nivel {level} superado! Se abrió el nivel {next}.",
+    "best": "¡La mejor jugada!",
+    "good": "Buena jugada: mantiene la posición.",
+    "clean": "Resuelto al primer intento y sin pistas.",
+    "solvedWith": {
+      "one": "Resuelto con {count} error{help}: volvé a intentarlo más adelante para que cuente como limpio.",
+      "other": "Resuelto con {count} errores{help}: volvé a intentarlo más adelante para que cuente como limpio."
+    },
+    "andHelp": " y ayuda",
+    "alsoWorked": " También servían: {moves}.",
+    "temptation": "La tentación era <b>{san}</b>: {line}",
+    "goLevel": "Ir al nivel {level}",
+    "nextExercise": "Siguiente ejercicio",
+    "showTrap": "Ver la trampa en el tablero",
+    "levels": "Niveles",
+    "levelLabel": "Nivel",
+    "unlocksAfter": "Se abre al superar el nivel {level}",
+    "levelMeta": "<b>Nivel {level}: {name}.</b> Para superarlo, resolvé {need} de {total} ejercicios al primer intento y sin pistas ({clean} hasta ahora).",
+    "unguided": " Desde este nivel no se pide la amenaza: tenés que verla solo.",
+    "dots": "Ejercicios del nivel",
+    "dot": "Ejercicio {n}",
+    "dotClean": "Ejercicio {n}, resuelto limpio",
+    "dotHelped": "Ejercicio {n}, resuelto con ayuda",
+    "board": "Tablero del ejercicio",
+    "exercise": "Ejercicio",
+    "restart": "Reiniciar el ejercicio",
+    "step": "Nivel {level} · {n}/{total}",
+    "pickLevel": "Elegir nivel",
+    "panel": "Ejercicio de profilaxis",
+    "title": "El rival también juega",
+    "intro1": "La profilaxis es pensar en el plan del rival antes que en el propio. En cada posición hay una jugada que tienta (una captura, un jaque) y que pierde por una respuesta que no se ve a primera vista.",
+    "intro2": "Antes de mover: 1) ¿qué quiere jugar el rival? 2) Para cada candidata, ¿qué me contesta? 3) Elegí la que no le deja nada. Tolerancia de este nivel: hasta {loss} peor que la mejor.",
+    "intro3": "Las jugadas se corrigen con la evaluación de Stockfish de todas las jugadas posibles.",
+    "chatEmpty": "Preguntale al coach qué quiere el rival en esta posición o por qué una jugada no sirve. No te va a decir la solución.",
+    "chatPlaceholder": "¿Qué amenaza el rival? ¿Por qué no puedo comer?"
+  },
+  "online": {
+    "result": {
+      "won": "¡Ganaste!",
+      "lost": "Perdiste.",
+      "sideWins": "Ganan las {side}.",
+      "mate": "{head} Jaque mate.",
+      "timeout": "{head} {loser} se quedó sin tiempo.",
+      "abandon": "{head} {loser} se desconectó y no volvió a tiempo.",
+      "resign": "{head} {loser} abandonó."
+    },
+    "draw": {
+      "stalemate": "Tablas por ahogado.",
+      "repetition": "Tablas por triple repetición.",
+      "insufficient": "Tablas por material insuficiente.",
+      "fifty-moves": "Tablas por la regla de las 50 jugadas.",
+      "agreement": "Tablas de común acuerdo.",
+      "timeout": "Tablas por tiempo: al rival no le alcanzaba el material para dar mate.",
+      "other": "Tablas."
+    },
+    "defaultName": "Jugador",
+    "createError": "No se pudo crear la partida.",
+    "offline": "No hay conexión con el servidor. Revisá que el backend esté corriendo.",
+    "joinLabel": "Entrar a la partida",
+    "newLabel": "Nueva partida en línea",
+    "invited": "Te invitaron a una partida",
+    "playFriend": "Jugar con un amigo",
+    "nameHint": "Poné tu nombre para que tu rival sepa quién sos.",
+    "createHint": "Creá una partida y pasale el link a tu amigo: al abrirlo, juega con el otro color.",
+    "yourName": "Tu nombre",
+    "graceHint": "Si alguien se desconecta en plena partida, tiene un minuto para volver; si no, pierde.",
+    "create": "Crear partida",
+    "notFound": "La partida no existe.",
+    "yourClock": "Tu reloj",
+    "rivalClock": "Reloj del rival",
+    "yourRival": "Tu rival",
+    "back": "{name} volvió a conectarse.",
+    "gone": "{name} se desconectó. Tiene un minuto para volver.",
+    "reconnecting": "Se cortó la conexión. Reconectando…",
+    "recovered": "Conexión recuperada.",
+    "offersDraw": "{name} te ofrece tablas.",
+    "shareText": "¿Jugamos una partida?",
+    "copyFailed": "No pude copiar el link: seleccionalo y copialo a mano.",
+    "notFoundLabel": "Partida no encontrada",
+    "notFoundText": "Las partidas se guardan mientras el servidor está prendido. Si se reinició, creá una nueva.",
+    "createAnother": "Crear otra partida",
+    "status": {
+      "connecting": "Conectando…",
+      "watching": "Estás mirando la partida. Juegan las {side}.",
+      "waiting": "Esperando a tu rival. Pasale el link.",
+      "sending": "Enviando jugada…",
+      "check": "¡Jaque! Te toca.",
+      "yourTurn": "Te toca.",
+      "theirTurn": "Le toca a {name}."
+    },
+    "invite": {
+      "title": "Invitá a tu amigo",
+      "text": "Pasale este link: al abrirlo, juega con el otro color.",
+      "link": "Link de la partida",
+      "copy": "Copiar link",
+      "share": "Compartir",
+      "copiedSr": "Link copiado",
+      "label": "Invitar",
+      "more": "Mandale este link a tu amigo. Si ya hay dos jugadores, el que entre mira la partida.",
+      "copied": "Copiado"
+    },
+    "board": "Tablero de la partida en línea",
+    "actions": "Acciones de la partida",
+    "resignQ": "¿Abandonar?",
+    "resignYes": "Sí, abandono",
+    "no": "No",
+    "resign": "Abandonar",
+    "offerDraw": "Ofrecer tablas",
+    "leave": "Salir de la partida",
+    "leaveShort": "Salir",
+    "panel": "Partida en línea",
+    "connServer": "Conectando con el servidor…",
+    "clock": "Reloj {tc}",
+    "clockStarts": ": empieza a correr después de la primera jugada de cada uno.",
+    "grace": {
+      "one": "{name} se desconectó. Si no vuelve en {count} s, ganás la partida.",
+      "other": "{name} se desconectó. Si no vuelve en {count} s, ganás la partida."
+    },
+    "waitingName": "esperando…",
+    "you": " (vos)",
+    "connected": "Conectado",
+    "disconnected": "Desconectado",
+    "accept": "Aceptar",
+    "decline": "Rechazar",
+    "offered": "Ofreciste tablas. Esperando respuesta…",
+    "wantsRematch": "{name} quiere la revancha.",
+    "waitingRival": "Esperando a tu rival…",
+    "acceptRematch": "Aceptar revancha",
+    "rematch": "Revancha",
+    "newGame": "Nueva partida",
+    "moves": "Jugadas",
+    "movesCount": "Jugadas ({count})",
+    "movesLabel": "Jugadas de la partida",
+    "noMoves": "Todavía no hay jugadas.",
+    "chatTitle": "Chat de la partida",
+    "chatInput": "Mensaje para tu rival",
+    "chatEmpty": "Saludá a tu rival 👋",
+    "chatPlaceholder": "Escribí un mensaje…"
+  }
+}

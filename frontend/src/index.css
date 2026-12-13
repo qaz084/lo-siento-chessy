@@ -2288,3 +2288,18 @@ kbd {
     font-size: clamp(12px, var(--fs-xs), 13px); letter-spacing: -.02em;
   }
 }
+
+/* ─── Selector de idioma del header ───────────────────────────────────────── */
+.lang-select { display: inline-flex; align-items: center; gap: .25rem; color: var(--text-2); }
+.lang-select__label { display: inline-grid; place-items: center; }
+.lang-select__field {
+  height: 32px; max-width: 7.5rem; padding: 0 .4rem;
+  background: var(--bg-2); color: var(--text-0);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  font-size: var(--fs-sm); cursor: pointer;
+}
+.lang-select__field:focus-visible { box-shadow: var(--shadow-focus); }
+@media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
+  .lang-select__label { display: none; }
+  .lang-select__field { max-width: 4.6rem; padding: 0 .2rem; }
+}

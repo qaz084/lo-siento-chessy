@@ -3,6 +3,7 @@
 // lleva el tablero a esa posición; la actual queda resaltada.
 import React, { memo, useEffect, useRef } from 'react';
 import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, ListOrdered } from 'lucide-react';
+import { useT } from './i18n';
 
 // Figura de la pieza en lugar de la letra (♘f3 en vez de Nf3)
 const FIGURINE: Record<string, [string, string]> = {
@@ -30,6 +31,7 @@ interface MoveListProps {
 }
 
 const MoveList: React.FC<MoveListProps> = ({ sans, current, onSelect, disabled }) => {
+  const { t } = useT();
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // Mantener visible la jugada actual (solo scrollea la lista, no la página)
@@ -59,16 +61,16 @@ const MoveList: React.FC<MoveListProps> = ({ sans, current, onSelect, disabled }
   ) : <span />;
 
   return (
-    <section className="move-list" aria-label="Jugadas de la partida">
+    <section className="move-list" aria-label={t('moves.label')}>
       <header className="move-list__header">
         <ListOrdered size={14} aria-hidden="true" />
-        <span>Jugadas</span>
-        <span className="move-list__hint" title="Usá las flechas del teclado para moverte">← →</span>
+        <span>{t('moves.title')}</span>
+        <span className="move-list__hint" title={t('moves.hint')}>← →</span>
       </header>
 
       <div ref={bodyRef} className="move-list__body">
         {rows.length === 0
-          ? <p className="move-list__empty">Todavía no hay jugadas.</p>
+          ? <p className="move-list__empty">{t('moves.empty')}</p>
           : (
             <ol className="move-list__rows">
               {rows.map((r, i) => (
@@ -84,19 +86,19 @@ const MoveList: React.FC<MoveListProps> = ({ sans, current, onSelect, disabled }
 
       <nav className="move-list__nav" aria-label="Navegar jugadas">
         <button type="button" className="btn-icon" onClick={() => onSelect(0)}
-          disabled={disabled || current === 0} aria-label="Ir al inicio" title="Inicio (Home)">
+          disabled={disabled || current === 0} aria-label={t('moves.first')} title={t('moves.firstTitle')}>
           <ChevronFirst size={18} aria-hidden="true" />
         </button>
         <button type="button" className="btn-icon" onClick={() => onSelect(current - 1)}
-          disabled={disabled || current === 0} aria-label="Jugada anterior" title="Anterior (←)">
+          disabled={disabled || current === 0} aria-label={t('moves.prev')} title={t('moves.prevTitle')}>
           <ChevronLeft size={18} aria-hidden="true" />
         </button>
         <button type="button" className="btn-icon" onClick={() => onSelect(current + 1)}
-          disabled={disabled || current === last} aria-label="Jugada siguiente" title="Siguiente (→)">
+          disabled={disabled || current === last} aria-label={t('moves.next')} title={t('moves.nextTitle')}>
           <ChevronRight size={18} aria-hidden="true" />
         </button>
         <button type="button" className="btn-icon" onClick={() => onSelect(last)}
-          disabled={disabled || current === last} aria-label="Ir a la última jugada" title="Última (End)">
+          disabled={disabled || current === last} aria-label={t('moves.last')} title={t('moves.lastTitle')}>
           <ChevronLast size={18} aria-hidden="true" />
         </button>
       </nav>

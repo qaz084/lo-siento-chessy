@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useId } from 'react';
 import { ChevronDown, Loader2, Send, X } from 'lucide-react';
 import type { ChatMessage } from './api';
 import { announcements } from './announce';
+import { useT } from './i18n';
 
 // ─── Announcer ────────────────────────────────────────────────────────────────
 // Las dos regiones aria-live de la app (montado una sola vez, en App). Los
@@ -29,7 +30,9 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select
 export const Modal: React.FC<{
   title: string; onClose: () => void; children: React.ReactNode;
   className?: string; closeLabel?: string;
-}> = ({ title, onClose, children, className, closeLabel = 'Cerrar' }) => {
+}> = ({ title, onClose, children, className, closeLabel: closeLabelProp }) => {
+  const { t } = useT();
+  const closeLabel = closeLabelProp ?? t('common.close');
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
@@ -102,10 +105,13 @@ export const ChatPanel: React.FC<{
   title?: string; inputLabel?: string; maxLength?: number;
 }> = ({
   log, value, onChange, onSend, loading,
-  emptyText = 'Hacé una pregunta sobre la posición o las sugerencias del coach.',
-  placeholder = '¿Por qué esa jugada? ¿Qué hago si…?',
-  title = 'Chat con el coach', inputLabel = 'Pregunta al entrenador', maxLength = 500,
+  emptyText, placeholder, title, inputLabel, maxLength = 500,
 }) => {
+  const { t } = useT();
+  emptyText ??= t('chat.empty');
+  placeholder ??= t('chat.placeholder');
+  title ??= t('chat.title');
+  inputLabel ??= t('chat.inputLabel');
   const logRef    = useRef<HTMLDivElement>(null);
   const regionId  = useId();
   const inputId   = useId();
@@ -138,10 +144,15 @@ export const ChatPanel: React.FC<{
           placeholder={placeholder} disabled={loading}
           autoComplete="off" spellCheck={false} maxLength={maxLength}
           className="chat-panel__input" />
-        <button onClick={onSend} disabled={loading || !value.trim()} className="chat-panel__send" aria-label="Enviar">
+        <button onClick={onSend} disabled={loading || !value.trim()} className="chat-panel__send" aria-label={t('common.send')}>
           {loading ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <Send size={16} aria-hidden="true" />}
         </button>
       </div>
     </section>
   );
 };
+
+/** Texto traducido con negritas marcadas como <b>…</b> (sin HTML: se arma con nodos de React). */
+export const RichText: React.FC<{ text: string }> = ({ text }) => (
+  <>{text.split(/<b>(.*?)<\/b>/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))}</>
+);

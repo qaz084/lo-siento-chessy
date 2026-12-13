@@ -116,3 +116,15 @@ test('La Tormenta premia la ruptura de peón; La Boa castiga crear debilidades',
   const fen2 = after('d4', 'Nf6', 'c4', 'e6', 'Nc3', 'Bb4', 'a3', 'Bxc3+');
   assert.ok(styleBias('boa', fen2, 'b2c3') < styleBias('tormenta', fen2, 'b2c3'));
 });
+
+test('languageInstruction pide el idioma y los nombres de los bandos de cada idioma', async () => {
+  const { languageInstruction, localizeSides } = await import('../src/coachStyle.js');
+  assert.match(languageInstruction('es'), /español/);
+  assert.match(languageInstruction('en'), /INGLÉS/);
+  assert.match(languageInstruction('en'), /"White"/);
+  assert.match(languageInstruction('pt'), /PORTUGUÉS/);
+  assert.match(languageInstruction('pt'), /bispo/);
+  assert.equal(localizeSides('White is better', 'es'), 'Blancas is better');
+  assert.equal(localizeSides('Black to move', 'pt'), 'Pretas to move');
+  assert.equal(localizeSides('White is better', 'en'), 'White is better');
+});

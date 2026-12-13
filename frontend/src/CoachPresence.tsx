@@ -7,6 +7,7 @@ import React, { useEffect, useRef } from 'react';
 import { CLASS_INFO } from './review';
 import { useAnnounce } from './announce';
 import { useAnnounceDetail } from './a11yPrefs';
+import { useT } from './i18n';
 import type { CoachInfo } from './coaches';
 import type { CoachMood, LiveClass } from './coachReactions';
 
@@ -27,10 +28,8 @@ export interface CoachPresenceProps {
   announcePrefix?: string;
 }
 
-const MOOD_LABEL: Record<CoachMood, string> = {
-  neutral: 'atento', contento: 'contento', sorprendido: 'sorprendido',
-  preocupado: 'preocupado', horrorizado: 'horrorizado',
-};
+/** Ánimo en palabras para lectores de pantalla: coach.mood.* (atento, contento…). */
+const moodLabel = (t: (k: string) => string, mood: CoachMood) => t(`coach.mood.${mood}`);
 
 const CoachPresence: React.FC<CoachPresenceProps> = ({
   coach, mood, cls, text, reactionKey, hasFullText, onShowFull, busy, announcePrefix = '',
@@ -38,6 +37,7 @@ const CoachPresence: React.FC<CoachPresenceProps> = ({
   // La reacción se anuncia por el Announcer (después de la jugada, nunca
   // junto con ella) y solo con el detalle "Completo". Sin aria-live propio:
   // así no se lee dos veces.
+  const { t } = useT();
   const say = useAnnounce();
   const [detail] = useAnnounceDetail();
   const lastKey = useRef(reactionKey);
@@ -51,7 +51,7 @@ const CoachPresence: React.FC<CoachPresenceProps> = ({
   const motion = mood === 'preocupado' || mood === 'horrorizado' ? 'shake'
     : mood === 'contento' || mood === 'sorprendido' ? 'bounce' : null;
   return (
-    <section className={`coach-presence coach-presence--${mood}`} aria-label={`Tu coach, ${coach.label}`}
+    <section className={`coach-presence coach-presence--${mood}`} aria-label={t('coach.presence.label', { name: coach.label })}
       style={info ? { '--coach-ring': info.color } as React.CSSProperties : undefined}>
       <div key={reactionKey} className={`coach-presence__avatar${motion ? ` coach-presence__avatar--${motion}` : ''}`}>
         <img src={coach.avatar} alt="" aria-hidden="true" width={60} height={60} />
@@ -64,14 +64,14 @@ const CoachPresence: React.FC<CoachPresenceProps> = ({
       <div className="coach-presence__bubble">
         <p className="coach-presence__name">
           {coach.label}
-          <span className="sr-only"> ({MOOD_LABEL[mood]})</span>
+          <span className="sr-only"> ({moodLabel(t, mood)})</span>
           {info && <span className="coach-presence__class" style={{ color: info.color }}>{info.name}</span>}
         </p>
         {/* Se anuncia por el Announcer: "El Estratega (Error grave): ¡Uy! Eso regala la dama" */}
         <p className="coach-presence__text">{text}</p>
         {(hasFullText || busy) && onShowFull && (
           <button type="button" className="coach-presence__more" onClick={onShowFull} disabled={!hasFullText}>
-            {busy && !hasFullText ? 'Escribiendo la explicación…' : 'Ver explicación completa'}
+            {busy && !hasFullText ? t('coach.presence.writing') : t('coach.presence.more')}
           </button>
         )}
       </div>
