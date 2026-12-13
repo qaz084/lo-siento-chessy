@@ -14,6 +14,7 @@ import { Collapsible, ChatPanel } from './ui';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import { roomFromUrl } from './onlineUrl';
 import { useSoundEnabled } from './sounds';
+import { BOARD_THEMES, useBoardTheme } from './boardThemes';
 import MoveList from './MoveList';
 import { TWO_COLUMNS_QUERY, WIDE_QUERY, useMediaQuery } from './layout';
 import ChessClock from './ChessClock';
@@ -443,6 +444,7 @@ const BoardSettings: React.FC<{
       {open && (
         <div className="board-settings__menu" role="group" aria-label="Ayudas sobre el tablero">
           <p className="header-settings__section-label board-settings__title">Visualización</p>
+          <BoardThemePicker />
           {locked ? (
             <p className="board-settings__locked">En modo Partida no hay flechas de ayuda. Usá una pista, o jugá en Entrenamiento.</p>
           ) : (<>
@@ -452,6 +454,29 @@ const BoardSettings: React.FC<{
         </div>
       )}
     </div>
+  );
+};
+
+// ─── COMPONENTE: BoardThemePicker (colores del tablero) ─────────────────────
+const BoardThemePicker: React.FC = () => {
+  const [theme, setTheme] = useBoardTheme();
+  return (
+    <fieldset className="theme-picker">
+      <legend className="theme-picker__legend">Tablero</legend>
+      <div className="theme-picker__grid">
+        {BOARD_THEMES.map(t => (
+          <label key={t.id} className={`theme-picker__option${t.id === theme.id ? ' theme-picker__option--active' : ''}`}>
+            <input type="radio" name="board-theme" className="sr-only" value={t.id}
+              checked={t.id === theme.id} onChange={() => setTheme(t.id)} />
+            <span className="theme-picker__swatch" aria-hidden="true">
+              <span style={{ background: t.light }} /><span style={{ background: t.dark }} />
+              <span style={{ background: t.dark }} /><span style={{ background: t.light }} />
+            </span>
+            <span className="theme-picker__name">{t.name}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 };
 

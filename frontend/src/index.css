@@ -30,6 +30,7 @@
 
   /* Coach pegado al tablero */
   --presence-avatar: 60px;
+  --theme-swatch:    16px;
   --presence-ring:   3px;
   --presence-anim:   300ms;
   --mood-neutral:    var(--border);
@@ -1833,3 +1834,21 @@ p, label, .chat-bubble__text, .panel-body {
 .puzzle-delta { display: inline-flex; align-items: center; gap: .2rem; margin-left: .5rem; font-size: .8rem; font-weight: 600; }
 .puzzle-delta--up { color: #4ade80; }
 .puzzle-delta--down { color: var(--danger); }
+
+/* ─── TEMAS DEL TABLERO (en la tuerca) ────────────────────────────────────── */
+.theme-picker { border: 0; padding: 0; margin: 0; min-width: 0; }
+.theme-picker__legend { font-size: .75rem; color: var(--text-2); padding: 0 .1rem .35rem; }
+.theme-picker__grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; }
+.theme-picker__option {
+  display: flex; flex-direction: column; align-items: center; gap: .25rem;
+  padding: .35rem .25rem; border-radius: var(--radius-sm); cursor: pointer;
+  border: 1px solid transparent; color: var(--text-1);
+}
+.theme-picker__option:hover { background: var(--bg-3); }
+.theme-picker__option--active { border-color: var(--gold); color: var(--text-0); }
+.theme-picker__option:has(input:focus-visible) { box-shadow: var(--shadow-focus); }
+.theme-picker__swatch {
+  display: grid; grid-template-columns: repeat(2, var(--theme-swatch)); grid-template-rows: repeat(2, var(--theme-swatch));
+  border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px var(--border);
+}
+.theme-picker__name { font-size: .75rem; text-align: center; line-height: 1.2; }

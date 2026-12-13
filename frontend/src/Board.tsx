@@ -19,6 +19,7 @@ import { Chess, type Square, type PieceSymbol } from 'chess.js';
 import type { Color } from './api';
 import CapturedRow from './CapturedPieces';
 import { playMoveSound, soundForTransition } from './sounds';
+import { useBoardTheme, type BoardTheme } from './boardThemes';
 
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
 export type BoardArrow = [Square, Square, string?];
@@ -44,17 +45,22 @@ export interface BoardProps {
   showCaptures?: boolean;
   /** Color que puede dejar un premove mientras juega el rival (null = sin premoves). */
   premoveColor?: Color | null;
+  /** Tema fijo (p.ej. una vista previa). Sin esto, el tema elegido por el usuario. */
+  theme?: BoardTheme;
 }
 
-const DARK_SQUARE  = { backgroundColor: '#334155' };
-const LIGHT_SQUARE = { backgroundColor: '#94a3b8' };
 const BOARD_STYLE  = { borderRadius: '8px' };
 
-const LAST_MOVE_STYLE: React.CSSProperties = { background: 'rgba(201, 168, 76, 0.34)' };
-const SELECTED_STYLE: React.CSSProperties  = { background: 'rgba(201, 168, 76, 0.55)' };
-const CHECK_STYLE: React.CSSProperties     = {
-  background: 'radial-gradient(circle, rgba(239, 68, 68, 0.9) 0%, rgba(239, 68, 68, 0.45) 45%, transparent 75%)',
-};
+/** Estilos de casillas que dependen del tema. */
+function themeStyles(t: BoardTheme) {
+  return {
+    dark: { backgroundColor: t.dark } as Record<string, string>,
+    light: { backgroundColor: t.light } as Record<string, string>,
+    lastMove: { background: t.lastMove } as React.CSSProperties,
+    selected: { background: t.selected } as React.CSSProperties,
+    check: { background: `radial-gradient(circle, ${t.check} 0%, ${t.check} 30%, transparent 75%)` } as React.CSSProperties,
+  };
+}
 const MOVE_DOT_STYLE: React.CSSProperties = {
   background: 'radial-gradient(circle, rgba(15, 23, 42, 0.45) 22%, transparent 24%)',
 };
@@ -139,8 +145,10 @@ function premoveTargets(game: Chess, from: Square): Square[] {
 
 const Board: React.FC<BoardProps> = ({
   fen, orientation, movable, onMove, arrows, squareStyles, lastMove,
-  animationDuration = 200, dimmed = false, showCaptures = true, premoveColor = null,
+  animationDuration = 200, dimmed = false, showCaptures = true, premoveColor = null, theme,
 }) => {
+  const [userTheme] = useBoardTheme();
+  const ts = useMemo(() => themeStyles(theme ?? userTheme), [theme, userTheme]);
   const game = useMemo(() => new Chess(fen), [fen]);
   const turn = game.turn();
   const pickerRef = useRef<HTMLDivElement>(null);
@@ -344,15 +352,15 @@ const Board: React.FC<BoardProps> = ({
   const mergedStyles = useMemo(() => {
     const s: Record<string, React.CSSProperties> = {};
     const lm = pending ? pending : lastMove;
-    if (lm) { s[lm.from] = LAST_MOVE_STYLE; s[lm.to] = LAST_MOVE_STYLE; }
-    if (checkSquare) s[checkSquare] = CHECK_STYLE;
+    if (lm) { s[lm.from] = ts.lastMove; s[lm.to] = ts.lastMove; }
+    if (checkSquare) s[checkSquare] = ts.check;
     if (premove) { s[premove.from] = PREMOVE_STYLE; s[premove.to] = PREMOVE_STYLE; }
     if (selected) {
-      s[selected] = SELECTED_STYLE;
+      s[selected] = ts.selected;
       for (const m of legalTargets) s[m.to] = m.captured ? CAPTURE_RING_STYLE : MOVE_DOT_STYLE;
     }
     return squareStyles ? { ...s, ...squareStyles } : s;
-  }, [pending, lastMove, checkSquare, selected, legalTargets, squareStyles, premove]);
+  }, [pending, lastMove, checkSquare, selected, legalTargets, squareStyles, premove, ts]);
 
   // Click derecho = soltar la pieza elegida, como en lichess y chess.com.
   // Se hace al apretar (no al soltar) para que funcione también al arrastrar
@@ -385,8 +393,8 @@ const Board: React.FC<BoardProps> = ({
         arePiecesDraggable={!!onMove && ((!dimmed && movable !== null) || !!premoveColor)}
         customArrows={uniqueArrows}
         customSquareStyles={mergedStyles}
-        customDarkSquareStyle={DARK_SQUARE}
-        customLightSquareStyle={LIGHT_SQUARE}
+        customDarkSquareStyle={ts.dark}
+        customLightSquareStyle={ts.light}
         customBoardStyle={BOARD_STYLE}
         animationDuration={animationDuration}
         arePremovesAllowed={false}
