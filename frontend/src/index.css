@@ -901,6 +901,25 @@ p, label, .chat-bubble__text, .panel-body {
   display: flex; flex-direction: column; gap: .4rem;
 }
 .move-explainer--mine { border-left-color: var(--gold); }
+
+/* Fin de la línea: planes del medio juego */
+.line-end {
+  margin: 0 1rem .875rem; padding: .75rem .875rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-1); border: 1px solid var(--border); border-left: 3px solid var(--gold);
+  display: flex; flex-direction: column; gap: .45rem;
+}
+.line-end__title { font-size: .85rem; font-weight: 600; color: var(--gold); display: flex; align-items: center; gap: .4rem; }
+.line-end__text { font-size: .8rem; color: var(--text-1); line-height: 1.5; }
+.line-end__plans {
+  list-style: none; display: flex; flex-direction: column; gap: .4rem;
+  font-size: .82rem; line-height: 1.5; color: var(--text-0);
+}
+.line-end__plans li { position: relative; padding-left: 1rem; }
+.line-end__plans li::before {
+  content: '♟'; position: absolute; left: 0; top: .05rem;
+  font-size: .7rem; color: var(--gold-dim);
+}
 .move-explainer__label {
   font-size: .95rem; font-weight: 700; color: var(--text-0);
   font-variant-numeric: tabular-nums;

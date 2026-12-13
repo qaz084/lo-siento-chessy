@@ -13,7 +13,7 @@ import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
   Eye, EyeOff, HelpCircle, AlertTriangle, RotateCcw, Lightbulb,
-  BookOpen, Dumbbell, Check, X, Trophy, GitBranch, CornerUpLeft, Cpu, Loader2,
+  BookOpen, Dumbbell, Check, X, Trophy, GitBranch, CornerUpLeft, Cpu, Loader2, Flag,
 } from 'lucide-react';
 import { OPENINGS, type Opening } from './openings';
 import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
@@ -145,6 +145,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const myTurn     = practicing && next !== null && next.color === opening.side;
   const rivalTurn  = practicing && next !== null && next.color !== opening.side;
   const finished   = practicing && step === steps.length && steps.length > 0;
+  const atLineEnd  = !inVar && step === steps.length && steps.length > 0;
 
   /** Vuelve al inicio de la línea y borra el progreso de la práctica. */
   const restart = useCallback(() => {
@@ -643,7 +644,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             {!current && !practicing && (
               <p className="move-explainer__hint">Avanzá con → o con los botones debajo del tablero.</p>
             )}
-            {!practicing && !inVar && (
+            {!practicing && !inVar && !atLineEnd && (
               <p className="move-explainer__hint">
                 <GitBranch size={12} aria-hidden="true" /> ¿Y si se juega otra cosa? Mové cualquier pieza para abrir una variante: el motor te sugiere cómo seguir.
               </p>
@@ -658,6 +659,30 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
               </button>
             )}
           </div>
+
+          {/* Fin de la línea: termina la teoría y empieza el medio juego */}
+          {atLineEnd && (
+            <section className="line-end" aria-label="Cómo sigue la partida">
+              <p className="line-end__title"><Flag size={14} aria-hidden="true" /> Terminó la teoría: empieza el medio juego</p>
+              <p className="line-end__text">
+                Desde acá no hay más jugadas para memorizar: se juega con planes. Estos son los típicos de esta posición:
+              </p>
+              <ul className="line-end__plans">
+                {opening.plans.map((plan, i) => <li key={i}>{plan}</li>)}
+              </ul>
+              {!practicing && (
+                <>
+                  <p className="move-explainer__hint">
+                    <GitBranch size={12} aria-hidden="true" /> Mové cualquier pieza para seguir la partida: el motor te sugiere las mejores jugadas.
+                  </p>
+                  <button className="btn-secondary move-explainer__ask" disabled={loadingChat}
+                    onClick={() => ask(`Terminó la línea de ${opening.name}. ¿Cómo sigo desde acá con ${sideName}? ¿Cuál es el plan principal y qué jugada lo empieza?`)}>
+                    <HelpCircle size={13} aria-hidden="true" /> ¿Cómo sigo desde acá?
+                  </button>
+                </>
+              )}
+            </section>
+          )}
 
           {/* Lista de jugadas en columnas (en práctica, solo las ya jugadas) */}
           {pairs.length > 0 && (

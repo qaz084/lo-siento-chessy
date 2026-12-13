@@ -23,6 +23,8 @@ export interface Opening {
   against?: string;
   summary: string;
   ideas: string[];
+  /** Planes del medio juego, para cuando termina la línea (desde tu bando). */
+  plans: string[];
   moves: OpeningMove[];
 }
 
@@ -43,6 +45,13 @@ export const OPENINGS: Opening[] = [
       'Maniobra típica: el caballo de b1 viaja d2–f1–g3 para sumarse al flanco de rey.',
       'En el flanco de dama, a4 y b4 ganan espacio y molestan al alfil negro.',
     ],
+    plans: [
+      'Completá la maniobra del caballo: Nf1 y después Ng3 (o Ne3). Desde g3 vigila f5 y se suma al flanco de rey.',
+      'h3 le quita la casilla g4 al alfil y al caballo negro, y te deja maniobrar sin apuro.',
+      'Cuando tengas las piezas listas, la ruptura d3–d4 abre el centro con tus piezas mejor ubicadas.',
+      'Si negras juegan ...Be6 para cambiar tu alfil de b3, decidí entre cambiarlo o retirarlo a c2 para conservarlo.',
+      'En el flanco de dama, a4 gana espacio y frena ...b5 (si negras lo juegan igual, axb5 abre la columna a para tu torre).',
+    ],
     moves: [
       { san: 'e4', explanation: 'Ocupás el centro con un peón y abrís diagonales para la dama y el alfil de f1.' },
       { san: 'e5', explanation: 'El rival responde simétrico: disputa el centro y libera sus propias piezas.' },
@@ -58,7 +67,7 @@ export const OPENINGS: Opening[] = [
       { san: 'O-O', explanation: 'Negras también ponen el rey a salvo.' },
       { san: 'Re1', explanation: 'La torre refuerza e4 y libera f1 para la maniobra del caballo d2–f1–g3.' },
       { san: 'a6', explanation: 'Negras preparan un refugio para el alfil en a7 (por si jugás d4 o b4) y controlan b5.' },
-      { san: 'Bb3', explanation: 'Retirás el alfil antes de que ...b5 o ...Na5 lo molesten, sin dejar de apuntar a f7.' },
+      { san: 'Bb3', explanation: 'Retirás el alfil antes de que ...b5 lo eche ganando un tiempo, y sigue apuntando a f7. Si después negras juegan ...Na5, tiene la retirada a c2.' },
       { san: 'Ba7', explanation: 'Misma idea del lado negro: el alfil se aleja de un futuro d4 y sigue mirando f2 desde lejos.' },
       { san: 'Nbd2', explanation: 'El caballo empieza su viaje d2–f1–g3 (o e3). Es el plan típico de esta estructura: lento, pero las piezas terminan muy bien ubicadas.' },
     ],
@@ -77,6 +86,14 @@ export const OPENINGS: Opening[] = [
       'h3 evita ...Bg4, que clavaría el caballo de f3 y presionaría d4.',
       'Maniobra típica: Nbd2–f1–g3, igual que en la Italiana.',
       'En el flanco de dama, a4 ataca la cadena ...b5 de negras.',
+    ],
+    plans: [
+      'd4: formás el centro ideal e4 + d4. h3 lo preparó, porque le quitó g4 al alfil negro que presionaría d4.',
+      'Con el peón ya en d4, la maniobra típica es Nbd2–f1–g3, para llevar el caballo al flanco de rey.',
+      'Si negras juegan ...Na5 contra tu alfil, retiralo a c2: desde ahí apunta al flanco de rey.',
+      'Si el centro se cierra con d4–d5, vos jugás en el flanco de rey y negras en el de dama con ...c4.',
+      'a4 ataca el peón de b5 y abre la columna a para tu torre.',
+      'Lo que prepara negras: ...Na5 y ...c5 (Chigorin), ...Nb8–d7 (Breyer) o ...Bb7 y ...Re8 (Zaitsev).',
     ],
     moves: [
       { san: 'e4', explanation: 'Ocupás el centro y abrís diagonales para tus piezas.' },
@@ -112,6 +129,12 @@ export const OPENINGS: Opening[] = [
       'La columna c se abre: la torre en c1 presiona c7 y c6.',
       'Tenés más espacio; a negras les cuesta desarrollar el alfil de c8.',
     ],
+    plans: [
+      'Enrocá y cuidá el centro: negras buscan ...Nxc3 y ...e5 para liberar el alfil de c8, su pieza más incómoda.',
+      'Después de ...Nxc3 y Rxc3, la dama a c2 y una torre a d1 presionan las columnas c y d.',
+      'Si negras juegan ...e5, elegí entre dxe5 (abre el juego para tus piezas) o mantener la tensión.',
+      'Tu alfil de c4 es más activo que el de c8 mientras negras no logren ...e5 o ...b5 con ...Bb7. Jugá para que siga así.',
+    ],
     moves: [
       { san: 'd4', explanation: 'Ocupás el centro con un peón que ya está defendido por la dama: un comienzo más posicional que 1.e4.' },
       { san: 'd5', explanation: 'El rival frena e4 ocupando el centro.' },
@@ -125,7 +148,7 @@ export const OPENINGS: Opening[] = [
       { san: 'O-O', explanation: 'Negras ponen el rey a salvo.' },
       { san: 'Nf3', explanation: 'Desarrollo natural: controla e5.' },
       { san: 'Nbd7', explanation: 'Variante Ortodoxa: negras preparan una ruptura liberadora con ...c5 o ...e5.' },
-      { san: 'Rc1', explanation: 'La torre va a la columna c, que se va a abrir, y presiona c7.' },
+      { san: 'Rc1', explanation: 'La torre va a la columna c. Hoy la tapan tus propios c4 y Nc3, pero cuando se cambien los peones de c4 y d5 la columna se abre y la torre presiona c7.' },
       { san: 'c6', explanation: 'Negras refuerzan d5 y preparan su maniobra liberadora.' },
       { san: 'Bd3', explanation: 'Desarrollás el alfil. Negras esperaban esto para tomar en c4 y hacerte perder un tiempo.' },
       { san: 'dxc4', explanation: 'Ahora sí negras toman: tu alfil va a tener que mover dos veces seguidas.' },
@@ -151,6 +174,12 @@ export const OPENINGS: Opening[] = [
       'El alfil de d3 apunta a h7: base de muchos ataques contra el enroque negro.',
       'Cuidado con ...Qb6 atacando b2: es la respuesta más incómoda.',
     ],
+    plans: [
+      'Ne5 y f4: el caballo queda firme en e5 y preparás el ataque en el flanco de rey, con la dama en f3 o la torre por f3–h3.',
+      'Si negras cambian ...Bxg3, tomá hxg3: se abre la columna h para tu torre.',
+      'Enrocá corto y llevá la dama a e2 o f3. La ruptura e3–e4 abre el centro cuando estés mejor desarrollado.',
+      'Cuidado con ...Qb6 contra b2 y con ...c4, que cierra el centro y echa a tu alfil de d3.',
+    ],
     moves: [
       { san: 'd4', explanation: 'Ocupás el centro con un peón defendido por la dama.' },
       { san: 'd5', explanation: 'El rival ocupa el centro de forma simétrica.' },
@@ -162,7 +191,7 @@ export const OPENINGS: Opening[] = [
       { san: 'c5', explanation: 'Negras atacan d4 desde el costado: es lo más incisivo contra el Londres.' },
       { san: 'c3', explanation: 'Sostenés d4 y completás la pirámide c3–d4–e3. Si negras cambian en d4, retomás con un peón y mantenés el centro.' },
       { san: 'Nc6', explanation: 'Negras suman presión sobre d4.' },
-      { san: 'Nbd2', explanation: 'El caballo va a d2 (en c3 chocaría con el peón) y apoya e4 o un futuro Ne5.' },
+      { san: 'Nbd2', explanation: 'El caballo va a d2 (en c3 chocaría con el peón): controla e4, prepara la ruptura e3–e4 y defiende al caballo de f3.' },
       { san: 'Bd6', explanation: 'Negras ofrecen cambiar tu alfil del Londres, una de tus mejores piezas.' },
       { san: 'Bg3', explanation: 'Mantenés el alfil. Si negras cambian en g3, retomás con el peón h y se te abre la columna h para la torre.' },
       { san: 'O-O', explanation: 'Negras enrocan corto.' },
@@ -187,6 +216,13 @@ export const OPENINGS: Opening[] = [
       'Si blancas enrocan largo, tu ataque va por el flanco de dama: ...b5–b4 y la columna c.',
       'Con enroques opuestos gana el más rápido: cada tiempo cuenta.',
     ],
+    plans: [
+      'Es una carrera de ataques: blancas avanzan g4–g5 y h4 contra tu rey, y vos atacás con ...b5–b4 contra su rey en c1. Cada tiempo cuenta.',
+      'La columna c es tuya: ...Rc8 y ...Qc7 presionan c3 y c2. Entregar la calidad con ...Rxc3 es un recurso típico.',
+      '...Nb6 vigila d5 y apunta a c4 y a4.',
+      'Cuidá d5, la casilla débil de tu estructura: si blancas instalan una pieza ahí, cambiala.',
+      'La ruptura ...d5, bien preparada, libera tu juego y elimina esa debilidad.',
+    ],
     moves: [
       { san: 'e4', explanation: 'El rival ocupa el centro.' },
       { san: 'c5', explanation: 'La Siciliana: en vez de copiar con ...e5, controlás d4 desde el costado. La posición queda desequilibrada desde el comienzo.' },
@@ -195,7 +231,7 @@ export const OPENINGS: Opening[] = [
       { san: 'd4', explanation: 'Blancas abren el centro.' },
       { san: 'cxd4', explanation: 'Cambiás tu peón de c por el peón central de blancas: a la larga tenés más peones en el centro. Es la idea estructural de toda la Siciliana.' },
       { san: 'Nxd4', explanation: 'Blancas recuperan con el caballo, que queda centralizado.' },
-      { san: 'Nf6', explanation: 'Desarrollás atacando e4, y obligás a blancas a defenderlo con Nc3.' },
+      { san: 'Nf6', explanation: 'Desarrollás atacando e4: blancas tienen que defenderlo, y lo normal es hacerlo desarrollando con Nc3.' },
       { san: 'Nc3', explanation: 'Blancas defienden e4.' },
       { san: 'a6', explanation: 'La jugada de la Najdorf: controla b5 (evita Nb5 y Bb5) y prepara ...e5 y ...b5. Es flexible: todavía no te comprometés.' },
       { san: 'Be3', explanation: 'Ataque Inglés, el más popular: blancas planean f3, Qd2, enroque largo y avanzar g4–g5.' },
@@ -207,7 +243,7 @@ export const OPENINGS: Opening[] = [
       { san: 'Qd2', explanation: 'Blancas conectan dama y alfil y preparan el enroque largo.' },
       { san: 'O-O', explanation: 'Enrocás corto. Los reyes van a quedar en lados opuestos: empieza la carrera de ataques.' },
       { san: 'O-O-O', explanation: 'Blancas enrocan largo: su plan es g4–g5 contra tu rey.' },
-      { san: 'Nbd7', explanation: 'El caballo apoya ...b5 y puede ir a b6. Tu plan es ...b5–b4 y la columna c contra el rey blanco, más rápido que su g4–g5.' },
+      { san: 'Nbd7', explanation: 'El caballo refuerza e5 y va camino a b6, desde donde salta a c4 o a4. Además deja libre b8: la torre de a8 ya puede ir a c8. Tu plan es ...b5–b4 (el peón de a6 sostiene ...b5) y la columna c contra el rey blanco, más rápido que su g4–g5.' },
     ],
   },
   {
@@ -226,6 +262,12 @@ export const OPENINGS: Opening[] = [
       'La ruptura liberadora más común es ...c5.',
       'Los finales suelen favorecerte gracias a tu mejor estructura.',
     ],
+    plans: [
+      'Terminá el desarrollo: ...Ngf6, ...Qc7 y ...Be7 o ...Bd6 (si blancas juegan Bf4, ...Bd6 lo cambia).',
+      'El enroque suele ser largo (...O-O-O): con el peón blanco en h5, el enroque corto es más incómodo.',
+      'Ruptura ...c5 para atacar d4 y activar tus piezas, cuando el rey esté a salvo.',
+      'El peón blanco de h5 puede quedar débil en el final: cambiar piezas te favorece.',
+    ],
     moves: [
       { san: 'e4', explanation: 'El rival ocupa el centro.' },
       { san: 'c6', explanation: 'Preparás ...d5 con el peón apoyado. A diferencia de ...e6 (Francesa), no encerrás al alfil de c8.' },
@@ -241,7 +283,7 @@ export const OPENINGS: Opening[] = [
       { san: 'h6', explanation: 'Le das al alfil una casilla de escape en h7.' },
       { san: 'Nf3', explanation: 'Blancas desarrollan.' },
       { san: 'Nd7', explanation: 'Controlás e5 (evitás un molesto Ne5) y preparás ...Ngf6.' },
-      { san: 'h5', explanation: 'Blancas ganan espacio en el flanco de rey y fijan a tu alfil en h7.' },
+      { san: 'h5', explanation: 'Blancas ganan espacio en el flanco de rey y atacan a tu alfil, que tiene que irse a h7.' },
       { san: 'Bh7', explanation: 'El alfil se esconde, pero sigue controlando la diagonal b1–h7.' },
       { san: 'Bd3', explanation: 'Blancas ofrecen cambiar alfiles.' },
       { san: 'Bxd3', explanation: 'Aceptás el cambio: tu alfil ya cumplió su función, y cambiar piezas alivia tu posición.' },
@@ -265,6 +307,12 @@ export const OPENINGS: Opening[] = [
       'Ruptura típica: ...f5, seguida de ...f4, ...g5–g4.',
       'Blancas atacan en el flanco de dama con c5: gana el más rápido.',
     ],
+    plans: [
+      'Tu plan es atacar en el flanco de rey: ...Nf6, ...f4 y después ...g5–g4, con la ayuda de ...Ng6 y ...Rf7.',
+      'Blancas atacan en el flanco de dama con f3, c5 y la columna c. Es una carrera: no te distraigas.',
+      '...Rf7 y ...Bf8 defienden c7 y d6 si hace falta, pero el ataque al rey vale más que un peón del otro flanco.',
+      'Con el centro cerrado (d5 contra e5), los caballos y el empuje de peones deciden la partida.',
+    ],
     moves: [
       { san: 'd4', explanation: 'El rival ocupa el centro.' },
       { san: 'Nf6', explanation: 'Desarrollo flexible: controlás e4 sin comprometer peones.' },
@@ -281,7 +329,7 @@ export const OPENINGS: Opening[] = [
       { san: 'O-O', explanation: 'Blancas enrocan.' },
       { san: 'Nc6', explanation: 'Sumás presión sobre d4.' },
       { san: 'd5', explanation: 'Blancas cierran el centro y ganan espacio en el flanco de dama: variante Mar del Plata.' },
-      { san: 'Ne7', explanation: 'El caballo deja libre el camino del peón f y se prepara para ir hacia el flanco de rey.' },
+      { san: 'Ne7', explanation: 'El caballo se retira sin perder contacto con el centro (sigue atacando d5) y se prepara para ir al flanco de rey por g6, donde va a apoyar tu ataque.' },
       { san: 'Ne1', explanation: 'El caballo de blancas va hacia d3 para apoyar c5, su ataque en el flanco de dama.' },
       { san: 'Nd7', explanation: 'Despejás el camino para ...f5.' },
       { san: 'Nd3', explanation: 'El caballo llega a d3: apoya c5 y controla f4.' },
@@ -303,6 +351,12 @@ export const OPENINGS: Opening[] = [
       'Blancas reciben la pareja de alfiles: mantené la posición cerrada para que no brillen.',
       'Después, presioná los peones débiles de c3 y c4.',
     ],
+    plans: [
+      '...e5 gana espacio y pelea por el centro; si blancas responden d5, el caballo va a a5 o e7.',
+      'Blancas tienen la pareja de alfiles: mantené el centro cerrado y tus caballos bien apoyados.',
+      'Después de ...e5, ...Bg4 clava el caballo de f3 y suma presión sobre d4.',
+      'Los peones blancos de a3 y c3 son débiles: ...Na5 ataca el alfil de c4 y una torre en d8 o c8 suma presión.',
+    ],
     moves: [
       { san: 'd4', explanation: 'El rival ocupa el centro.' },
       { san: 'Nf6', explanation: 'Desarrollo flexible que controla e4.' },
@@ -323,7 +377,7 @@ export const OPENINGS: Opening[] = [
       { san: 'bxc3', explanation: 'Blancas tienen la pareja de alfiles y un centro fuerte, pero peones doblados en c: una debilidad a largo plazo.' },
       { san: 'dxc4', explanation: 'Tomás en c4 para que el alfil blanco tenga que mover otra vez, y preparás ...Qc7 y ...e5.' },
       { san: 'Bxc4', explanation: 'Blancas recuperan el peón.' },
-      { san: 'Qc7', explanation: 'La dama controla e5 y prepara ...e5 para frenar el avance e4. Después vas a presionar los peones débiles de la columna c.' },
+      { san: 'Qc7', explanation: 'La dama controla e5 y prepara ...e5, para pelear por el centro antes de que blancas jueguen e4 con comodidad. Después vas a presionar el peón débil de c3.' },
     ],
   },
 ];
