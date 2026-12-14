@@ -6,6 +6,7 @@
 // lo que comieron las negras, del lado de las negras.
 import React, { memo, useMemo } from 'react';
 import type { Color } from './api';
+import { useT } from './i18n';
 
 type Kind = 'p' | 'n' | 'b' | 'r' | 'q';
 
@@ -14,10 +15,6 @@ const VALUE: Record<Kind, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
 // Orden de menor a mayor valor, como en la mayoría de las apps de ajedrez
 const ORDER: Kind[] = ['p', 'n', 'b', 'r', 'q'];
 const GLYPH: Record<Kind, string> = { p: '♟︎', n: '♞︎', b: '♝︎', r: '♜︎', q: '♛︎' };
-const NAME: Record<Kind, [string, string]> = {
-  p: ['peón', 'peones'], n: ['caballo', 'caballos'], b: ['alfil', 'alfiles'],
-  r: ['torre', 'torres'], q: ['dama', 'damas'],
-};
 
 interface Captures {
   /** Piezas que le faltan a cada color = las que le comió el rival. */
@@ -60,6 +57,7 @@ function capturesFromFen(fen: string): Captures {
  * del rival (las blancas comen piezas negras).
  */
 const CapturedRow: React.FC<{ fen: string; by: Color }> = ({ fen, by }) => {
+  const { t } = useT();
   const { lost, material } = useMemo(() => capturesFromFen(fen), [fen]);
   const victim: Color = by === 'w' ? 'b' : 'w';
   const pieces = lost[victim];
@@ -67,12 +65,12 @@ const CapturedRow: React.FC<{ fen: string; by: Color }> = ({ fen, by }) => {
 
   const described = ORDER
     .filter(k => pieces[k] > 0)
-    .map(k => `${pieces[k]} ${NAME[k][pieces[k] === 1 ? 0 : 1]}`)
+    .map(k => `${pieces[k]} ${t(`speak.${pieces[k] === 1 ? 'piece' : 'pieces'}.${k}`)}`)
     .join(', ');
-  const who = by === 'w' ? 'Blancas' : 'Negras';
+  const side = t(`speak.side.${by}`);
   const label = described
-    ? `${who} capturaron: ${described}${advantage > 0 ? `. Ventaja de material: +${advantage}` : ''}`
-    : `${who} no capturaron piezas`;
+    ? t('board.captured.by', { side, list: described }) + (advantage > 0 ? t('board.captured.advantage', { count: advantage }) : '')
+    : t('board.captured.none', { side });
 
   return (
     <div className={`captured captured--by-${by}`} aria-label={label} role="img">

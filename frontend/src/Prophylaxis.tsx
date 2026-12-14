@@ -14,12 +14,14 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Chess, type Square } from 'chess.js';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
+import MoveInput from './MoveInput';
 import {
   ShieldAlert, Lightbulb, RotateCcw, Check, X, Trophy, Lock, HelpCircle,
   ChevronRight, Eye, Swords, Target,
 } from 'lucide-react';
 import { askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
-import { Collapsible, ChatPanel } from './ui';
+import { Collapsible, ChatPanel, RichText } from './ui';
+import { t as tNow, useT } from './i18n';
 import { recordProphylaxisSolved } from './progress';
 import {
   LEVELS, EXERCISES, exercisesOf, sideToMove, judge, solutions, lossText, rivalFen, playLine,
@@ -32,15 +34,9 @@ import {
 const GUIDED_UNTIL = 4;
 const REPLAY_MS = 900;
 
-const THREAT_ARROW = 'rgba(239, 68, 68, 0.85)';
-const TRAP_STYLE   = { background: 'rgba(239, 68, 68, 0.35)', boxShadow: 'inset 0 0 0 3px rgba(239, 68, 68, 0.8)' };
-const HINT_STYLE   = { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' };
+const TRAP_STYLE   = { background: 'color-mix(in srgb, var(--c-bad) 35%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-bad)' };
+const HINT_STYLE   = { background: 'color-mix(in srgb, var(--c-info) 45%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-info)' };
 
-const LEVEL_NAMES: Record<number, string> = {
-  1: 'Primeros pasos', 2: 'Mirá sus capturas', 3: 'Jaques y dobles',
-  4: 'Respuestas tranquilas', 5: 'Sin ayuda', 6: 'Una sola salida',
-  7: 'Refutaciones largas', 8: 'Varias tentaciones', 9: 'Maestro',
-};
 
 type Phase =
   | { kind: 'threat'; wrong: string | null; found: boolean }
@@ -48,7 +44,7 @@ type Phase =
   | { kind: 'wrong'; verdict: BadVerdict; line: LinePly[]; shown: number }
   | { kind: 'solved'; verdict: Verdict; line: LinePly[]; shown: number; replay: 'none' | 'trap' };
 
-const colorName = (c: Color) => (c === 'w' ? 'blancas' : 'negras');
+const colorName = (c: Color) => tNow(`side.lower.${c}`);
 
 const uciOf = (fen: string, san: string): { from: Square; to: Square } | null => {
   try {
@@ -58,6 +54,8 @@ const uciOf = (fen: string, san: string): { from: Square; to: Square } | null =>
 };
 
 const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
+  const { t } = useT();
+  const levelName = (lv: number) => t(`prophylaxis.level.${lv}`);
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [level, setLevel]       = useState(() => currentLevel(loadProgress()));
   const [exId, setExId]         = useState(() => {
@@ -193,7 +191,7 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
   const squareStyles: Record<string, React.CSSProperties> = {};
   const showThreatArrow = threatMove && (
     (phase.kind === 'threat' && phase.found) || (phase.kind === 'move' && threatShown));
-  if (showThreatArrow) arrows.push([threatMove.from, threatMove.to, THREAT_ARROW]);
+  if (showThreatArrow) arrows.push([threatMove.from, threatMove.to, undefined, 'threat']);
   if (phase.kind === 'move' && hints >= 1 && !ex.threat && trapMove) {
     squareStyles[trapMove.from] = TRAP_STYLE;
     squareStyles[trapMove.to] = TRAP_STYLE;
@@ -247,16 +245,15 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
           {phase.found ? (
             <>
               <p className="practice-status__title">
-                <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {threatShown ? 'Esta es' : 'Exacto'}</span>
-                la amenaza del rival
+                <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {t(threatShown ? 'prophylaxis.thisIs' : 'prophylaxis.exactly')}</span>
+                {t('prophylaxis.theThreat')}
               </p>
               <p className="practice-status__text">
-                Si le tocara, jugaría <strong>{numbered(rivalFen(ex.fen), ex.threat!.line)}</strong>. Ahora sí: tu jugada.
-                Cuidado con las capturas y los jaques: antes de jugarlos, mirá qué te contesta.
+                <RichText text={t('prophylaxis.threatText', { line: numbered(rivalFen(ex.fen), ex.threat!.line) })} />
               </p>
               <div className="practice-status__actions">
                 <button className="btn-primary" onClick={() => setPhase({ kind: 'move' })}>
-                  Elegir mi jugada <ChevronRight size={14} aria-hidden="true" />
+                  {t('prophylaxis.pickMove')} <ChevronRight size={14} aria-hidden="true" />
                 </button>
               </div>
             </>
@@ -264,16 +261,15 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
             <>
               <p className="practice-status__title">
                 {phase.wrong
-                  ? <><X size={16} aria-hidden="true" /> {phase.wrong} no es lo más peligroso. Buscá algo más fuerte.</>
-                  : <><ShieldAlert size={16} aria-hidden="true" /> Paso 1: ¿qué quiere el rival?</>}
+                  ? <><X size={16} aria-hidden="true" /> {t('prophylaxis.notThreat', { san: phase.wrong })}</>
+                  : <><ShieldAlert size={16} aria-hidden="true" /> {t('prophylaxis.step1')}</>}
               </p>
               <p className="practice-status__text">
-                Imaginá que le toca a {colorName(rival)}. Mové una pieza <strong>{rival === 'w' ? 'blanca' : 'negra'}</strong>: la jugada
-                que más te molestaría.
+                <RichText text={t('prophylaxis.imagine', { side: colorName(rival), color: t(`prophylaxis.pieceColor.${rival}`) })} />
               </p>
               <div className="practice-status__actions">
                 <button className="btn-secondary" onClick={revealThreat}>
-                  <Eye size={13} aria-hidden="true" /> Mostrame la amenaza
+                  <Eye size={13} aria-hidden="true" /> {t('prophylaxis.showThreat')}
                 </button>
               </div>
             </>
@@ -286,21 +282,21 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
       return (
         <div className="practice-status" role="status" aria-live="polite">
           <p className="practice-status__title">
-            <Swords size={16} aria-hidden="true" /> {guided ? 'Paso 2: tu jugada' : `Juegan ${colorName(side)}: tu jugada`}
+            <Swords size={16} aria-hidden="true" /> {guided ? t('prophylaxis.step2') : t('prophylaxis.yourMove', { side: colorName(side) })}
           </p>
           <p className="practice-status__text">
             {hints >= 1 && !ex.threat
-              ? <>Antes de jugar <strong>{ex.trap}</strong> (marcada en rojo), preguntate: ¿qué me contesta el rival?</>
+              ? <RichText text={t('prophylaxis.trapHint', { trap: ex.trap })} />
               : threatShown && ex.threat
-                ? <>La flecha roja es lo que quiere jugar el rival. Tu jugada tiene que tenerlo en cuenta.</>
-                : <>Antes de mover, revisá cada candidata: ¿qué contesta el rival? Desconfiá de lo que parece gratis.</>}
-            {hints >= 2 && <> La pieza que conviene mover está marcada en azul.</>}
+                ? t('prophylaxis.arrowHint')
+                : t('prophylaxis.checkHint')}
+            {hints >= 2 && t('prophylaxis.blueHint')}
           </p>
           <div className="practice-status__actions">
             <button className="btn-secondary" onClick={giveHint} disabled={hints >= 2}>
               <Lightbulb size={13} aria-hidden="true" />
-              {hints === 0 ? (ex.threat && !threatShown ? 'Pista: ¿qué amenaza?' : 'Pista: ¿dónde está el peligro?')
-                : hints === 1 ? 'Pista: qué pieza mover' : 'Sin más pistas'}
+              {t(hints === 0 ? (ex.threat && !threatShown ? 'prophylaxis.hintThreat' : 'prophylaxis.hintDanger')
+                : hints === 1 ? 'prophylaxis.hintPiece' : 'prophylaxis.noMoreHints')}
             </button>
           </div>
         </div>
@@ -316,23 +312,23 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
           <p className="practice-status__title">
             <X size={16} aria-hidden="true" />
             {v.kind === 'blunder'
-              ? (v.isTrap ? `${v.move.san}? Era la trampa: el rival también juega.` : `${v.move.san}? El rival también juega.`)
-              : `${v.move.san} no pierde nada grave, pero hay algo mejor.`}
+              ? t(v.isTrap ? 'prophylaxis.wasTrap' : 'prophylaxis.rivalPlays', { san: v.move.san })
+              : t('prophylaxis.notGrave', { san: v.move.san })}
           </p>
           <p className="practice-status__text">
             {reply
-              ? <>Después de {v.move.san} viene <strong>{reply}</strong>: {numbered(ex.fen, [v.move.san, ...v.move.refutation.slice(0, 4)])}
+              ? <><RichText text={t('prophylaxis.after', { san: v.move.san, reply, line: numbered(ex.fen, [v.move.san, ...v.move.refutation.slice(0, 4)]) })} />
                 {outcome ? <>, {outcome}.</> : '.'} </>
               : null}
-            Perdés {lossText(v.move.loss)} respecto de la mejor jugada.
+            {t('prophylaxis.youLose', { loss: lossText(v.move.loss) })}
           </p>
           <div className="practice-status__actions">
             <button className="btn-primary" onClick={retry} disabled={replaying}>
-              <RotateCcw size={13} aria-hidden="true" /> Volver a intentar
+              <RotateCcw size={13} aria-hidden="true" /> {t('prophylaxis.tryAgain')}
             </button>
             <button className="btn-secondary" disabled={loadingChat}
-              onClick={() => ask(`Jugué ${v.move.san} y el rival contestó ${reply ?? '…'}. ¿Qué no vi? No me digas la jugada correcta.`)}>
-              <HelpCircle size={13} aria-hidden="true" /> ¿Qué no vi?
+              onClick={() => ask(t('prophylaxis.askMissed', { san: v.move.san, reply: reply ?? '…' }))}>
+              <HelpCircle size={13} aria-hidden="true" /> {t('prophylaxis.whatMissed')}
             </button>
           </div>
         </div>
@@ -348,34 +344,34 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
       <div className="practice-status practice-status--done" role="status" aria-live="polite">
         {levelUp && (
           <p className="practice-status__title prophylaxis-levelup">
-            <Trophy size={16} aria-hidden="true" /> ¡Nivel {ex.level} superado! Se abrió el nivel {levelUp}.
+            <Trophy size={16} aria-hidden="true" /> {t('prophylaxis.levelUp', { level: ex.level, next: levelUp })}
           </p>
         )}
         <p className="practice-status__title">
           <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {v.move.san}</span>
-          {v.kind === 'best' ? '¡La mejor jugada!' : 'Buena jugada: mantiene la posición.'}
+          {t(v.kind === 'best' ? 'prophylaxis.best' : 'prophylaxis.good')}
         </p>
         <p className="practice-status__text">
-          {clean ? 'Resuelto al primer intento y sin pistas.' : `Resuelto con ${mistakes} ${mistakes === 1 ? 'error' : 'errores'}${hints || threatShown ? ' y ayuda' : ''}: volvé a intentarlo más adelante para que cuente como limpio.`}
-          {others.length > 0 && <> También servían: {others.join(', ')}.</>}
+          {clean ? t('prophylaxis.clean') : t('prophylaxis.solvedWith', { count: mistakes, help: hints || threatShown ? t('prophylaxis.andHelp') : '' })}
+          {others.length > 0 && t('prophylaxis.alsoWorked', { moves: others.join(', ') })}
         </p>
         {trap && trap.san !== v.move.san && (
           <p className="practice-status__text">
-            La tentación era <strong>{trap.san}</strong>: {numbered(ex.fen, [trap.san, ...trap.refutation.slice(0, 4)])}
+            <RichText text={t('prophylaxis.temptation', { san: trap.san, line: numbered(ex.fen, [trap.san, ...trap.refutation.slice(0, 4)]) })} />
             {(() => { const o = refutationOutcome(ex.fen, [trap.san, ...trap.refutation.slice(0, 4)]); return o ? `, ${o}.` : '.'; })()}
           </p>
         )}
         <div className="practice-status__actions">
           <button className="btn-primary" onClick={goNext} disabled={replaying}>
-            {levelUp ? `Ir al nivel ${levelUp}` : 'Siguiente ejercicio'} <ChevronRight size={14} aria-hidden="true" />
+            {levelUp ? t('prophylaxis.goLevel', { level: levelUp }) : t('prophylaxis.nextExercise')} <ChevronRight size={14} aria-hidden="true" />
           </button>
           {trap && trap.san !== v.move.san && (
             <button className="btn-secondary" onClick={showTrap} disabled={replaying}>
-              <Eye size={13} aria-hidden="true" /> Ver la trampa en el tablero
+              <Eye size={13} aria-hidden="true" /> {t('prophylaxis.showTrap')}
             </button>
           )}
           <button className="btn-secondary" onClick={() => openExercise(ex)}>
-            <RotateCcw size={13} aria-hidden="true" /> Repetir
+            <RotateCcw size={13} aria-hidden="true" /> {t('openings.repeat')}
           </button>
         </div>
       </div>
@@ -385,8 +381,8 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
   const levelPicker = (
     <div className="opening-picker">
       <div className="opening-picker__group">
-        <p className="opening-picker__title">Niveles</p>
-        <div className="prophylaxis-levels" role="radiogroup" aria-label="Nivel">
+        <p className="opening-picker__title">{t('prophylaxis.levels')}</p>
+        <div className="prophylaxis-levels" role="radiogroup" aria-label={t('prophylaxis.levelLabel')}>
           {LEVELS.map(lv => {
             const open = isUnlocked(progress, lv);
             const passed = isPassed(progress, lv);
@@ -394,7 +390,7 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
               <button key={lv} role="radio" aria-checked={lv === level} disabled={!open}
                 className={['prophylaxis-level', lv === level ? 'prophylaxis-level--active' : '',
                   passed ? 'prophylaxis-level--passed' : '', !open ? 'prophylaxis-level--locked' : ''].filter(Boolean).join(' ')}
-                title={open ? LEVEL_NAMES[lv] : `Se abre al superar el nivel ${lv - 1}`}
+                title={open ? levelName(lv) : t('prophylaxis.unlocksAfter', { level: lv - 1 })}
                 onClick={() => selectLevel(lv)}>
                 <span className="prophylaxis-level__num">
                   {!open ? <Lock size={11} aria-hidden="true" /> : passed ? <Check size={11} aria-hidden="true" /> : null}
@@ -407,15 +403,14 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
         </div>
       </div>
       <p className="opening-meta">
-        <strong>Nivel {level}: {LEVEL_NAMES[level] ?? ''}.</strong> Para superarlo, resolvé {toPass(level)} de {levelExercises.length} ejercicios
-        al primer intento y sin pistas ({cleanCount(progress, level)} hasta ahora).
-        {level > GUIDED_UNTIL ? ' Desde este nivel no se pide la amenaza: tenés que verla solo.' : ''}
+        <RichText text={t('prophylaxis.levelMeta', { level, name: levelName(level), need: toPass(level), total: levelExercises.length, clean: cleanCount(progress, level) })} />
+        {level > GUIDED_UNTIL ? t('prophylaxis.unguided') : ''}
       </p>
-      <div className="prophylaxis-dots" aria-label="Ejercicios del nivel">
+      <div className="prophylaxis-dots" aria-label={t('prophylaxis.dots')}>
         {levelExercises.map((e, i) => (
           <button key={e.id}
             className={['prophylaxis-dot', progress[e.id] ? `prophylaxis-dot--${progress[e.id]}` : '', e.id === ex.id ? 'prophylaxis-dot--current' : ''].filter(Boolean).join(' ')}
-            aria-label={`Ejercicio ${i + 1}${progress[e.id] === 'clean' ? ', resuelto limpio' : progress[e.id] ? ', resuelto con ayuda' : ''}`}
+            aria-label={t(progress[e.id] === 'clean' ? 'prophylaxis.dotClean' : progress[e.id] ? 'prophylaxis.dotHelped' : 'prophylaxis.dot', { n: i + 1 })}
             aria-current={e.id === ex.id ? 'step' : undefined}
             onClick={() => openExercise(e)}>
             {i + 1}
@@ -427,7 +422,7 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
 
   return (
     <>
-      <section className="board-section" aria-label="Tablero del ejercicio">
+      <section className="board-section" aria-label={t('prophylaxis.board')}>
         <Board
           fen={boardFen}
           orientation={side}
@@ -440,49 +435,42 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
         />
       </section>
 
-      <nav className="board-controls" aria-label="Ejercicio">
-        <button onClick={() => openExercise(ex)} className="btn-icon" aria-label="Reiniciar el ejercicio" title="Reiniciar">
+      <nav className="board-controls" aria-label={t('prophylaxis.exercise')}>
+        <button onClick={() => openExercise(ex)} className="btn-icon" aria-label={t('prophylaxis.restart')} title={t('openings.restart')}>
           <RotateCcw size={18} aria-hidden="true" />
         </button>
         <span className="board-controls__step" aria-live="polite" aria-atomic="true">
-          Nivel {ex.level} · {exIndex}/{levelExercises.length}
+          {t('prophylaxis.step', { level: ex.level, n: exIndex, total: levelExercises.length })}
         </span>
-        <span className="practice-score" aria-label={`${mistakes} errores, ${hints} pistas`}>
+        <span className="practice-score" aria-label={t('openings.score', { mistakes, hints })}>
           <X size={13} aria-hidden="true" /> {mistakes}
           <Lightbulb size={13} aria-hidden="true" /> {hints + (threatShown && hints === 0 ? 1 : 0)}
         </span>
+        <MoveInput />
       </nav>
 
-      <aside className="study-picker" aria-label="Elegir nivel">
+      <aside className="study-picker" aria-label={t('prophylaxis.pickLevel')}>
         {levelPicker}
       </aside>
 
-      <aside className="side-panel study-panel" aria-label="Ejercicio de profilaxis">
+      <aside className="side-panel study-panel" aria-label={t('prophylaxis.panel')}>
         {statusCard}
 
         <Collapsible accentBorder className="collapsible--tall" title={
-          <span className="opening-title"><Target size={14} aria-hidden="true" /> El rival también juega</span>
+          <span className="opening-title"><Target size={14} aria-hidden="true" /> {t('prophylaxis.title')}</span>
         } defaultOpen={false}>
           <div className="move-explainer">
-            <p className="move-explainer__text">
-              La profilaxis es pensar en el plan del rival antes que en el propio. En cada posición hay una jugada que
-              tienta (una captura, un jaque) y que pierde por una respuesta que no se ve a primera vista.
-            </p>
-            <p className="move-explainer__text">
-              Antes de mover: 1) ¿qué quiere jugar el rival? 2) Para cada candidata, ¿qué me contesta? 3) Elegí la
-              que no le deja nada. Tolerancia de este nivel: hasta {lossText(toleranceCp(ex.level))} peor que la mejor.
-            </p>
-            <p className="move-explainer__hint">
-              Las jugadas se corrigen con la evaluación de Stockfish de todas las jugadas posibles.
-            </p>
+            <p className="move-explainer__text">{t('prophylaxis.intro1')}</p>
+            <p className="move-explainer__text">{t('prophylaxis.intro2', { loss: lossText(toleranceCp(ex.level)) })}</p>
+            <p className="move-explainer__hint">{t('prophylaxis.intro3')}</p>
           </div>
         </Collapsible>
 
         <ChatPanel
-          log={chatLog} value={chatInput}
+          log={chatLog} value={chatInput} voiceCoachId={coachId}
           onChange={setChatInput} onSend={() => ask(chatInput)} loading={loadingChat}
-          emptyText="Preguntale al coach qué quiere el rival en esta posición o por qué una jugada no sirve. No te va a decir la solución."
-          placeholder="¿Qué amenaza el rival? ¿Por qué no puedo comer?"
+          emptyText={t('prophylaxis.chatEmpty')}
+          placeholder={t('prophylaxis.chatPlaceholder')}
         />
       </aside>
     </>

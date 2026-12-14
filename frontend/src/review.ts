@@ -2,6 +2,7 @@
 import { API_URL, type Color } from './api';
 import { Chess, type PieceSymbol } from 'chess.js';
 import { openingAt } from './openingNames';
+import { formatPercent, lang, t } from './i18n';
 
 export type MoveClass =
   | 'book' | 'brilliant' | 'great' | 'best' | 'excellent' | 'good'
@@ -70,20 +71,23 @@ interface ClassInfo {
   phrase: string;
   /** Símbolo del distintivo. */
   symbol: string;
+  /** Color para CSS ("var(--cls-best)"): cambia con el modo para daltonismo. */
   color: string;
+  /** El token detrás de color, para resolverlo donde CSS no llega (SVG en data URI). */
+  token: string;
 }
 
 export const CLASS_INFO: Record<MoveClass, ClassInfo> = {
-  brilliant:  { name: 'Brillante',   phrase: 'una jugada brillante',     symbol: '!!', color: '#22b8a0' },
-  great:      { name: 'Genial',      phrase: 'una jugada genial',        symbol: '!',  color: '#5a8fd8' },
-  best:       { name: 'Mejor',       phrase: 'la mejor jugada',          symbol: '★',  color: '#6fae3f' },
-  excellent:  { name: 'Excelente',   phrase: 'una jugada excelente',     symbol: '✓',  color: '#8cbf5a' },
-  good:       { name: 'Buena',       phrase: 'una buena jugada',         symbol: '✓',  color: '#8aa37a' },
-  book:       { name: 'Teórica',     phrase: 'una jugada teórica',       symbol: 'T',  color: '#b08a5a' },
-  inaccuracy: { name: 'Imprecisión', phrase: 'una imprecisión',          symbol: '?!', color: '#e3b341' },
-  mistake:    { name: 'Error',       phrase: 'un error',                 symbol: '?',  color: '#e8842c' },
-  miss:       { name: 'Omisión',     phrase: 'una oportunidad perdida',  symbol: '✗',  color: '#e05f4f' },
-  blunder:    { name: 'Error grave', phrase: 'un error grave',           symbol: '??', color: '#d63a2f' },
+  brilliant:  { get name() { return t('review.class.brilliant.name'); }, get phrase() { return t('review.class.brilliant.phrase'); }, symbol: '!!', color: 'var(--cls-brilliant)', token: '--cls-brilliant' },
+  great:      { get name() { return t('review.class.great.name'); }, get phrase() { return t('review.class.great.phrase'); }, symbol: '!',  color: 'var(--cls-great)', token: '--cls-great' },
+  best:       { get name() { return t('review.class.best.name'); }, get phrase() { return t('review.class.best.phrase'); }, symbol: '★',  color: 'var(--cls-best)', token: '--cls-best' },
+  excellent:  { get name() { return t('review.class.excellent.name'); }, get phrase() { return t('review.class.excellent.phrase'); }, symbol: '✓',  color: 'var(--cls-excellent)', token: '--cls-excellent' },
+  good:       { get name() { return t('review.class.good.name'); }, get phrase() { return t('review.class.good.phrase'); }, symbol: '•',  color: 'var(--cls-good)', token: '--cls-good' },
+  book:       { get name() { return t('review.class.book.name'); }, get phrase() { return t('review.class.book.phrase'); }, symbol: 'T',  color: 'var(--cls-book)', token: '--cls-book' },
+  inaccuracy: { get name() { return t('review.class.inaccuracy.name'); }, get phrase() { return t('review.class.inaccuracy.phrase'); }, symbol: '?!', color: 'var(--cls-inaccuracy)', token: '--cls-inaccuracy' },
+  mistake:    { get name() { return t('review.class.mistake.name'); }, get phrase() { return t('review.class.mistake.phrase'); }, symbol: '?',  color: 'var(--cls-mistake)', token: '--cls-mistake' },
+  miss:       { get name() { return t('review.class.miss.name'); }, get phrase() { return t('review.class.miss.phrase'); }, symbol: '✗',  color: 'var(--cls-miss)', token: '--cls-miss' },
+  blunder:    { get name() { return t('review.class.blunder.name'); }, get phrase() { return t('review.class.blunder.phrase'); }, symbol: '??', color: 'var(--cls-blunder)', token: '--cls-blunder' },
 };
 
 /** Orden de la tabla del resumen. */
@@ -102,26 +106,27 @@ export const SHOW_BEST: ReadonlySet<MoveClass> = new Set<MoveClass>([
   'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder',
 ]);
 
-/** Distintivo circular (SVG en data URI) para la casilla de destino. */
-export function badgeImage(cls: MoveClass): string {
-  const { symbol, color } = CLASS_INFO[cls];
-  const size = symbol.length > 1 ? 11 : 14;
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='${color}' stroke='white' stroke-width='2'/><text x='16' y='16' dy='.36em' text-anchor='middle' font-family='Arial,sans-serif' font-weight='700' font-size='${size}' fill='white'>${symbol}</text></svg>`;
+/**
+ * Distintivo circular (SVG en data URI) para la casilla de destino. Un data
+ * URI no lee variables CSS: pasale el color ya resuelto (cssToken(info.token)).
+ */
+export function badgeImage(cls: MoveClass, color: string, ink = '#0b1220'): string {
+  const { symbol } = CLASS_INFO[cls];
+  const size = symbol.length > 1 ? 13 : 16;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='${color}' stroke='white' stroke-width='2'/><text x='16' y='16' dy='.36em' text-anchor='middle' font-family='Arial,sans-serif' font-weight='800' font-size='${size}' fill='${ink}'>${symbol}</text></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
 const moveLabel = (ply: number, san: string) =>
   `${Math.floor(ply / 2) + 1}${ply % 2 === 0 ? '.' : '...'}${san}`;
 
-const PIECE: Record<string, string> = { K: 'el rey', Q: 'la dama', R: 'la torre', B: 'el alfil', N: 'el caballo' };
-
-/** "Nf3" → "el caballo a f3"; "exd5" → "el peón come en d5"; "O-O" → "el enroque corto". */
+/** "Nf3" → "el caballo a f3"; "exd5" → "el peón que come en d5"; "O-O" → "el enroque corto". */
 export function describeSan(san: string): string {
-  if (san.startsWith('O-O-O')) return 'el enroque largo';
-  if (san.startsWith('O-O')) return 'el enroque corto';
+  if (san.startsWith('O-O-O')) return t('review.san.castleLong');
+  if (san.startsWith('O-O')) return t('review.san.castleShort');
   const to = san.match(/([a-h][1-8])(=[QRBN])?[+#]?$/)?.[1] ?? '';
-  const piece = PIECE[san[0]] ?? 'el peón';
-  return san.includes('x') ? `${piece} que come en ${to}` : `${piece} a ${to}`;
+  const piece = t(`review.san.${/^[KQRBN]/.test(san) ? san[0] : 'P'}`);
+  return t(san.includes('x') ? 'review.san.takes' : 'review.san.to', { piece, to });
 }
 
 /** Elige una frase de la lista de forma estable (misma jugada → misma frase). */
@@ -154,9 +159,8 @@ function lineOutcome(fen: string, pv: string[], side: Color): LineOutcome {
   return { mate: false, gain: /x|\+/.test(last) ? quiet : diff() - start };
 }
 
-const materialWord = (n: number) =>
-  n >= 9 ? 'muchísimo material' : n >= 5 ? 'material importante' : n >= 3 ? 'una pieza'
-    : n === 2 ? 'dos peones' : 'un peón';
+const materialWord = (n: number) => t(`review.material.${
+  n >= 9 ? 'lots' : n >= 5 ? 'big' : n >= 3 ? 'piece' : n === 2 ? 'twoPawns' : 'pawn'}`);
 
 const lineText = (pv: string[], k = 4) => pv.slice(0, k).join(' ') + (pv.length > k ? '…' : '');
 
@@ -175,16 +179,16 @@ export function moveComment(m: ReviewedMove, ply: number, ctx: CommentContext): 
   const best = m.best && m.best.uci !== m.uci ? m.best.san : null;
   const what = describeSan(m.san);
 
-  if (m.san.endsWith('#')) return `¡Jaque mate! Con ${what} se terminó la partida.`;
+  if (m.san.endsWith('#')) return t('review.comment.mate', { what });
 
   if (m.cls === 'book') {
     const op = openingAt(ctx.sans, ply + 1, m.color);
-    if (!op) return `${label} es una jugada conocida de la teoría de aperturas.`;
+    if (!op) return t('review.comment.bookKnown', { label });
     return op.explanation
       ? `${op.name}. ${op.explanation}`
       : pick(ply, [
-        `Seguimos en la ${op.name}: ${label} es teoría conocida.`,
-        `${label} es teoría de la ${op.name}, todo según el libro.`,
+        t('review.comment.book1', { opening: op.name, label }),
+        t('review.comment.book2', { opening: op.name, label }),
       ]);
   }
 
@@ -192,7 +196,7 @@ export function moveComment(m: ReviewedMove, ply: number, ctx: CommentContext): 
   let intro = '';
   if (ctx.prev?.cls === 'book') {
     const op = openingAt(ctx.sans, ply, ctx.prev.color);
-    intro = op ? `Acá se sale de la teoría de la ${op.name}. ` : 'Acá termina la teoría. ';
+    intro = op ? t('review.comment.outOfBook', { opening: op.name }) : t('review.comment.bookEnds');
   }
 
   const opp: Color = m.color === 'w' ? 'b' : 'w';
@@ -210,40 +214,40 @@ export function moveComment(m: ReviewedMove, ply: number, ctx: CommentContext): 
   let problem = '';
   let fix = '';
   if (m.reply && replyLine?.mate) {
-    problem = ` Ojo: después de esto el rival tiene mate (${lineText(m.reply.pv, 5)}).`;
+    problem = t('review.comment.rivalMates', { line: lineText(m.reply.pv, 5) });
   }
   if (best && m.best) {
     const withBest = lineOutcome(ctx.fens[ply], m.best.pv, m.color);
     const withPlayed = lineOutcome(ctx.fens[ply], [m.san, ...(m.reply?.pv ?? [])], m.color);
     const cost = withBest.gain - withPlayed.gain;
-    if (withBest.mate) fix = ` Con ${best} había mate: ${lineText(m.best.pv, 5)}.`;
+    if (withBest.mate) fix = t('review.comment.bestMates', { best, line: lineText(m.best.pv, 5) });
     else if (cost >= 1 && !problem) {
       fix = m.reply
-        ? ` Comparado con ${best}, esto cuesta ${materialWord(cost)}: el rival sigue con ${lineText(m.reply.pv)}.`
-        : ` Con ${best} quedabas con ${materialWord(cost)} más.`;
-    } else fix = ` Mejor era ${best}.`;
+        ? t('review.comment.costReply', { best, material: materialWord(cost), line: lineText(m.reply.pv) })
+        : t('review.comment.costNoReply', { best, material: materialWord(cost) });
+    } else fix = t('review.comment.betterWas', { best });
   }
   // Para jugadas buenas que ganan material
   const wins = m.best && !best && bestLine && bestLine.gain >= 2
-    ? ` Y gana ${materialWord(bestLine.gain)}: ${lineText(m.best.pv)}.` : '';
+    ? t('review.comment.wins', { material: materialWord(bestLine.gain), line: lineText(m.best.pv) }) : '';
 
   switch (m.cls) {
-    case 'brilliant': return intro + `¡Qué jugada! Con ${what} entregás material, pero el motor confirma que funciona.` + wins;
-    case 'great':     return intro + `¡Muy bien visto! ${label} era prácticamente la única jugada que sostenía la posición.` + wins;
+    case 'brilliant': return intro + t('review.comment.brilliant', { what }) + wins;
+    case 'great':     return intro + t('review.comment.great', { label }) + wins;
     case 'best':      return intro + pick(ply, [
-      `Bien jugado: ${what} era justo lo que pedía la posición.`,
-      `Exacto, ${label} es la jugada que elige el motor.`,
-      `${label}, la mejor. Nada que corregir acá.`,
+      t('review.comment.best1', { what }),
+      t('review.comment.best2', { label }),
+      t('review.comment.best3', { label }),
     ]) + wins;
     case 'excellent': return intro + pick(ply, [
-      `Muy bien, ${label} es casi tan buena como la mejor${best ? ` (${best})` : ''}.`,
-      `Jugada sólida.${best ? ` ${best} era apenas más precisa, pero la diferencia es mínima.` : ''}`,
+      best ? t('review.comment.excellent1Best', { label, best }) : t('review.comment.excellent1', { label }),
+      best ? t('review.comment.excellent2Best', { best }) : t('review.comment.excellent2'),
     ]);
-    case 'good':      return intro + `${label} se puede jugar${best ? `, aunque ${best} aprovechaba mejor la posición` : ''}.`;
-    case 'inaccuracy':return intro + `${label} no es grave, pero se escapó algo de ventaja.` + (problem || fix);
-    case 'mistake':   return intro + `Acá se complicó: con ${what} se pierde ventaja.` + problem + fix;
-    case 'miss':      return intro + `¡Se escapó una oportunidad! El rival había dejado algo.` + (fix || problem);
-    case 'blunder':   return intro + `Uy, ${label} es un error grave.` + problem + fix;
+    case 'good':      return intro + (best ? t('review.comment.goodBest', { label, best }) : t('review.comment.good', { label }));
+    case 'inaccuracy':return intro + t('review.comment.inaccuracy', { label }) + (problem || fix);
+    case 'mistake':   return intro + t('review.comment.mistake', { what }) + problem + fix;
+    case 'miss':      return intro + t('review.comment.miss') + (fix || problem);
+    case 'blunder':   return intro + t('review.comment.blunder', { label }) + problem + fix;
   }
 }
 
@@ -254,7 +258,7 @@ export function summaryComment(
 ): string {
   const { outcome = null, retracted = [] } = opts;
   const sides: Color[] = playerColor ? [playerColor] : ['w', 'b'];
-  const name = (c: Color) => (playerColor ? 'Vos' : c === 'w' ? 'Blancas' : 'Negras');
+  const name = (c: Color) => (playerColor ? t('review.summary.you') : t(`speak.side.${c}`));
   const myMoves = playerColor ? data.moves.filter(m => m.color === playerColor).length : 0;
   const parts = sides.map(c => {
     const acc = data.accuracy[c];
@@ -262,22 +266,28 @@ export function summaryComment(
     const bad = k.blunder + k.mistake;
     const good = k.brilliant + k.great;
     // El tono acompaña al resultado: una derrota no se festeja
-    const tone = outcome === 'loss'
-      ? (acc >= 75 ? 'buena precisión en general, pero con errores que costaron la partida' : acc >= 60 ? 'una partida con altibajos' : 'una partida difícil')
-      : acc >= 90 ? 'una partida muy precisa' : acc >= 75 ? 'una partida sólida' : acc >= 60 ? 'una partida con altibajos' : 'una partida difícil';
-    let txt = `${name(c)}: ${tone} (${acc.toFixed(1)}% de precisión${c === playerColor && retracted.length ? ', contando las jugadas que retiraste' : ''})`;
-    if (good) txt += `, con ${good} jugada${good > 1 ? 's' : ''} destacada${good > 1 ? 's' : ''}`;
-    if (bad) txt += `${good ? ' y' : ','} ${bad} error${bad > 1 ? 'es' : ''} para repasar`;
+    const tone = t(`review.summary.tone.${outcome === 'loss'
+      ? (acc >= 75 ? 'lossGood' : acc >= 60 ? 'mixed' : 'hard')
+      : acc >= 90 ? 'precise' : acc >= 75 ? 'solid' : acc >= 60 ? 'mixed' : 'hard'}`);
+    let txt = t('review.summary.side', {
+      name: name(c), tone, accuracy: formatPercent(acc, 1),
+      retracted: c === playerColor && retracted.length ? t('review.summary.withRetracted') : '',
+    });
+    if (good) txt += t('review.summary.good', { count: good });
+    if (bad) txt += t(good ? 'review.summary.badAfterGood' : 'review.summary.bad', { count: bad });
     return txt + '.';
   });
-  const intro = outcome === 'win' ? 'Ganaste. '
-    : outcome === 'draw' ? 'Tablas. '
-    : outcome === 'loss' ? (myMoves < 10 ? 'Perdiste, y la partida duró muy poco: hay pocas jugadas para sacar conclusiones. ' : 'Perdiste esta partida: veamos dónde se escapó. ')
+  const intro = outcome === 'win' ? t('review.summary.win')
+    : outcome === 'draw' ? t('review.summary.draw')
+    : outcome === 'loss' ? t(myMoves < 10 ? 'review.summary.lossShort' : 'review.summary.loss')
     : '';
   const badRetracted = retracted.filter(r => r.move.cls === 'blunder' || r.move.cls === 'mistake').length;
   const tb = retracted.length === 0 ? ''
-    : ` Además retiraste ${retracted.length} jugada${retracted.length > 1 ? 's' : ''} volviendo atrás${badRetracted ? ` (${badRetracted} ${badRetracted > 1 ? 'eran errores' : 'era un error'})` : ''}: abajo las podés repasar.`;
-  return `${intro}${parts.join(' ')}${tb} Empezá la revisión y te explico cada jugada.`;
+    : t('review.summary.retracted', {
+      count: retracted.length,
+      bad: badRetracted ? t('review.summary.retractedBad', { count: badRetracted }) : '',
+    });
+  return `${intro}${parts.join(' ')}${tb}${t('review.summary.start')}`;
 }
 
 // ─── API ─────────────────────────────────────────────────────────────────────
@@ -288,7 +298,7 @@ export async function fetchReview(moves: string[], signal?: AbortSignal): Promis
   });
   const data = await res.json().catch(() => null);
   if (!res.ok || !Array.isArray(data?.moves)) {
-    throw new Error(typeof data?.error === 'string' ? data.error : 'No se pudo revisar la partida.');
+    throw new Error(typeof data?.error === 'string' ? data.error : t('review.error.review'));
   }
   return data as GameReviewData;
 }
@@ -300,17 +310,17 @@ export async function fetchMoveExplanation(body: {
   try {
     const res = await fetch(`${API_URL}/review-explain`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, lang: lang.get() }),
     });
     const data = await res.json().catch(() => null);
     if (!res.ok) {
-      return { ok: false, text: typeof data?.error === 'string' ? data.error : 'No pude explicar esta jugada ahora. Probá de nuevo.' };
+      return { ok: false, text: typeof data?.error === 'string' ? data.error : t('review.error.explain') };
     }
     if (data?.coachAvailable === false || !data?.explanation) {
-      return { ok: false, text: 'El coach no está disponible en este momento (puede ser el límite de consultas). Probá de nuevo en unos segundos.' };
+      return { ok: false, text: t('review.error.coachUnavailable') };
     }
     return { ok: true, text: data.explanation as string };
   } catch {
-    return { ok: false, text: 'No hay conexión con el servidor.' };
+    return { ok: false, text: t('common.noConnection') };
   }
 }

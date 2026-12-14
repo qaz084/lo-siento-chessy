@@ -8,6 +8,8 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Chess, type Square } from 'chess.js';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
+import MoveInput from './MoveInput';
+import { actorsFor } from './speakMove';
 import { Check, X, Lightbulb, Eye, ChevronRight, Repeat, Trophy, HelpCircle, CalendarClock } from 'lucide-react';
 import { OPENINGS } from './openings';
 import { lineOf, buildSteps, START_FEN, MAIN_LINE } from './openingLines';
@@ -16,9 +18,9 @@ import {
 } from './progress';
 import { askCoach, sanitizeQuestion, type ChatMessage } from './api';
 import { ChatPanel } from './ui';
+import { formatDate, useT } from './i18n';
 
-const NEXT_ARROW_COLOR = 'rgba(201, 168, 76, 0.85)';
-const HINT_STYLE = { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' };
+const HINT_STYLE = { background: 'color-mix(in srgb, var(--c-info) 45%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-info)' };
 /** Una tanda corta: mejor varias por día que una eterna. */
 const SESSION_SIZE = 12;
 /** Desde cuántas tarjetas la tanda cuenta para la racha. */
@@ -39,6 +41,7 @@ function resolve(card: ReviewCard) {
 const keyOf = (c: ReviewCard) => `${c.openingId}|${c.lineId}|${c.ply}`;
 
 const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> = ({ coachId, modeSwitch }) => {
+  const { t } = useT();
   const progress = useProgress();
   // La tanda se arma al entrar: no cambia mientras la hacés
   const [queue, setQueue] = useState<ReviewCard[]>(() =>
@@ -157,7 +160,7 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
   }, [chatLog, loadingChat, cur, coachId, solved]);
 
   const arrows = useMemo<BoardArrow[]>(() =>
-    cur && hint >= 2 && !solved ? [[cur.expected.from, cur.expected.to, NEXT_ARROW_COLOR]] : [],
+    cur && hint >= 2 && !solved ? [[cur.expected.from, cur.expected.to, undefined, 'hint']] : [],
   [cur, hint, solved]);
   const squareStyles = useMemo(() => {
     const st: Record<string, React.CSSProperties> = {};
@@ -173,29 +176,24 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
     <div className={`practice-status${done ? ' practice-status--done' : ''}`} role="status">
       {done ? (
         <>
-          <p className="practice-status__title"><Trophy size={16} aria-hidden="true" /> ¡Tanda terminada!</p>
+          <p className="practice-status__title"><Trophy size={16} aria-hidden="true" /> {t('openingReview.doneTitle')}</p>
           <p className="practice-status__text">
-            {firstTry} de {uniqueCards} a la primera.{' '}
-            {missedKeys.size > 0
-              ? 'Las que fallaste vuelven a aparecer mañana.'
-              : 'Las vas a volver a ver más adelante, cada vez más espaciadas.'}
+            {t('openingReview.firstTry', { first: firstTry, total: uniqueCards })}{' '}
+            {t(missedKeys.size > 0 ? 'openingReview.missedBack' : 'openingReview.spaced')}
           </p>
           {dueReviews(progress).length > 0 && (
             <div className="practice-status__actions">
-              <button className="btn-secondary" onClick={restartSession}><Repeat size={13} aria-hidden="true" /> Otra tanda</button>
+              <button className="btn-secondary" onClick={restartSession}><Repeat size={13} aria-hidden="true" /> {t('openingReview.another')}</button>
             </div>
           )}
         </>
       ) : (
         <>
-          <p className="practice-status__title"><Check size={16} aria-hidden="true" /> No tenés jugadas para repasar</p>
-          <p className="practice-status__text">
-            Cuando practicás una apertura y fallás una jugada (o pedís pista), queda guardada acá. Te la volvemos a
-            preguntar hoy, mañana, en 3 días, en una semana… hasta que la sepas sin pensar.
-          </p>
+          <p className="practice-status__title"><Check size={16} aria-hidden="true" /> {t('openingReview.emptyTitle')}</p>
+          <p className="practice-status__text">{t('openingReview.emptyText')}</p>
           {upcoming && (
             <p className="practice-status__text">
-              <CalendarClock size={13} aria-hidden="true" /> Próximo repaso: {upcoming.split('-').reverse().join('/')}.
+              <CalendarClock size={13} aria-hidden="true" /> {t('openingReview.next', { date: formatDate(new Date(`${upcoming}T12:00:00`)) })}
             </p>
           )}
         </>
@@ -213,12 +211,12 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
           <>
             <p className="practice-status__title">
               <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {cur.expected.label}</span>
-              {failed ? 'Ahí está. La vas a volver a ver.' : '¡A la primera!'}
+              {t(failed ? 'openingReview.thereItIs' : 'openingReview.firstGo')}
             </p>
             <p className="practice-status__text">{cur.expected.explanation}</p>
             <div className="practice-status__actions">
               <button className="btn-primary" onClick={next}>
-                {idx + 1 < queue.length || failed ? 'Siguiente' : 'Terminar'} <ChevronRight size={14} aria-hidden="true" />
+                {t(idx + 1 < queue.length || failed ? 'openingReview.nextBtn' : 'openingReview.finish')} <ChevronRight size={14} aria-hidden="true" />
               </button>
             </div>
           </>
@@ -226,8 +224,8 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
           <>
             <p className="practice-status__title">
               {wrongSan
-                ? <><X size={16} aria-hidden="true" /> {wrongSan} no es la jugada de la línea. Probá otra vez.</>
-                : <>Jugás con {cur.opening.side === 'w' ? 'blancas' : 'negras'}: ¿qué va acá?</>}
+                ? <><X size={16} aria-hidden="true" /> {t('openings.wrong', { san: wrongSan })}</>
+                : t('openingReview.question', { side: t(`side.lower.${cur.opening.side}`) })}
             </p>
             {cur.card.ply > 0 && (
               <p className="practice-status__text review-card__moves">
@@ -236,28 +234,28 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
             )}
             <div className="practice-status__actions">
               <button className="btn-secondary" onClick={giveHint} disabled={hint >= 2}>
-                {hint === 0 ? <><Lightbulb size={13} aria-hidden="true" /> Qué pieza mover</> : <><Eye size={13} aria-hidden="true" /> Mostrar la jugada</>}
+                {hint === 0 ? <><Lightbulb size={13} aria-hidden="true" /> {t('puzzles.hintPiece')}</> : <><Eye size={13} aria-hidden="true" /> {t('openings.hint1')}</>}
               </button>
               <button className="btn-secondary" disabled={loadingChat}
-                onClick={() => ask('Estoy repasando esta apertura y no me sale la jugada. Sin decirme cuál es, ¿qué idea o principio tengo que tener en cuenta acá?')}>
-                <HelpCircle size={13} aria-hidden="true" /> Pedile una idea al coach
+                onClick={() => ask(t('openingReview.askIdea'))}>
+                <HelpCircle size={13} aria-hidden="true" /> {t('openingReview.askIdeaBtn')}
               </button>
             </div>
           </>
         )}
       </div>
       <ChatPanel
-        log={chatLog} value={chatInput}
+        log={chatLog} value={chatInput} voiceCoachId={coachId}
         onChange={setChatInput} onSend={() => ask(chatInput)} loading={loadingChat}
-        emptyText="Si no te acordás por qué se juega, preguntale al coach."
-        placeholder="¿Por qué esta jugada?"
+        emptyText={t('openingReview.chatEmpty')}
+        placeholder={t('openingReview.chatPlaceholder')}
       />
     </>
   );
 
   return (
     <>
-      <section className="board-section" aria-label="Tablero del repaso">
+      <section className="board-section" aria-label={t('openingReview.board')}>
         <Board
           fen={cur ? (solved ? cur.expected.fen : cur.fen) : START_FEN}
           orientation={cur?.opening.side ?? 'w'}
@@ -267,17 +265,19 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
           squareStyles={squareStyles}
           lastMove={shown && { from: shown.from, to: shown.to }}
           animationDuration={220}
+          actors={actorsFor(cur?.opening.side ?? null, 'rival')}
         />
       </section>
-      <nav className="board-controls" aria-label="Repaso">
+      <nav className="board-controls" aria-label={t('openingReview.label')}>
         <span className="board-controls__step">
-          {cur ? `Repaso ${Math.min(idx + 1, queue.length)} / ${queue.length}` : 'Repaso'}
+          {cur ? t('openingReview.step', { cur: Math.min(idx + 1, queue.length), total: queue.length }) : t('openingReview.label')}
         </span>
+        <MoveInput />
       </nav>
-      <aside className="study-picker" aria-label="Modo">
+      <aside className="study-picker" aria-label={t('openings.mode.label')}>
         <div className="opening-picker">{modeSwitch}</div>
       </aside>
-      <aside className="side-panel study-panel" aria-label="Repaso de aperturas">
+      <aside className="side-panel study-panel" aria-label={t('openingReview.panel')}>
         {sidePanel}
       </aside>
     </>

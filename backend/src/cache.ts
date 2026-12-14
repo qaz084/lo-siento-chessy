@@ -45,3 +45,9 @@ export function memoizeAsync<T>(
   }
   return p;
 }
+
+/**
+ * Clave de caché de un texto del coach: el idioma va primero, así la misma
+ * posición en español y en inglés no comparten respuesta.
+ */
+export const coachKey = (lang: string, ...parts: (string | number)[]) => [lang, ...parts].join('|');

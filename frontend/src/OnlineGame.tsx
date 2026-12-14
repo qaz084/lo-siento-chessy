@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Chess, type Square } from 'chess.js';
 import Board, { type PromotionPiece } from './Board';
+import MoveInput from './MoveInput';
 import {
   Link2, Copy, Check, Flag, Handshake, RotateCcw, LogOut, Users, Loader2,
   WifiOff, Circle, Plus, ClipboardCheck, Share2, Timer,
@@ -14,10 +15,13 @@ import ChessClock from './ChessClock';
 import { TIME_CONTROLS, timeControlById, tcLabel, type TimeControl } from './clock';
 import { API_URL, onlineSocketUrl, type Color, type ChatMessage } from './api';
 import { Collapsible, ChatPanel } from './ui';
+import { hasKey, t as tNow, useT } from './i18n';
 import { roomFromUrl, setRoomInUrl, roomLink } from './onlineUrl';
 import { useMediaQuery, TWO_COLUMNS_QUERY } from './layout';
 import { APP_NAME } from './brand';
 import type { ReviewRequest } from './review';
+import { actorsFor } from './speakMove';
+import { announce } from './announce';
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -77,33 +81,25 @@ function saveName(name: string): void {
   try { localStorage.setItem(NAME_KEY, name); } catch { /* sin localStorage */ }
 }
 
-const COLOR_NAME: Record<Color, string> = { w: 'blancas', b: 'negras' };
+const COLOR_NAME = (c: Color) => tNow(`side.lower.${c}`);
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
 function resultText(result: NonNullable<RoomState['result']>, state: RoomState): string {
   const { winner, reason } = result;
   if (winner) {
-    const loser = state.players[other(winner)]?.name ?? COLOR_NAME[other(winner)];
-    const head = state.you ? (state.you === winner ? '¡Ganaste!' : 'Perdiste.') : `Ganan las ${COLOR_NAME[winner]}.`;
-    if (reason === 'checkmate') return `${head} Jaque mate.`;
-    if (reason === 'timeout') return `${head} ${loser} se quedó sin tiempo.`;
-    if (reason === 'abandon') return `${head} ${loser} se desconectó y no volvió a tiempo.`;
-    return `${head} ${loser} abandonó.`;
+    const loser = state.players[other(winner)]?.name ?? COLOR_NAME(other(winner));
+    const head = state.you ? tNow(state.you === winner ? 'online.result.won' : 'online.result.lost') : tNow('online.result.sideWins', { side: COLOR_NAME(winner) });
+    if (reason === 'checkmate') return tNow('online.result.mate', { head });
+    if (reason === 'timeout') return tNow('online.result.timeout', { head, loser });
+    if (reason === 'abandon') return tNow('online.result.abandon', { head, loser });
+    return tNow('online.result.resign', { head, loser });
   }
-  const why: Record<ResultReason, string> = {
-    stalemate: 'por ahogado',
-    repetition: 'por triple repetición',
-    insufficient: 'por material insuficiente',
-    'fifty-moves': 'por la regla de las 50 jugadas',
-    agreement: 'de común acuerdo',
-    timeout: 'por tiempo: al rival no le alcanzaba el material para dar mate',
-    checkmate: '', resign: '', abandon: '',
-  };
-  return `Tablas ${why[reason]}.`;
+  return tNow(hasKey(`online.draw.${reason}`) ? `online.draw.${reason}` : 'online.draw.other');
 }
 
 // ─── Componente principal: lobby o sala ──────────────────────────────────────
 const OnlineGame: React.FC<{ onReview?: (req: ReviewRequest) => void }> = ({ onReview }) => {
+  const { t } = useT();
   const [token] = useState(loadToken);
   const [name, setName] = useState(loadName);
   const [roomId, setRoomId] = useState<string | null>(roomFromUrl);
@@ -128,7 +124,7 @@ const OnlineGame: React.FC<{ onReview?: (req: ReviewRequest) => void }> = ({ onR
   }, []);
 
   if (roomId && nameConfirmed) {
-    return <OnlineRoom key={roomId} roomId={roomId} token={token} name={name || 'Jugador'} onLeave={leaveRoom} onReview={onReview} />;
+    return <OnlineRoom key={roomId} roomId={roomId} token={token} name={name || t('online.defaultName')} onLeave={leaveRoom} onReview={onReview} />;
   }
   return (
     <Lobby
@@ -151,6 +147,7 @@ const Lobby: React.FC<{
   onJoin: () => void;
   onCancelJoin: () => void;
 }> = ({ joining, name, onNameChange, onCreate, onJoin, onCancelJoin }) => {
+  const { t } = useT();
   const [color, setColor] = useState<Color | 'random'>('w');
   const [tcId, setTcId] = useState('5+0');
   const [creating, setCreating] = useState(false);
@@ -167,51 +164,51 @@ const Lobby: React.FC<{
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || typeof data?.id !== 'string') {
-        setError(typeof data?.error === 'string' ? data.error : 'No se pudo crear la partida.');
+        setError(typeof data?.error === 'string' ? data.error : t('online.createError'));
         return;
       }
       onCreate(data.id);
     } catch {
-      setError('No hay conexión con el servidor. Revisá que el backend esté corriendo.');
+      setError(t('online.offline'));
     } finally {
       setCreating(false);
     }
   };
 
   return (
-    <section className="online-lobby" aria-label={joining ? 'Entrar a la partida' : 'Nueva partida en línea'}>
+    <section className="online-lobby" aria-label={t(joining ? 'online.joinLabel' : 'online.newLabel')}>
       {/* Decorativo: la posición inicial con el tema elegido */}
       <div className="online-lobby__preview" aria-hidden="true" inert>
-        <Board fen={START_FEN} orientation={color === 'b' ? 'b' : 'w'} movable={null} showCaptures={false} animationDuration={0} />
+        <Board fen={START_FEN} orientation={color === 'b' ? 'b' : 'w'} movable={null} showCaptures={false} animationDuration={0} decorative />
       </div>
       <div className="online-card">
         <h2 className="online-card__title">
           <Users size={18} aria-hidden="true" />
-          {joining ? 'Te invitaron a una partida' : 'Jugar con un amigo'}
+          {t(joining ? 'online.invited' : 'online.playFriend')}
         </h2>
         <p className="online-card__text">
           {joining
-            ? 'Poné tu nombre para que tu rival sepa quién sos.'
-            : 'Creá una partida y pasale el link a tu amigo: al abrirlo, juega con el otro color.'}
+            ? t('online.nameHint')
+            : t('online.createHint')}
         </p>
 
         <label className="online-field">
-          <span className="online-field__label">Tu nombre</span>
+          <span className="online-field__label">{t('online.yourName')}</span>
           <input className="online-field__input" type="text" value={name} maxLength={20}
-            onChange={(e) => onNameChange(e.target.value)} placeholder="Jugador"
+            onChange={(e) => onNameChange(e.target.value)} placeholder={t('online.defaultName')}
             autoComplete="nickname" spellCheck={false}
             onKeyDown={(e) => { if (e.key === 'Enter' && joining) onJoin(); }} />
         </label>
 
         {!joining && (
           <div className="online-field">
-            <span className="online-field__label" id="online-color-label">Jugás con</span>
+            <span className="online-field__label" id="online-color-label">{t('play.vs.youPlay')}</span>
             <div className="color-picker" role="radiogroup" aria-labelledby="online-color-label">
-              {([['w', 'Blancas'], ['b', 'Negras'], ['random', 'Al azar']] as const).map(([value, label]) => (
+              {(['w', 'b', 'random'] as const).map(value => (
                 <button key={value} role="radio" aria-checked={color === value}
                   className={`color-picker__option${color === value ? ' color-picker__option--active' : ''}`}
                   onClick={() => setColor(value)}>
-                  {label}
+                  {t(`play.color.${value}`)}
                 </button>
               ))}
             </div>
@@ -220,17 +217,17 @@ const Lobby: React.FC<{
 
         {!joining && (
           <label className="online-field">
-            <span className="online-field__label"><Timer size={12} aria-hidden="true" /> Reloj</span>
+            <span className="online-field__label"><Timer size={12} aria-hidden="true" /> {t('play.vs.clock')}</span>
             <select className="time-control__select" value={tcId} onChange={e => setTcId(e.target.value)}>
-              <option value="none">Sin reloj</option>
+              <option value="none">{t('play.vs.noClock')}</option>
               {TIME_CONTROLS.map(g => (
-                <optgroup key={g.group} label={g.group}>
-                  {g.items.map(i => <option key={i.id} value={i.id}>{i.id} · {g.group}</option>)}
+                <optgroup key={g.group} label={t(`clock.group.${g.group}`)}>
+                  {g.items.map(i => <option key={i.id} value={i.id}>{i.id} · {t(`clock.group.${g.group}`)}</option>)}
                 </optgroup>
               ))}
             </select>
             <span className="online-field__hint">
-              Si alguien se desconecta en plena partida, tiene un minuto para volver; si no, pierde.
+              {t('online.graceHint')}
             </span>
           </label>
         )}
@@ -240,13 +237,13 @@ const Lobby: React.FC<{
         <div className="online-card__actions">
           {joining ? (
             <>
-              <button className="btn-primary" onClick={onJoin}>Entrar a la partida</button>
-              <button className="btn-secondary" onClick={onCancelJoin}>Cancelar</button>
+              <button className="btn-primary" onClick={onJoin}>{t('online.joinLabel')}</button>
+              <button className="btn-secondary" onClick={onCancelJoin}>{t('common.cancel')}</button>
             </>
           ) : (
             <button className="btn-primary" onClick={create} disabled={creating}>
               {creating ? <Loader2 size={15} className="spin" aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
-              Crear partida
+              {t('online.create')}
             </button>
           )}
         </div>
@@ -260,6 +257,7 @@ const OnlineRoom: React.FC<{
   roomId: string; token: string; name: string; onLeave: () => void;
   onReview?: (req: ReviewRequest) => void;
 }> = ({ roomId, token, name, onLeave, onReview }) => {
+  const { t } = useT();
   const [state, setState]           = useState<RoomState | null>(null);
   const [conn, setConn]             = useState<ConnStatus>('connecting');
   const [fatal, setFatal]           = useState<string | null>(null);
@@ -292,7 +290,7 @@ const OnlineRoom: React.FC<{
           setState({ ...(msg as RoomState), receivedAt: performance.now() } as RoomState);
           setPendingFen(null);
         } else if (msg.t === 'error') {
-          if (msg.code === 'not-found') { closedByUs = true; setFatal(msg.message ?? 'La partida no existe.'); ws.close(); }
+          if (msg.code === 'not-found') { closedByUs = true; setFatal(msg.message ?? tNow('online.notFound')); ws.close(); }
           else setNotice(msg.message ?? null);
         }
       };
@@ -340,7 +338,8 @@ const OnlineRoom: React.FC<{
     <ChessClock
       remainingMs={clock.remaining[c]} since={state?.receivedAt ?? 0}
       running={clock.active === c && !over} lowMs={Math.max(10_000, clock.tc.base * 100)}
-      label={c === you ? 'Tu reloj' : 'Reloj del rival'}
+      label={t(c === you ? 'online.yourClock' : 'online.rivalClock')}
+      announceLow={c === you}
     />
   );
   // Cuenta regresiva del rival desconectado
@@ -367,6 +366,40 @@ const OnlineRoom: React.FC<{
     return true;
   }, [canMove, fen, send]);
 
+  // Eventos críticos para el lector de pantalla: el rival se desconecta o
+  // vuelve, se corta tu conexión, termina la partida, te ofrecen tablas
+  const rivalOnline = rival ? rival.online : null;
+  const prevRivalOnline = useRef<boolean | null>(null);
+  useEffect(() => {
+    const prev = prevRivalOnline.current;
+    prevRivalOnline.current = rivalOnline;
+    if (prev === null || rivalOnline === null || prev === rivalOnline || over) return;
+    const who = rival?.name ?? tNow('online.yourRival');
+    announce(tNow(rivalOnline ? 'online.back' : 'online.gone', { name: who }), { assertive: true });
+  }, [rivalOnline, rival?.name, over]);
+  const prevConn = useRef(conn);
+  useEffect(() => {
+    const prev = prevConn.current;
+    prevConn.current = conn;
+    if (prev === conn) return;
+    if (conn === 'reconnecting') announce(tNow('online.reconnecting'), { assertive: true });
+    else if (conn === 'open' && prev === 'reconnecting') announce(tNow('online.recovered'), { assertive: true });
+  }, [conn]);
+  const resultKey = state?.result ? `${state.result.winner}|${state.result.reason}` : null;
+  const prevResult = useRef(resultKey);
+  useEffect(() => {
+    const prev = prevResult.current;
+    prevResult.current = resultKey;
+    if (!resultKey || prev === resultKey || !state?.result) return;
+    // Mate y ahogado ya los anuncia el tablero con la jugada
+    if (state.result.reason === 'checkmate' || state.result.reason === 'stalemate' || state.result.reason === 'insufficient') return;
+    announce(resultText(state.result, state), { assertive: true });
+  }, [resultKey, state]);
+  const offerFromRival = !!you && state?.drawOffer === other(you);
+  useEffect(() => {
+    if (offerFromRival) announce(tNow('online.offersDraw', { name: rival?.name ?? tNow('online.yourRival') }));
+  }, [offerFromRival, rival?.name]);
+
   const lastMove = pendingFen ? null : state?.lastMove ?? null;
   const inCheck  = useMemo(() => new Chess(fen).inCheck(), [fen]);
 
@@ -374,7 +407,7 @@ const OnlineRoom: React.FC<{
   const waiting = !!state && !rival && !!you && !state.result;
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const shareLink = () => {
-    navigator.share({ title: APP_NAME, text: '¿Jugamos una partida?', url: link })
+    navigator.share({ title: APP_NAME, text: t('online.shareText'), url: link })
       .catch(() => { /* cancelado: no pasa nada */ });
   };
   const copyLink = async () => {
@@ -383,7 +416,7 @@ const OnlineRoom: React.FC<{
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      setNotice('No pude copiar el link: seleccionalo y copialo a mano.');
+      setNotice(t('online.copyFailed'));
     }
   };
 
@@ -401,14 +434,14 @@ const OnlineRoom: React.FC<{
   // ─── Sala inexistente ───────────────────────────────────────────────────────
   if (fatal) {
     return (
-      <section className="online-lobby" aria-label="Partida no encontrada">
+      <section className="online-lobby" aria-label={t('online.notFoundLabel')}>
         <div className="online-card">
           <h2 className="online-card__title"><WifiOff size={18} aria-hidden="true" /> {fatal}</h2>
           <p className="online-card__text">
-            Las partidas se guardan mientras el servidor está prendido. Si se reinició, creá una nueva.
+            {t('online.notFoundText')}
           </p>
           <div className="online-card__actions">
-            <button className="btn-primary" onClick={onLeave}><Plus size={15} aria-hidden="true" /> Crear otra partida</button>
+            <button className="btn-primary" onClick={onLeave}><Plus size={15} aria-hidden="true" /> {t('online.createAnother')}</button>
           </div>
         </div>
       </section>
@@ -417,13 +450,13 @@ const OnlineRoom: React.FC<{
 
   // ─── Texto de estado ────────────────────────────────────────────────────────
   let status: string;
-  if (!state) status = 'Conectando…';
+  if (!state) status = t('online.status.connecting');
   else if (state.result) status = resultText(state.result, state);
-  else if (!you) status = `Estás mirando la partida. Juegan las ${COLOR_NAME[turn]}.`;
-  else if (!rival) status = 'Esperando a tu rival. Pasale el link.';
-  else if (pendingFen) status = 'Enviando jugada…';
-  else if (turn === you) status = inCheck ? '¡Jaque! Te toca.' : 'Te toca.';
-  else status = `Le toca a ${rival.name}.`;
+  else if (!you) status = t('online.status.watching', { side: COLOR_NAME(turn) });
+  else if (!rival) status = t('online.status.waiting');
+  else if (pendingFen) status = t('online.status.sending');
+  else if (turn === you) status = t(inCheck ? 'online.status.check' : 'online.status.yourTurn');
+  else status = t('online.status.theirTurn', { name: rival.name });
 
   const opponentOffersDraw = !!you && state?.drawOffer === other(you);
   const iOfferedDraw       = !!you && state?.drawOffer === you;
@@ -434,28 +467,28 @@ const OnlineRoom: React.FC<{
   // Recién creada: el link es lo principal (en celular, justo debajo del tablero)
   const inviteHero = waiting && (
         <section className="online-invite online-invite--hero" aria-labelledby="invite-title">
-          <h2 id="invite-title" className="online-invite__title"><Link2 size={16} aria-hidden="true" /> Invitá a tu amigo</h2>
-          <p className="online-invite__text">Pasale este link: al abrirlo, juega con el otro color.</p>
+          <h2 id="invite-title" className="online-invite__title"><Link2 size={16} aria-hidden="true" /> {t('online.invite.title')}</h2>
+          <p className="online-invite__text">{t('online.invite.text')}</p>
           <input className="online-invite__link online-invite__link--hero" readOnly value={link}
-            onFocus={(e) => e.currentTarget.select()} aria-label="Link de la partida" />
+            onFocus={(e) => e.currentTarget.select()} aria-label={t('online.invite.link')} />
           <div className="online-invite__actions">
             <button className="btn-primary" onClick={copyLink}>
               {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-              {copied ? '¡Copiado!' : 'Copiar link'}
+              {copied ? t('play.export.copied') : t('online.invite.copy')}
             </button>
             {canShare && (
               <button className="btn-secondary" onClick={shareLink}>
-                <Share2 size={15} aria-hidden="true" /> Compartir
+                <Share2 size={15} aria-hidden="true" /> {t('online.invite.share')}
               </button>
             )}
           </div>
-          <p className="sr-only" aria-live="polite">{copied ? 'Link copiado' : ''}</p>
+          <p className="sr-only" aria-live="polite">{copied ? t('online.invite.copiedSr') : ''}</p>
         </section>
   );
 
   return (
     <>
-      <section className="board-section" aria-label="Tablero de la partida en línea">
+      <section className="board-section" aria-label={t('online.board')}>
         <div className={`board-clocks${clock ? ' board-clocks--timed' : ''}`}>
           <Board
             fen={fen}
@@ -465,6 +498,7 @@ const OnlineRoom: React.FC<{
             lastMove={lastMove}
             dimmed={conn !== 'open'}
             premoveColor={premoveColor}
+            actors={actorsFor(you, 'rival')}
           />
           {clock && (
             <>
@@ -477,47 +511,48 @@ const OnlineRoom: React.FC<{
 
       {!twoColumns && inviteHero && <div className="play-presence">{inviteHero}</div>}
 
-      <nav className="board-controls" aria-label="Acciones de la partida">
+      <nav className="board-controls" aria-label={t('online.actions')}>
         {!over && you && (
           confirmResign ? (
             <>
-              <span className="online-confirm">¿Abandonar?</span>
-              <button className="btn-secondary online-danger" onClick={() => { send({ t: 'resign' }); setConfirmResign(false); }}>Sí, abandono</button>
-              <button className="btn-secondary" onClick={() => setConfirmResign(false)}>No</button>
+              <span className="online-confirm">{t('online.resignQ')}</span>
+              <button className="btn-secondary online-danger" onClick={() => { send({ t: 'resign' }); setConfirmResign(false); }}>{t('online.resignYes')}</button>
+              <button className="btn-secondary" onClick={() => setConfirmResign(false)}>{t('online.no')}</button>
             </>
           ) : (
             <>
               <button className="btn-icon btn-icon--danger" onClick={() => setConfirmResign(true)}
-                disabled={!rival || conn !== 'open'} aria-label="Abandonar" title="Abandonar">
+                disabled={!rival || conn !== 'open'} aria-label={t('online.resign')} title={t('online.resign')}>
                 <Flag size={17} aria-hidden="true" />
               </button>
               <button className="btn-icon" onClick={() => send({ t: 'draw-offer' })}
-                disabled={!rival || conn !== 'open' || !!state?.drawOffer} aria-label="Ofrecer tablas" title="Ofrecer tablas">
+                disabled={!rival || conn !== 'open' || !!state?.drawOffer} aria-label={t('online.offerDraw')} title={t('online.offerDraw')}>
                 <Handshake size={17} aria-hidden="true" />
               </button>
             </>
           )
         )}
-        <button className="btn-icon" onClick={onLeave} aria-label="Salir de la partida" title="Salir">
+        <button className="btn-icon" onClick={onLeave} aria-label={t('online.leave')} title={t('online.leaveShort')}>
           <LogOut size={17} aria-hidden="true" />
         </button>
+        <MoveInput />
       </nav>
 
-      <aside className="side-panel" aria-label="Partida en línea">
+      <aside className="side-panel" aria-label={t('online.panel')}>
         {/* Estado */}
         <div className={`online-status${myTurnNow ? ' online-status--turn' : ''}${over ? ' online-status--over' : ''}`}
           role="status" aria-live="polite">
           {conn !== 'open' && (
             <p className="online-status__conn">
               <Loader2 size={13} className="spin" aria-hidden="true" />
-              {conn === 'connecting' ? 'Conectando con el servidor…' : 'Se cortó la conexión. Reconectando…'}
+              {t(conn === 'connecting' ? 'online.connServer' : 'online.reconnecting')}
             </p>
           )}
           <p className="online-status__text">{status}</p>
-          {clock && <p className="online-status__hint">Reloj {tcLabel(clock.tc)}{clock.active === null && !over ? ': empieza a correr después de la primera jugada de cada uno.' : ''}</p>}
+          {clock && <p className="online-status__hint">{t('online.clock', { tc: tcLabel(clock.tc) })}{clock.active === null && !over ? t('online.clockStarts') : ''}</p>}
           {graceLeft !== null && (
             <p className="online-status__grace" role="status">
-              {rival?.name ?? 'Tu rival'} se desconectó. Si no vuelve en {graceLeft} s, ganás la partida.
+              {t('online.grace', { name: rival?.name ?? t('online.yourRival'), count: graceLeft })}
             </p>
           )}
 
@@ -528,14 +563,14 @@ const OnlineRoom: React.FC<{
                 <li key={c} className={`online-player${turn === c && !over ? ' online-player--turn' : ''}`}>
                   <span className={`online-player__piece online-player__piece--${c}`} aria-hidden="true" />
                   <span className="online-player__name">
-                    {p ? p.name : <em>esperando…</em>}
-                    {you === c && <span className="online-player__you"> (vos)</span>}
+                    {p ? p.name : <em>{t('online.waitingName')}</em>}
+                    {you === c && <span className="online-player__you">{t('online.you')}</span>}
                   </span>
                   {p && (
                     <span className={`online-player__dot${p.online ? ' online-player__dot--on' : ''}`}
-                      title={p.online ? 'Conectado' : 'Desconectado'}>
+                      title={t(p.online ? 'online.connected' : 'online.disconnected')}>
                       <Circle size={8} aria-hidden="true" />
-                      <span className="sr-only">{p.online ? 'conectado' : 'desconectado'}</span>
+                      <span className="sr-only">{t(p.online ? 'online.connected' : 'online.disconnected')}</span>
                     </span>
                   )}
                 </li>
@@ -545,24 +580,24 @@ const OnlineRoom: React.FC<{
 
           {opponentOffersDraw && !over && (
             <div className="online-offer">
-              <p>{rival?.name ?? 'Tu rival'} te ofrece tablas.</p>
+              <p>{t('online.offersDraw', { name: rival?.name ?? t('online.yourRival') })}</p>
               <div className="online-offer__actions">
-                <button className="btn-secondary" onClick={() => send({ t: 'draw-accept' })}><Check size={13} aria-hidden="true" /> Aceptar</button>
-                <button className="btn-secondary" onClick={() => send({ t: 'draw-decline' })}>Rechazar</button>
+                <button className="btn-secondary" onClick={() => send({ t: 'draw-accept' })}><Check size={13} aria-hidden="true" /> {t('online.accept')}</button>
+                <button className="btn-secondary" onClick={() => send({ t: 'draw-decline' })}>{t('online.decline')}</button>
               </div>
             </div>
           )}
-          {iOfferedDraw && !over && <p className="online-status__hint">Ofreciste tablas. Esperando respuesta…</p>}
+          {iOfferedDraw && !over && <p className="online-status__hint">{t('online.offered')}</p>}
 
           {over && you && (
             <div className="online-offer">
-              {rivalWantsRematch && !iWantRematch && <p>{rival?.name ?? 'Tu rival'} quiere la revancha.</p>}
+              {rivalWantsRematch && !iWantRematch && <p>{t('online.wantsRematch', { name: rival?.name ?? t('online.yourRival') })}</p>}
               <div className="online-offer__actions">
                 <button className="btn-secondary" onClick={() => send({ t: 'rematch' })} disabled={iWantRematch || !rival}>
                   <RotateCcw size={13} aria-hidden="true" />
-                  {iWantRematch ? 'Esperando a tu rival…' : rivalWantsRematch ? 'Aceptar revancha' : 'Revancha'}
+                  {t(iWantRematch ? 'online.waitingRival' : rivalWantsRematch ? 'online.acceptRematch' : 'online.rematch')}
                 </button>
-                <button className="btn-secondary" onClick={onLeave}><Plus size={13} aria-hidden="true" /> Nueva partida</button>
+                <button className="btn-secondary" onClick={onLeave}><Plus size={13} aria-hidden="true" /> {t('online.newGame')}</button>
               </div>
             </div>
           )}
@@ -570,10 +605,10 @@ const OnlineRoom: React.FC<{
           {over && state && state.moves.length > 0 && onReview && (
             <button className="btn-primary review-cta" onClick={() => onReview({
               moves: state.moves,
-              players: { w: state.players.w?.name ?? 'Blancas', b: state.players.b?.name ?? 'Negras' },
+              players: { w: state.players.w?.name ?? t('side.cap.w'), b: state.players.b?.name ?? t('side.cap.b') },
               orientation: you ?? 'w', playerColor: null, result: status,
             })}>
-              <ClipboardCheck size={16} aria-hidden="true" /> Revisar partida
+              <ClipboardCheck size={16} aria-hidden="true" /> {t('play.panel.reviewGame')}
             </button>
           )}
 
@@ -583,27 +618,27 @@ const OnlineRoom: React.FC<{
         {twoColumns && inviteHero}
 
         {/* Invitación (ya hay rival: queda a mano para mandarle a alguien que mire) */}
-        {!waiting && <Collapsible title="Invitar" defaultOpen={false}>
+        {!waiting && <Collapsible title={t('online.invite.label')} defaultOpen={false}>
           <div className="online-invite">
             <p className="online-invite__text">
-              Mandale este link a tu amigo. Si ya hay dos jugadores, el que entre mira la partida.
+              {t('online.invite.more')}
             </p>
             <div className="online-invite__row">
               <Link2 size={14} aria-hidden="true" className="online-invite__icon" />
               <input className="online-invite__link" readOnly value={link}
-                onFocus={(e) => e.currentTarget.select()} aria-label="Link de la partida" />
+                onFocus={(e) => e.currentTarget.select()} aria-label={t('online.invite.link')} />
               <button className="btn-secondary" onClick={copyLink}>
                 {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-                {copied ? 'Copiado' : 'Copiar'}
+                {copied ? t('online.invite.copied') : t('play.export.copy')}
               </button>
             </div>
           </div>
         </Collapsible>}
 
         {/* Jugadas */}
-        <Collapsible title={`Jugadas${state?.moves.length ? ` (${state.moves.length})` : ''}`}>
+        <Collapsible title={state?.moves.length ? t('online.movesCount', { count: state.moves.length }) : t('online.moves')}>
           {state && state.moves.length > 0 ? (
-            <ol className="line-moves line-moves--scroll" aria-label="Jugadas de la partida">
+            <ol className="line-moves line-moves--scroll" aria-label={t('online.movesLabel')}>
               {state.moves.filter((_, i) => i % 2 === 0).map((_, p) => (
                 <li key={p} className="line-moves__pair">
                   <span className="line-moves__num">{p + 1}.</span>
@@ -616,17 +651,17 @@ const OnlineRoom: React.FC<{
               ))}
             </ol>
           ) : (
-            <p className="online-invite__text">Todavía no hay jugadas.</p>
+            <p className="online-invite__text">{t('online.noMoves')}</p>
           )}
         </Collapsible>
 
         <ChatPanel
-          title="Chat de la partida"
-          inputLabel="Mensaje para tu rival"
+          title={t('online.chatTitle')}
+          inputLabel={t('online.chatInput')}
           log={chatLog} value={chatInput}
           onChange={setChatInput} onSend={sendChat} loading={conn !== 'open'}
-          emptyText="Saludá a tu rival 👋"
-          placeholder="Escribí un mensaje…"
+          emptyText={t('online.chatEmpty')}
+          placeholder={t('online.chatPlaceholder')}
           maxLength={300}
         />
       </aside>

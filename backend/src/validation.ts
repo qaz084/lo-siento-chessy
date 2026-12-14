@@ -131,3 +131,9 @@ export function parsePuzzle(input: unknown, fen: string): PuzzleContext | null {
     .filter(Boolean);
   return { solution, side, themes };
 }
+
+/** Idioma de las respuestas del coach: 'es' (por defecto), 'en' o 'pt'. */
+export type Lang = 'es' | 'en' | 'pt';
+export function parseLang(input: unknown): Lang {
+  return input === 'en' || input === 'pt' || input === 'es' ? input : 'es';
+}

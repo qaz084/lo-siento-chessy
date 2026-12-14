@@ -1,0 +1,1669 @@
+{
+  "common": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "send": "Send",
+    "retry": "Try again",
+    "loading": "Loading…",
+    "noConnection": "There’s no connection to the server."
+  },
+  "chat": {
+    "title": "Chat with the coach",
+    "empty": "Ask a question about the position or the coach’s suggestions.",
+    "placeholder": "Why that move? What if…?",
+    "inputLabel": "Question for the coach",
+    "error": {
+      "generic": "I couldn’t answer right now. Try again in a few seconds.",
+      "noAnswer": "The coach didn’t answer.",
+      "offline": "There’s no connection to the server. Check that the backend is running."
+    }
+  },
+  "a11y": {
+    "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "notation": "Type a move in notation (Nf3, g1f3, O-O).",
+      "board": "Go to the board.",
+      "read": "Read the position: pieces, turn, check and material.",
+      "help": "Open this help.",
+      "arrows": "On the board: move between squares (they follow the orientation).",
+      "select": "On the board: pick a piece, then the target square.",
+      "escape": "Cancel the selection, the premove or the promotion.",
+      "homeEnd": "On the board: first and last square of the rank. Off the board: first and last move.",
+      "history": "Off the board: previous and next move."
+    },
+    "keys": {
+      "space": "Space",
+      "home": "Home",
+      "end": "End"
+    },
+    "panel": {
+      "title": "Accessibility and language",
+      "language": "Language",
+      "languageHint": "The coach also answers in this language.",
+      "announce": "Announcement detail",
+      "announceBrief": "Brief",
+      "announceFull": "Full",
+      "announceHint": "Brief: just the move. Full: move, capture, check and the coach’s reaction.",
+      "contrast": "High contrast",
+      "contrastAuto": "Same as the system",
+      "contrastOn": "On",
+      "contrastOff": "Off",
+      "contrastHint": "Pure white text, visible borders and the high-contrast board.",
+      "fontScale": "Text size",
+      "cvd": "Colorblind colors",
+      "cvdNone": "Normal",
+      "cvdProtanDeutan": "Protanopia or deuteranopia (blue and orange)",
+      "cvdTritan": "Tritanopia (teal and pink)",
+      "cvdHint": "Changes the colors of the arrows, the move classification and the coach’s mood. Threats are always dashed and moves always carry their symbol.",
+      "board": "Board",
+      "seeShortcuts": "See the keyboard shortcuts",
+      "voice": "Coach voice",
+      "voiceHint": "The coach reads aloud, in their own voice and in the chosen language. ▶ button in their bubble and on each chat message. Escape stops the voice.",
+      "autoRead": "Read short reactions automatically",
+      "autoReadHint": "Long explanations are only read with the ▶ button.",
+      "autoReadClash": "With announcements set to \"Full\", your screen reader already reads each reaction: you’ll hear them twice.",
+      "autoReadOff": "Turn off automatic reading",
+      "voiceOn": "Read aloud"
+    }
+  },
+  "board": {
+    "input": {
+      "form": "Play with the keyboard",
+      "label": "Move in notation",
+      "placeholder": "Move: Nf3, g1f3, O-O…",
+      "hint": "Accepts English (Nf3), Spanish (Cf3) and Portuguese notation, and UCI (g1f3). Press Enter to play.",
+      "play": "Play",
+      "read": "Read the position (L)",
+      "shortcuts": "Keyboard shortcuts (?)"
+    },
+    "themes": {
+      "pizarra": "Slate",
+      "clasico": "Classic",
+      "madera": "Wood",
+      "alto-contraste": "High contrast"
+    },
+    "label": "Board",
+    "gridHelp": "Arrow keys to move between squares, Enter or Space to pick a piece and move it, Escape to cancel.",
+    "promotion": {
+      "dialog": "Choose the promotion piece",
+      "title": "Promote",
+      "cancelled": "Promotion cancelled.",
+      "choose": "Choose the promotion piece.",
+      "first": "Choose the promotion piece first."
+    },
+    "selectionCancelled": "Selection cancelled.",
+    "premoveCleared": "Premove cleared.",
+    "premoveSet": "Premove set: {piece} from {from} to {to}.",
+    "rivalPiece": "That piece belongs to your opponent.",
+    "notAccepted": "The move was not accepted.",
+    "locked": {
+      "viewOnly": "This board is view-only.",
+      "over": "The game is over.",
+      "thinking": "Wait: your opponent is thinking.",
+      "cannotMove": "You can’t move right now.",
+      "notYourTurn": "It’s not your turn."
+    },
+    "notation": {
+      "empty": "Type a move, for example Nf3 or g1f3.",
+      "syntax": "I don’t understand “{text}”. Try Nf3, e4, exd5, g1f3 or O-O.",
+      "ambiguous": "{count} {pieces} can go to {to}: type {options}.",
+      "noCastle": "You can’t castle on that side right now.",
+      "illegal": "{text} is not a legal move in this position.",
+      "noPiece": {
+        "p": "No pawn can go to {to}.",
+        "n": "No knight can go to {to}.",
+        "b": "No bishop can go to {to}.",
+        "r": "No rook can go to {to}.",
+        "q": "No queen can go to {to}.",
+        "k": "The king can’t go to {to}."
+      }
+    },
+    "captured": {
+      "by": "{side} captured: {list}",
+      "advantage": ". Material advantage: +{count}",
+      "none": "{side} hasn’t captured any pieces"
+    },
+    "arrows": {
+      "legend": "What each arrow means",
+      "own": "Your best moves (1 = the best)",
+      "engine": "Engine recommendations (1 = the best)",
+      "threat": "Opponent’s threats (dashed line, !)",
+      "hint": "Hint (?)",
+      "best": "Best move (★)",
+      "line": "Move from the line (●)"
+    }
+  },
+  "speak": {
+    "piece": {
+      "p": "pawn",
+      "n": "knight",
+      "b": "bishop",
+      "r": "rook",
+      "q": "queen",
+      "k": "king"
+    },
+    "pieces": {
+      "p": "pawns",
+      "n": "knights",
+      "b": "bishops",
+      "r": "rooks",
+      "q": "queens",
+      "k": "kings"
+    },
+    "the": {
+      "p": "the pawn",
+      "n": "the knight",
+      "b": "the bishop",
+      "r": "the rook",
+      "q": "the queen",
+      "k": "the king"
+    },
+    "white": {
+      "p": "white pawn",
+      "n": "white knight",
+      "b": "white bishop",
+      "r": "white rook",
+      "q": "white queen",
+      "k": "white king"
+    },
+    "black": {
+      "p": "black pawn",
+      "n": "black knight",
+      "b": "black bishop",
+      "r": "black rook",
+      "q": "black queen",
+      "k": "black king"
+    },
+    "selected": {
+      "p": "selected",
+      "n": "selected",
+      "b": "selected",
+      "r": "selected",
+      "q": "selected",
+      "k": "selected"
+    },
+    "square": {
+      "empty": "empty",
+      "inCheck": "in check",
+      "capturable": "can be captured",
+      "target": "possible move",
+      "premove": "premove"
+    },
+    "selection": "{piece} on {square} {selected}.",
+    "noMoves": "It has no moves.",
+    "movesList": {
+      "one": "{count} move: {list}.",
+      "other": "{count} moves: {list}."
+    },
+    "side": {
+      "w": "White",
+      "b": "Black"
+    },
+    "turn": {
+      "w": "White to move",
+      "b": "Black to move"
+    },
+    "materialEven": "Material is even",
+    "materialUp": {
+      "w": {
+        "one": "White is up {count} point of material",
+        "other": "White is up {count} points of material"
+      },
+      "b": {
+        "one": "Black is up {count} point of material",
+        "other": "Black is up {count} points of material"
+      }
+    },
+    "actor": {
+      "you": {
+        "played": "You played",
+        "captured": "You captured",
+        "short": "You"
+      },
+      "computer": {
+        "played": "The computer played",
+        "captured": "The computer captured",
+        "short": "Computer"
+      },
+      "rival": {
+        "played": "Your opponent played",
+        "captured": "Your opponent captured",
+        "short": "Opponent"
+      },
+      "white": {
+        "played": "White played",
+        "captured": "White captured",
+        "short": "White"
+      },
+      "black": {
+        "played": "Black played",
+        "captured": "Black captured",
+        "short": "Black"
+      }
+    },
+    "castle": {
+      "short": "short castling",
+      "long": "long castling"
+    },
+    "castleBy": "{who}: {castle}",
+    "brief": {
+      "move": "{who}: {piece} to {to}",
+      "capture": "{who}: {piece} takes on {to}"
+    },
+    "promotesTo": ", promotes to {piece}",
+    "promote": "{who}: the pawn promotes to {piece} on {to}",
+    "promoteCapture": "{who}: the pawn takes on {to} and promotes to {piece}",
+    "capture": "{subject} {captured} on {to} with {piece}",
+    "move": "{subject} {piece} from {from} to {to}",
+    "end": {
+      "mateYouWin": "Checkmate. You win",
+      "mateYouLose": "Checkmate. You lose",
+      "mateW": "Checkmate. White wins",
+      "mateB": "Checkmate. Black wins",
+      "stalemate": "Stalemate: draw",
+      "insufficient": "Draw by insufficient material",
+      "threefold": "Draw by threefold repetition",
+      "draw": "Draw"
+    },
+    "check": "Check",
+    "san": {
+      "to": "{piece} to {to}",
+      "takes": "{piece} takes on {to}",
+      "check": ", check",
+      "mate": ", checkmate"
+    }
+  },
+  "evaluation": {
+    "label": "Evaluation",
+    "hidden": "Evaluation hidden during the game",
+    "loading": "Evaluating…",
+    "whiteWon": "White wins",
+    "blackWon": "Black wins",
+    "draw": "Draw",
+    "mateW": "White mates in {count}",
+    "mateB": "Black mates in {count}",
+    "equal": "Equal position",
+    "upW": {
+      "one": "White is up {pawns} pawn",
+      "other": "White is up {pawns} pawns"
+    },
+    "upB": {
+      "one": "Black is up {pawns} pawn",
+      "other": "Black is up {pawns} pawns"
+    }
+  },
+  "clock": {
+    "secondsLeft": {
+      "one": "{count} second left on your clock.",
+      "other": "{count} seconds left on your clock."
+    },
+    "group": {
+      "Bala": "Bullet",
+      "Blitz": "Blitz",
+      "Rápida": "Rapid",
+      "Clásica": "Classical"
+    },
+    "seconds": "{count} s",
+    "tip": {
+      "rushedBlunder": "That one was rushed and it cost you. Before letting go of the piece: what checks, captures or threats does your opponent have? That check takes two seconds and is worth the game.",
+      "lowInc": "Time trouble: simple, safe moves, trade pieces and don’t calculate long lines. Each move adds {inc} s: by playing fast you win back clock time.",
+      "lowNoInc": "Time trouble with no increment: simple, safe moves, trade pieces, no long calculations. Right now the clock matters more than the position.",
+      "forced": "It was practically the only move and it took you {time}. Forced moves are played instantly: save that time for critical positions.",
+      "slowOpening": "{time} in the opening is a lot for a {tc} game. Play what you know quickly: you’ll need the time you save now later.",
+      "slow": "You thought for {time}; in a {tc} game a healthy pace is about {budget} per move. Spend that much only at critical moments (trades, king attacks, endgames).",
+      "rivalLow": "Your opponent is short on time: keep pieces on the board, play fast and set problems. Make every move force them to think.",
+      "thoughtButMissed": "You thought and still missed something. Order your search: first your opponent’s threats, then your forcing moves, and only then the quiet ones."
+    },
+    "tips": {
+      "estratega": [
+        "Play the first move that looks sound and use the clock only to check that nothing hangs.",
+        "In fast games the winner is whoever makes fewer mistakes, not whoever plays the best moves: keep the position simple.",
+        "If nothing is urgent, improve your worst piece and move on. You don’t need to find the perfect move."
+      ],
+      "tactico": [
+        "Checks, captures and threats first, on both sides. If nothing is forcing, quickly play something useful.",
+        "In blitz, patterns matter more than calculation: if the move looks natural, it’s probably good. Play it.",
+        "Set problems: a threat forces your opponent to spend time on the reply."
+      ],
+      "tormenta": [
+        "Spend your time at critical moments, when the position opens up. Play developing moves quickly.",
+        "With the initiative, your opponent’s clock runs faster: every threat forces them to think.",
+        "Prepare your openings: the time you don’t spend early is the time you’ll have for the attack."
+      ],
+      "boa": [
+        "Before each move, one quick question: what does your opponent want? Stopping it is often the move.",
+        "No need for long lines in quiet positions: improve a piece and pass the turn.",
+        "When ahead, play simple and safe. With no risks, the clock can’t betray you."
+      ],
+      "purista": [
+        "Play the natural move: it’s almost always right and it takes no time to find.",
+        "If you’re better, simplify: a clear endgame is played quickly and without scares.",
+        "Don’t look for complications when short on time. Clarity saves time."
+      ],
+      "clasico": [
+        "Develop, castle and take the center without overthinking: principles save you time.",
+        "Don’t play moves “just in case”: every move needs a clear purpose, and that’s decided quickly.",
+        "Know your openings well: every move played from memory is time left for the middlegame."
+      ]
+    }
+  },
+  "coach": {
+    "mood": {
+      "neutral": "attentive",
+      "contento": "happy",
+      "sorprendido": "surprised",
+      "preocupado": "worried",
+      "horrorizado": "horrified"
+    },
+    "presence": {
+      "label": "Your coach, {name}",
+      "writing": "Writing the explanation…",
+      "more": "See the full explanation"
+    }
+  },
+  "moves": {
+    "title": "Moves",
+    "label": "Game moves",
+    "hint": "Use the arrow keys to move through the game",
+    "empty": "No moves yet.",
+    "first": "Go to the start",
+    "firstTitle": "Start (Home)",
+    "prev": "Previous move",
+    "prevTitle": "Previous (←)",
+    "next": "Next move",
+    "nextTitle": "Next (→)",
+    "last": "Go to the last move",
+    "lastTitle": "Last (End)"
+  },
+  "reactions": {
+    "estratega": {
+      "idle": [
+        "Easy now, make your move. I’m watching the structure.",
+        "Think about a plan, not just the next move."
+      ],
+      "byClass": {
+        "brilliant": [
+          "You gave up material and it works?! That’s seeing far ahead.",
+          "A sacrifice with a point. You made me smile.",
+          "Brilliant! Not everyone finds that."
+        ],
+        "great": [
+          "It was the only move that held everything. Well spotted.",
+          "That one wasn’t easy to find. Nicely done.",
+          "Exactly what the position asked for!"
+        ],
+        "best": [
+          "Exactly. That’s what I would have played.",
+          "Clean and precise. That’s how you build an advantage.",
+          "The best move. Keep it up."
+        ],
+        "excellent": [
+          "Very good: solid and risk-free.",
+          "Well played: almost as good as the best.",
+          "Tidy. You keep everything under control."
+        ],
+        "good": [
+          "Playable. There was something a bit better.",
+          "Fine, though the position offered more.",
+          "OK, but think about your plan."
+        ],
+        "inaccuracy": [
+          "Hmm, a little of the advantage slipped away.",
+          "Nothing serious, but there was something more precise.",
+          "Careful, that loosens the position a bit."
+        ],
+        "mistake": [
+          "Careful, that makes the position harder.",
+          "That one costs you. Check what your opponent threatens.",
+          "Oops, you lost ground there."
+        ],
+        "blunder": [
+          "Oops! That’s a serious mistake.",
+          "No, no! That changes the game.",
+          "Blunder. Breathe and check what you left hanging."
+        ]
+      },
+      "loses": [
+        "Oops! That gives away {piece}.",
+        "Careful! {piece} is left hanging."
+      ],
+      "win": [
+        "You won! A well-built game.",
+        "Victory. Now let’s review what worked."
+      ],
+      "loss": [
+        "This one got away. Let’s review it together.",
+        "Losing teaches too. On to the review."
+      ],
+      "draw": [
+        "Draw. A balanced game.",
+        "Nobody could break through. Draw."
+      ]
+    },
+    "tactico": {
+      "idle": [
+        "Look for checks, captures and threats. Always.",
+        "Come on, tactics don’t wait."
+      ],
+      "byClass": {
+        "brilliant": [
+          "SACRIFICE!! That’s what I like.",
+          "What a blow! You calculated it all.",
+          "Fireworks! Brilliant."
+        ],
+        "great": [
+          "That was the only move! Well calculated.",
+          "You found the forcing move. Nice!",
+          "Pure tactical precision!"
+        ],
+        "best": [
+          "That one! Straight to the target.",
+          "The best move. Quick and accurate.",
+          "Well calculated."
+        ],
+        "excellent": [
+          "Good, you keep the initiative.",
+          "Solid. Keep pressing.",
+          "Good, the attack is still alive."
+        ],
+        "good": [
+          "OK, but there was something sharper.",
+          "Playable. Did you see the captures?",
+          "Fine, though you could squeeze harder."
+        ],
+        "inaccuracy": [
+          "Hmm, you lost a tempo.",
+          "That doesn’t press. Look for forcing moves.",
+          "A bit of initiative slipped away."
+        ],
+        "mistake": [
+          "Careful! You handed your opponent a tactic.",
+          "That leaves something loose. Check the captures.",
+          "Uh-oh, your opponent has a shot there."
+        ],
+        "blunder": [
+          "Ouch! That’s a serious mistake.",
+          "No! There’s a tactic against you.",
+          "Stop! That loses badly."
+        ]
+      },
+      "loses": [
+        "Oops! That gives away {piece}.",
+        "{piece} is hanging!"
+      ],
+      "win": [
+        "You won! What an attack!",
+        "Victory! You closed it out well."
+      ],
+      "loss": [
+        "You lost. Let’s see which tactic slipped by.",
+        "Not this time. Let’s review the shots."
+      ],
+      "draw": [
+        "Draw. The final blow was missing.",
+        "Draw. Nobody found the finish."
+      ]
+    },
+    "clasico": {
+      "idle": [
+        "Development, center and castling. The usual.",
+        "Play clean and precise. I’m watching."
+      ],
+      "byClass": {
+        "brilliant": [
+          "Brilliant! And correct, too.",
+          "A textbook sacrifice. Bravo!",
+          "What a move! Total precision."
+        ],
+        "great": [
+          "The only good move. Very well.",
+          "Master-level accuracy. Well done.",
+          "That was a hard one. Well found."
+        ],
+        "best": [
+          "Precise. Straight out of the books.",
+          "The best move. Nothing to correct.",
+          "Exact. That’s how it’s played."
+        ],
+        "excellent": [
+          "Very good. Tidy and correct.",
+          "Solid. Very well.",
+          "Good choice."
+        ],
+        "good": [
+          "Correct, but there was something more precise.",
+          "Playable. Aim for accuracy.",
+          "Fine. There are better moves."
+        ],
+        "inaccuracy": [
+          "An inaccuracy. Nothing serious.",
+          "Hmm, there was something more exact.",
+          "A little of the advantage is gone."
+        ],
+        "mistake": [
+          "That’s a mistake. Look at the position again.",
+          "Careful, that move weakens you.",
+          "That’s how games get complicated."
+        ],
+        "blunder": [
+          "Blunder! Look at the board carefully.",
+          "Oops! That isn’t played.",
+          "Blunder. Let’s review what happened."
+        ]
+      },
+      "loses": [
+        "Oops! That gives away {piece}.",
+        "Careful, {piece} is left undefended!"
+      ],
+      "win": [
+        "You won. A tidy game.",
+        "Victory! Well played."
+      ],
+      "loss": [
+        "That one’s lost. Let’s review it calmly.",
+        "A defeat. Let’s see where it went wrong."
+      ],
+      "draw": [
+        "Draw. A fair result.",
+        "Draw. Well defended."
+      ]
+    },
+    "tormenta": {
+      "idle": [
+        "Come on! Attack, their king is trembling.",
+        "Initiative above all. Move!"
+      ],
+      "byClass": {
+        "brilliant": [
+          "YES!! That’s real chess!",
+          "Sacrifice and attack! I love it!",
+          "A total storm! Brilliant."
+        ],
+        "great": [
+          "The only move! Nicely done!",
+          "That holds everything! Bravo!",
+          "You found the way!"
+        ],
+        "best": [
+          "That one! Keep attacking.",
+          "The best move! Your opponent is in trouble.",
+          "Good! Pressure and more pressure."
+        ],
+        "excellent": [
+          "Good. Keep the initiative.",
+          "Good, keep pushing.",
+          "Solid. Now attack!"
+        ],
+        "good": [
+          "OK, but what about the attack?",
+          "Playable. It lacked energy.",
+          "Fine, but you could be more aggressive."
+        ],
+        "inaccuracy": [
+          "Hmm, that gives your opponent air.",
+          "You lost a bit of momentum.",
+          "Don’t let them breathe."
+        ],
+        "mistake": [
+          "Careful! You gave them counterplay.",
+          "That stops the attack!",
+          "Uh-oh, now they’re attacking you."
+        ],
+        "blunder": [
+          "NOOO! A serious mistake!",
+          "Oh no, no, no! Not that.",
+          "Stop! That loses everything."
+        ]
+      },
+      "loses": [
+        "Oops! That gives away {piece}.",
+        "NO! {piece} is hanging!"
+      ],
+      "win": [
+        "YOU WON! What a storm!",
+        "Victory! You attacked without fear."
+      ],
+      "loss": [
+        "You lost. Next time we attack better!",
+        "A defeat. Let’s review and come back."
+      ],
+      "draw": [
+        "Draw. The finishing blow was missing!",
+        "Draw. You had to take a risk!"
+      ]
+    },
+    "boa": {
+      "idle": [
+        "Patience. First, leave your opponent without moves.",
+        "Think about what your opponent wants before you move."
+      ],
+      "byClass": {
+        "brilliant": [
+          "Brilliant. And with the position under control.",
+          "A suffocating sacrifice. Very good.",
+          "Nobody saw that coming. Good."
+        ],
+        "great": [
+          "The only move. You found it.",
+          "Precise. That’s how you squeeze.",
+          "Well seen: it was the only one."
+        ],
+        "best": [
+          "The best move. You take their air away.",
+          "Exact. Patience and precision.",
+          "Good. Your opponent is running out of moves."
+        ],
+        "excellent": [
+          "Good. Everything under control.",
+          "Solid. No counterplay given.",
+          "Good, no rush."
+        ],
+        "good": [
+          "Playable. There was something more restrictive.",
+          "Correct. Think about what your opponent wants.",
+          "Fine. What about prophylaxis?"
+        ],
+        "inaccuracy": [
+          "Hmm, you gave them a little air.",
+          "An inaccuracy. Patience.",
+          "That leaves your opponent a square."
+        ],
+        "mistake": [
+          "Careful, that gives them counterplay.",
+          "A mistake. What is your opponent threatening?",
+          "The pressure eased off there."
+        ],
+        "blunder": [
+          "Oops. A serious mistake.",
+          "Careful! That loses.",
+          "Blunder. Before moving, look at their reply."
+        ]
+      },
+      "loses": [
+        "Oops. That gives away {piece}.",
+        "{piece} is left hanging there."
+      ],
+      "win": [
+        "You won. You squeezed them little by little.",
+        "Victory. Patience rewarded."
+      ],
+      "loss": [
+        "You lost. Let’s review it without rushing.",
+        "A defeat. Let’s see what slipped by."
+      ],
+      "draw": [
+        "Draw. No risks taken.",
+        "Draw. Well held."
+      ]
+    },
+    "purista": {
+      "idle": [
+        "Simple and natural. Play what the position asks for.",
+        "No tricks. Make your move."
+      ],
+      "byClass": {
+        "brilliant": [
+          "Brilliant, and simple to explain too.",
+          "What a move! Natural and strong.",
+          "Brilliant. You make it look easy."
+        ],
+        "great": [
+          "The only move. And you saw it. Good.",
+          "Exact. As simple as that.",
+          "Well found."
+        ],
+        "best": [
+          "Natural and the best. That’s how it’s played.",
+          "Simple and correct.",
+          "The best move. No complications."
+        ],
+        "excellent": [
+          "Good. Clear and solid.",
+          "Very good. Simple.",
+          "Correct and clean."
+        ],
+        "good": [
+          "Playable. There was something more natural.",
+          "Correct, but you overcomplicate it.",
+          "Fine. Simplify."
+        ],
+        "inaccuracy": [
+          "An inaccuracy. Look for the simple move.",
+          "Hmm, you complicated things a bit.",
+          "There was something more natural."
+        ],
+        "mistake": [
+          "A mistake. Go back to simple moves.",
+          "Careful, that weakens you.",
+          "That complicates things for no reason."
+        ],
+        "blunder": [
+          "Oops. A serious mistake.",
+          "Not that. Look at the board carefully.",
+          "Blunder. Simple: check what’s left hanging."
+        ]
+      },
+      "loses": [
+        "Oops. That gives away {piece}.",
+        "{piece} is lost there."
+      ],
+      "win": [
+        "You won. Simple and effective.",
+        "Victory. Well played."
+      ],
+      "loss": [
+        "You lost. We’ll review it calmly.",
+        "A defeat. Let’s see what was missing."
+      ],
+      "draw": [
+        "Draw. A clean game.",
+        "Draw. Nothing to regret."
+      ]
+    },
+    "piece": {
+      "q": "your queen",
+      "r": "a rook",
+      "b": "a bishop",
+      "n": "a knight",
+      "p": "a pawn",
+      "k": "the king"
+    }
+  },
+  "coaches": {
+    "estratega": {
+      "label": "The Strategist",
+      "blurb": "Positional, practical, squeezes endgames"
+    },
+    "tactico": {
+      "label": "The Tactician",
+      "blurb": "Forcing moves, fast calculation, initiative"
+    },
+    "clasico": {
+      "label": "The Classic",
+      "blurb": "1.e4, the bishop pair, precision"
+    },
+    "tormenta": {
+      "label": "The Storm",
+      "blurb": "Dynamism, initiative, king attacks"
+    },
+    "boa": {
+      "label": "The Boa",
+      "blurb": "Prophylaxis and restriction: squeezes the air out"
+    },
+    "purista": {
+      "label": "The Purist",
+      "blurb": "Simple and natural, an endgame master"
+    }
+  },
+  "bots": {
+    "pipo": {
+      "name": "Pipo",
+      "quote": "I know how the knight moves! Most of the time.",
+      "blurb": "Just starting out: leaves pieces hanging."
+    },
+    "lula": {
+      "name": "Lula",
+      "quote": "Develop first, think later. Or was it the other way around?",
+      "blurb": "Knows the principles, doesn’t always apply them."
+    },
+    "tobias": {
+      "name": "Tobias",
+      "quote": "I play calmly. If you rush, I’ll take something.",
+      "blurb": "Solid, no scares, punishes big mistakes."
+    },
+    "mara": {
+      "name": "Mara",
+      "quote": "If I see a check, I give it. If I see two, even better.",
+      "blurb": "Aggressive: goes after your king from the opening."
+    },
+    "bruno": {
+      "name": "Old Bruno",
+      "quote": "Games are won in the endgame, kid.",
+      "blurb": "Simplifies and beats you in the endgame."
+    },
+    "vera": {
+      "name": "Vera",
+      "quote": "I won’t rush. You will.",
+      "blurb": "Takes away your moves until none are left."
+    },
+    "ivan": {
+      "name": "Ivan",
+      "quote": "I calculate faster than you take to move.",
+      "blurb": "A master-level tactician."
+    },
+    "oraculo": {
+      "name": "The Oracle",
+      "quote": "I’ve already seen how this game ends.",
+      "blurb": "The engine at full strength."
+    }
+  },
+  "review": {
+    "class": {
+      "brilliant": {
+        "name": "Brilliant",
+        "phrase": "a brilliant move"
+      },
+      "great": {
+        "name": "Great",
+        "phrase": "a great move"
+      },
+      "best": {
+        "name": "Best",
+        "phrase": "the best move"
+      },
+      "excellent": {
+        "name": "Excellent",
+        "phrase": "an excellent move"
+      },
+      "good": {
+        "name": "Good",
+        "phrase": "a good move"
+      },
+      "book": {
+        "name": "Book",
+        "phrase": "a book move"
+      },
+      "inaccuracy": {
+        "name": "Inaccuracy",
+        "phrase": "an inaccuracy"
+      },
+      "mistake": {
+        "name": "Mistake",
+        "phrase": "a mistake"
+      },
+      "miss": {
+        "name": "Miss",
+        "phrase": "a missed opportunity"
+      },
+      "blunder": {
+        "name": "Blunder",
+        "phrase": "a blunder"
+      }
+    },
+    "san": {
+      "castleLong": "long castling",
+      "castleShort": "short castling",
+      "K": "the king",
+      "Q": "the queen",
+      "R": "the rook",
+      "B": "the bishop",
+      "N": "the knight",
+      "P": "the pawn",
+      "takes": "{piece} taking on {to}",
+      "to": "{piece} to {to}"
+    },
+    "material": {
+      "lots": "a lot of material",
+      "big": "significant material",
+      "piece": "a piece",
+      "twoPawns": "two pawns",
+      "pawn": "a pawn"
+    },
+    "comment": {
+      "mate": "Checkmate! {what} ended the game.",
+      "bookKnown": "{label} is a known opening theory move.",
+      "book1": "Still in the {opening}: {label} is known theory.",
+      "book2": "{label} is {opening} theory, all by the book.",
+      "outOfBook": "Here the game leaves {opening} theory. ",
+      "bookEnds": "Theory ends here. ",
+      "rivalMates": " Careful: after this your opponent has mate ({line}).",
+      "bestMates": " {best} had mate: {line}.",
+      "costReply": " Compared with {best}, this costs {material}: your opponent continues {line}.",
+      "costNoReply": " With {best} you’d have kept {material} more.",
+      "betterWas": " {best} was better.",
+      "wins": " And it wins {material}: {line}.",
+      "brilliant": "What a move! {what} gives up material, but the engine confirms it works.",
+      "great": "Very well spotted! {label} was practically the only move that held the position.",
+      "best1": "Well played: {what} was exactly what the position called for.",
+      "best2": "Exactly, {label} is the engine’s choice.",
+      "best3": "{label}, the best move. Nothing to correct here.",
+      "excellent1": "Very good, {label} is almost as good as the best move.",
+      "excellent1Best": "Very good, {label} is almost as good as the best move ({best}).",
+      "excellent2": "A solid move.",
+      "excellent2Best": "A solid move. {best} was slightly more precise, but the difference is tiny.",
+      "good": "{label} is playable.",
+      "goodBest": "{label} is playable, though {best} made better use of the position.",
+      "inaccuracy": "{label} isn’t serious, but some advantage slipped away.",
+      "mistake": "Things got harder here: {what} gives away the advantage.",
+      "miss": "A missed opportunity! Your opponent had left something.",
+      "blunder": "Ouch, {label} is a blunder."
+    },
+    "summary": {
+      "you": "You",
+      "tone": {
+        "lossGood": "good accuracy overall, but with mistakes that cost the game",
+        "precise": "a very precise game",
+        "solid": "a solid game",
+        "mixed": "a game with ups and downs",
+        "hard": "a tough game"
+      },
+      "side": "{name}: {tone} ({accuracy} accuracy{retracted})",
+      "withRetracted": ", counting the moves you took back",
+      "good": {
+        "one": ", with {count} standout move",
+        "other": ", with {count} standout moves"
+      },
+      "badAfterGood": {
+        "one": " and {count} mistake to review",
+        "other": " and {count} mistakes to review"
+      },
+      "bad": {
+        "one": ", {count} mistake to review",
+        "other": ", {count} mistakes to review"
+      },
+      "win": "You won. ",
+      "draw": "Draw. ",
+      "lossShort": "You lost, and the game was very short: there are few moves to draw conclusions from. ",
+      "loss": "You lost this game: let’s see where it slipped away. ",
+      "retracted": {
+        "one": " You also took back {count} move{bad}: you can review it below.",
+        "other": " You also took back {count} moves{bad}: you can review them below."
+      },
+      "retractedBad": {
+        "one": " ({count} was a mistake)",
+        "other": " ({count} were mistakes)"
+      },
+      "start": " Start the review and I’ll explain each move."
+    },
+    "error": {
+      "review": "The game could not be reviewed.",
+      "explain": "I couldn’t explain this move right now. Try again.",
+      "coachUnavailable": "The coach isn’t available right now (it may be the request limit). Try again in a few seconds."
+    },
+    "ui": {
+      "graph": "Evaluation graph over the game. Click to go to a move.",
+      "failed": "Couldn’t review the game.",
+      "analyzing": {
+        "one": "Analyzing the move with the engine…",
+        "other": "Analyzing the {count} moves with the engine…"
+      },
+      "retractedTitle": "You took back {move}: {phrase}",
+      "retractedNote": "You went back and changed it, but in a real game this move would already be on the board.",
+      "backToSummary": "Back to summary",
+      "startHint": "Starting position. Move on with <b>Next</b> or the arrow keys.",
+      "wasBest": "{san} was best",
+      "is": "{san} is {phrase}",
+      "engineLine": "Engine line: <b>{line}</b>. Compare it with what was played ({san}).",
+      "thinking": "{name} is working out the explanation…",
+      "board": "Review board",
+      "nav": "Review navigation",
+      "first": "To the start",
+      "last": "To the end",
+      "flip": "Flip the board",
+      "close": "Close the review",
+      "back": "Back",
+      "title": "Game review",
+      "explain": "Explain",
+      "best": "Best",
+      "next": "Next",
+      "seeSummary": "See summary",
+      "auto": "Have {name} explain mistakes and standout moves automatically",
+      "move": "Move",
+      "moves": "Moves",
+      "accuracy": "Accuracy",
+      "retracted": "Moves you took back",
+      "bestWas": "best: {san}",
+      "start": "Start review"
+    }
+  },
+  "progress": {
+    "challenge": {
+      "puzzlesTitle": "Tactical eye",
+      "puzzlesDetail": "Solve {count} puzzles without hints.",
+      "beatTitle": "Beat {name}",
+      "beatDetail": "Win a game against {name} (~{elo}) or someone stronger.",
+      "lineTitle": "Perfect line",
+      "lineDetail": "Practice an opening line from memory, with no mistakes and no hints.",
+      "prophylaxisTitle": "Think like your opponent",
+      "prophylaxisDetail": "Solve 3 prophylaxis exercises.",
+      "seriousTitle": "A serious game against {name}",
+      "seriousDetail": "Finish a Rated-mode game of at least {count} moves."
+    }
+  },
+  "score": {
+    "mate": "mate in {count} for {side}",
+    "side": {
+      "w": "White",
+      "b": "Black"
+    },
+    "equal": "equal",
+    "adv": "+{value} {side}"
+  },
+  "home": {
+    "result": {
+      "win": "Win",
+      "loss": "Loss",
+      "draw": "Draw"
+    },
+    "date": {
+      "today": "today",
+      "yesterday": "yesterday"
+    },
+    "progressLabel": "Your progress",
+    "streak": {
+      "days": {
+        "one": "{count} day",
+        "other": "{count} days"
+      },
+      "today": "Streak: you’ve already counted today",
+      "keep": "Streak: play today to keep it",
+      "start": "Start your streak today",
+      "hint": "What counts: a game of {moves}+ moves, a full opening line, a prophylaxis exercise or {puzzles} solved puzzles."
+    },
+    "elo": {
+      "label": "Estimated ELO",
+      "provisional": " (provisional, {count}/5 games)",
+      "peak": " · peak {peak}"
+    },
+    "challenge": {
+      "kicker": "Daily challenge",
+      "done": "Done! There’s another one tomorrow.",
+      "go": "Go"
+    },
+    "resume": {
+      "title": "Continue game",
+      "detail": {
+        "one": "vs {name} · {mode} · {count} move",
+        "other": "vs {name} · {mode} · {count} moves"
+      }
+    },
+    "paths": "What do you want to do?",
+    "vsComputer": {
+      "title": "Play against the computer",
+      "text": "Climb the ladder: each opponent has their own style. Beat them in Rated mode to unlock the next one."
+    },
+    "rival": "Opponent",
+    "unlockHint": "Beat {name} to unlock",
+    "locked": "Locked",
+    "beaten": "You beat them",
+    "playAgainst": "Play against {name}",
+    "openings": {
+      "title": "Learn openings",
+      "text": "Follow the main lines move by move and practice them from memory.",
+      "hint": "{openings} openings for White and Black, with {lines} opponent variations.",
+      "due": {
+        "one": "You have {count} move to review (Openings → Review).",
+        "other": "You have {count} moves to review (Openings → Review)."
+      }
+    },
+    "start": "Start",
+    "friend": {
+      "title": "Challenge a friend",
+      "text": "Create a game and send them the link. When it’s over, review it together with the coach.",
+      "cta": "Create game"
+    },
+    "toolsLabel": "More tools",
+    "tools": {
+      "puzzles": "Puzzles",
+      "puzzlesText": "Tactics at your level, explained by your coach",
+      "prophylaxis": "Prophylaxis",
+      "prophylaxisText": "Train yourself to think about your opponent’s move",
+      "analysis": "Free analysis",
+      "analysisText": "A board with engine, arrows and coach"
+    },
+    "history": {
+      "title": "Your games",
+      "record": "{win} W · {draw} D · {loss} L",
+      "empty": "You haven’t finished any games yet. The ones you play against a coach are saved here so you can review them.",
+      "meta": "vs {name} (~{elo}) · {how} · {when}",
+      "training": "training",
+      "white": "White",
+      "black": "Black",
+      "review": "Review the game against {name}",
+      "reviewShort": "Review"
+    }
+  },
+  "play": {
+    "mode": {
+      "partida": "Rated",
+      "entrenamiento": "Training"
+    },
+    "modeLabel": "Game mode",
+    "modeHint": {
+      "partida": "No aids or takebacks, {hints} hints, review at the end. Counts toward your ELO and unlocks opponents.",
+      "entrenamiento": "Arrows, hints and unlimited takebacks. Great for practice; doesn’t count toward your ELO."
+    },
+    "colorLabel": "Color you play",
+    "color": {
+      "w": "White",
+      "b": "Black",
+      "random": "Random"
+    },
+    "coachUnavailable": "The coach isn’t available right now. Stockfish’s moves are still under \"Best moves\".",
+    "toggle": {
+      "default": "Visual aids",
+      "on": "Turn on {label}",
+      "off": "Turn off {label}"
+    },
+    "vs": {
+      "title": "vs Computer",
+      "toAnalysis": "Switch to free analysis",
+      "toComputer": "Play against the computer",
+      "rival": "Opponent",
+      "locked": " · locked",
+      "ratedOn": "No aids, {hints} hints, review at the end. Counts toward your ELO:",
+      "ratedOff": "Arrows, hints and takebacks as you like. Doesn’t count toward ELO.",
+      "youPlay": "You play",
+      "clock": "Clock",
+      "noClock": "No clock",
+      "lockedHint": "Game in progress: opponent, mode, color and clock stay fixed until it ends.",
+      "lockHint": "Once you make your first move, opponent, mode, color and clock are fixed.",
+      "thinking": "{name} is thinking…",
+      "elo": "Estimated ELO: {rating} ({delta})",
+      "hint": "Hint",
+      "hintsLeft": {
+        "one": "{count} hint left",
+        "other": "{count} hints left"
+      },
+      "undo": "Undo",
+      "draw": "Draw",
+      "resign": "Resign"
+    },
+    "export": {
+      "title": "Export game",
+      "close": "Close dialog",
+      "empty": "(empty game)",
+      "copied": "Copied!",
+      "copy": "Copy",
+      "download": "Download .pgn",
+      "fen": "Current FEN",
+      "copyFen": "Copy FEN",
+      "fileName": "game"
+    },
+    "settings": {
+      "label": "Board settings",
+      "short": "Settings",
+      "group": "Board aids",
+      "title": "Display",
+      "theme": "Board colors and accessibility…",
+      "locked": "Rated games have no helper arrows. Use a hint, or play in Training.",
+      "own": "My best moves",
+      "threats": "Opponent’s threats"
+    },
+    "sound": {
+      "mute": "Mute piece sounds",
+      "unmute": "Turn on piece sounds"
+    },
+    "coachPicker": {
+      "label": "Choose coach — current: {name}",
+      "menu": "Choose coach",
+      "title": "Coach",
+      "note": "AI characters, each with their own playing style. Against the computer, it plays in the chosen coach’s style."
+    },
+    "review": {
+      "error": "I couldn’t put together the game review.",
+      "offline": "I couldn’t put together the review. Check the connection to the server."
+    },
+    "over": {
+      "flagYou": "You ran out of time",
+      "flagPc": "The computer ran out of time",
+      "flagWin": "{who}. {side} win.",
+      "flagDraw": "{who}, but {side} can’t checkmate with that material: draw.",
+      "mate": "Checkmate! {side} win.",
+      "stalemate": "Draw by stalemate.",
+      "draw": "Draw!",
+      "resigned": "You resigned. {name} wins.",
+      "agreed": "Draw agreed: {name} accepted."
+    },
+    "analysisError": "Couldn’t analyze the position. Check the connection to the server.",
+    "confirm": {
+      "toAnalysis": "If you switch to free analysis, this game stops being rated (no ELO). Are you sure?",
+      "resign": "Resign the game? It counts as a loss.",
+      "resignRated": "Resign the game? It counts as a loss and lowers your ELO.",
+      "resignOngoing": "Resign the game in progress? It counts as a loss."
+    },
+    "drawNote": {
+      "tooSoon": "You offered {name} a draw recently. Try again in a few moves.",
+      "keepPlaying": "{name} would rather keep playing.",
+      "better": "{name} declined the draw: thinks they’re better.",
+      "early": "{name} declined the draw: there’s still a game to play."
+    },
+    "panel": {
+      "reviewingClock": "I’m going over how you used the clock…",
+      "clockRunning": "Clock running ({tc}). While you play I’ll give you time-management tips; when it’s over, we’ll review the game.",
+      "coachTip": "Coach’s advice",
+      "gameReview": "Game review",
+      "quickTip": "Quick tip",
+      "yourClock": "Your clock",
+      "pcClock": "Computer’s clock",
+      "vsStart": "Game against {name}. Your move.",
+      "freeStart": "Move a piece and the coach will analyze the position.",
+      "silent": "I’m watching quietly. We’ll talk in the review.",
+      "aboutMove": "About your move {san}: ",
+      "quiet": "Game in progress: {name} is watching quietly. When it ends, we’ll go over every move together.",
+      "thinking": "The coach is thinking…",
+      "analyzing": "Analyzing…",
+      "bestMoves": "Best moves",
+      "suggested": "Suggested moves",
+      "noData": "No data yet.",
+      "threats": "Opponent’s threats",
+      "label": "Coach panel",
+      "reviewGame": "Review game"
+    },
+    "tabs": {
+      "coach": "Coach",
+      "moves": "Moves",
+      "chat": "Chat"
+    },
+    "controls": {
+      "label": "Board controls",
+      "prev": "Previous move",
+      "next": "Next move",
+      "move": "Move",
+      "start": "Start",
+      "review": "Review",
+      "reviewTitle": "Review the game move by move",
+      "reviewDisabled": "Play a few moves to be able to review",
+      "export": "Export",
+      "exportTitle": "Export the game (PGN or FEN)",
+      "reset": "Restart",
+      "resetTitle": "Start a new game"
+    },
+    "boardLabel": "Chess board",
+    "you": "You"
+  },
+  "nav": {
+    "label": "Sections",
+    "home": "Home",
+    "play": "Play",
+    "study": "Openings",
+    "prophylaxis": "Prophylaxis",
+    "puzzles": "Puzzles",
+    "online": "Online",
+    "skip": "Skip to main content",
+    "goHome": "{name}: go to home"
+  },
+  "openings": {
+    "ideas": "Principles and ideas",
+    "mode": {
+      "label": "Mode",
+      "study": "Study",
+      "practice": "Practice",
+      "review": "Review",
+      "reviewHint": "Moves you missed come back, more and more spaced out",
+      "due": {
+        "one": "{count} to review",
+        "other": "{count} to review"
+      }
+    },
+    "rivalPlays": "What your opponent plays",
+    "rivalLine": "Opponent’s line",
+    "mainLine": "Main line",
+    "random": "Random",
+    "board": "Opening board",
+    "practiceControls": "Practice controls",
+    "restartPractice": "Restart practice",
+    "restart": "Restart",
+    "score": "{mistakes} mistakes, {hints} hints",
+    "varNav": "Browse the variation",
+    "backToMain": "Back to the main line",
+    "backToLine": "Back to the line",
+    "varPrev": "Previous move in the variation",
+    "varNext": "Next move in the variation",
+    "varStep": "Variation {cur} / {total}",
+    "nav": "Browse the opening",
+    "toStart": "Go to the start",
+    "toEnd": "Go to the end",
+    "hideNextArrow": "Hide the next-move arrow",
+    "showNextArrow": "Show the next-move arrow",
+    "hideNext": "Hide next move",
+    "showNext": "Show next move",
+    "pick": "Choose an opening",
+    "withWhite": "With White",
+    "withBlack": "With Black",
+    "groupWhite": "Openings with White",
+    "groupBlack": "Openings with Black",
+    "vs": "vs {name}",
+    "mastered": "Moves mastered in practice",
+    "panel": "Opening study",
+    "done": "You completed the line!",
+    "perfect": "Perfect: no mistakes and no hints.",
+    "result": "Mistakes: {mistakes} · Hints: {hints}. Repeat it until you can do it unaided.",
+    "repeat": "Repeat",
+    "backToStudy": "Back to study",
+    "wrong": "{san} isn’t the move in the line. Try again.",
+    "yourTurn": "Your turn: what would you play?",
+    "hint0": "Hint: which piece to move",
+    "hint1": "Show the move",
+    "hint2": "Move shown",
+    "askWrong": "Practicing this opening, I played {san} here and it isn’t the move in the line. Why isn’t {san} best? Don’t tell me the right one: tell me what principle or idea I’m forgetting.",
+    "whyNot": "Why not {san}?",
+    "rivalToMove": "Your opponent is about to move…",
+    "variation": "Variation",
+    "from": "from {move}",
+    "fromStart": "from the start",
+    "varNote": "The line continues with <b>{line}</b>; here you’re trying <b>{tried}</b>.",
+    "varMoves": "Moves in the variation",
+    "engineFor": "The engine suggests for {side}",
+    "engineError": "Couldn’t analyze the position.",
+    "noMoves": "No moves: the game is over in this position.",
+    "playThis": "Play this move",
+    "advantage": "Advantage according to the engine (1 = one pawn)",
+    "askVarTried": "Instead of {line}, I tried {tried}. What changes compared with the line, and how should I continue with {side}?",
+    "askVar": "How do you rate this variation and how should I continue with {side}?",
+    "whatChanges": "What changes with this variation?",
+    "varHint": "Keep moving pieces of either color or tap a suggestion. ←/→ step through the variation.",
+    "metaStudy": "You study it with <b>{side}</b>",
+    "metaPractice": "You practice it with <b>{side}</b>",
+    "metaAgainst": " · against <b>{name}</b>",
+    "metaLine": " · line <b>{name}</b>",
+    "deviation": "Your opponent deviated! They’re playing the {name}. Do you know how to continue?",
+    "yourMove": "your move",
+    "rival": "opponent",
+    "startPos": "Starting position",
+    "advanceHint": "Move on with → or the buttons under the board.",
+    "otherMoveHint": "What if something else is played? Move any piece to open a variation: the engine suggests how to continue.",
+    "youStart": "You start: drag the piece you would play.",
+    "askWhy": "Why is {move} played in this position?",
+    "askCoach": "Ask the coach about this move",
+    "lineEndLabel": "How the game goes on",
+    "lineEndTitle": "Theory is over: the middlegame begins",
+    "lineEndText": "From here there are no more moves to memorize: you play with plans. These are the typical ones in this position:",
+    "keepPlaying": "Move any piece to keep playing: the engine suggests the best moves.",
+    "askLineEnd": "The {name} line is over. How do I continue from here with {side}? What’s the main plan and which move starts it?",
+    "howContinue": "How do I continue from here?",
+    "lineMoves": "Moves in the line",
+    "chatEmpty": "Ask the coach about this opening: why each move is played, what happens if your opponent deviates, what plans come next…",
+    "chatPlaceholder": "Why this move? What if they play…?"
+  },
+  "side": {
+    "lower": {
+      "w": "White",
+      "b": "Black"
+    },
+    "cap": {
+      "w": "White",
+      "b": "Black"
+    }
+  },
+  "openingReview": {
+    "doneTitle": "Batch finished!",
+    "firstTry": "{first} of {total} on the first try.",
+    "missedBack": "The ones you missed come back tomorrow.",
+    "spaced": "You’ll see them again later, more and more spaced out.",
+    "another": "Another batch",
+    "emptyTitle": "You have no moves to review",
+    "emptyText": "When you practice an opening and miss a move (or ask for a hint), it’s saved here. We’ll ask you again today, tomorrow, in 3 days, in a week… until you know it without thinking.",
+    "next": "Next review: {date}.",
+    "thereItIs": "There it is. You’ll see it again.",
+    "firstGo": "First try!",
+    "nextBtn": "Next",
+    "finish": "Finish",
+    "question": "You’re playing {side}: what goes here?",
+    "askIdea": "I’m reviewing this opening and can’t find the move. Without telling me which it is, what idea or principle should I keep in mind here?",
+    "askIdeaBtn": "Ask the coach for an idea",
+    "chatEmpty": "If you don’t remember why it’s played, ask the coach.",
+    "chatPlaceholder": "Why this move?",
+    "board": "Review board",
+    "label": "Review",
+    "step": "Review {cur} / {total}",
+    "panel": "Opening review"
+  },
+  "puzzles": {
+    "hintPiece": "Which piece to move",
+    "theme": {
+      "fork": "Fork",
+      "pin": "Pin",
+      "skewer": "Skewer",
+      "discoveredAttack": "Discovered attack",
+      "doubleCheck": "Double check",
+      "hangingPiece": "Hanging piece",
+      "trappedPiece": "Trapped piece",
+      "deflection": "Deflection",
+      "attraction": "Attraction",
+      "clearance": "Clearance",
+      "interference": "Interference",
+      "intermezzo": "Intermezzo",
+      "sacrifice": "Sacrifice",
+      "xRayAttack": "X-ray attack",
+      "capturingDefender": "Capture the defender",
+      "backRankMate": "Back-rank mate",
+      "smotheredMate": "Smothered mate",
+      "mateIn1": "Mate in 1",
+      "mateIn2": "Mate in 2",
+      "mateIn3": "Mate in 3",
+      "mate": "Checkmate",
+      "promotion": "Promotion",
+      "advancedPawn": "Advanced pawn",
+      "quietMove": "Quiet move",
+      "defensiveMove": "Defensive move",
+      "exposedKing": "Exposed king",
+      "kingsideAttack": "Kingside attack",
+      "queensideAttack": "Queenside attack",
+      "zugzwang": "Zugzwang",
+      "endgame": "Endgame",
+      "opening": "Opening",
+      "middlegame": "Middlegame"
+    },
+    "board": "Puzzle board",
+    "rating": "Your puzzle rating: <b>{rating}</b>",
+    "about": "About the puzzle",
+    "difficulty": "Difficulty ~{rating}",
+    "rules": "Solving it unaided raises your rating. A mistake, a hint or seeing the solution counts as not solved.",
+    "attempts": {
+      "one": " {count} attempted so far.",
+      "other": " {count} attempted so far."
+    },
+    "creditBefore": "Puzzles from the open database of",
+    "solve": "Solve the puzzle",
+    "watchRival": "Watch your opponent’s move…",
+    "solved": "Solved!",
+    "solvedHelped": "You got there, with help.",
+    "wasSolution": "This was the solution.",
+    "next": "Next puzzle",
+    "askExplain": "What’s the idea of this puzzle? Explain why the solution works.",
+    "explainBtn": "Have the coach explain it",
+    "watchSolution": "Watch the solution…",
+    "wrong": "{san} isn’t it. Try again.",
+    "goOn": "Good. Keep going: what’s next?",
+    "toMove": "{side} to move: find the best move.",
+    "askIdea": "Without telling me the solution, what should I look at in this position?",
+    "reveal": "See the solution",
+    "chatAfter": "Ask the coach why it works, what about another move, or how to spot the pattern.",
+    "chatBefore": "If you get stuck, ask the coach for an idea (it won’t give you the solution, but it counts as help).",
+    "placeholderAfter": "Why does it work? What if they…?",
+    "placeholderBefore": "What should I look at?"
+  },
+  "prophylaxis": {
+    "loss": {
+      "mate": "a lost game (there’s mate)",
+      "pawns": {
+        "one": "{n} pawn",
+        "other": "{n} pawns"
+      }
+    },
+    "outcome": {
+      "mate": "and they mate you",
+      "gains": "and your opponent wins {takes}{gives}",
+      "pawns": "{count} pawns",
+      "forPiece": " in exchange for {piece}",
+      "forPawns": " in exchange for {count} pawns",
+      "forPoints": " in exchange for {count} points of material"
+    },
+    "level": {
+      "1": "First steps",
+      "2": "Watch their captures",
+      "3": "Checks and forks",
+      "4": "Quiet replies",
+      "5": "No help",
+      "6": "Only one way out",
+      "7": "Long refutations",
+      "8": "Several temptations",
+      "9": "Master"
+    },
+    "thisIs": "This is",
+    "exactly": "Exactly",
+    "theThreat": "your opponent’s threat",
+    "threatText": "If it were their move, they’d play <b>{line}</b>. Now it’s your move. Careful with captures and checks: before playing them, see how they reply.",
+    "pickMove": "Choose my move",
+    "notThreat": "{san} isn’t the most dangerous. Look for something stronger.",
+    "step1": "Step 1: what does your opponent want?",
+    "imagine": "Imagine it’s {side} to move. Move a <b>{color}</b> piece: the move that would bother you most.",
+    "pieceColor": {
+      "w": "white",
+      "b": "black"
+    },
+    "showThreat": "Show me the threat",
+    "step2": "Step 2: your move",
+    "yourMove": "{side} to move: your move",
+    "trapHint": "Before playing <b>{trap}</b> (marked in red), ask yourself: how does my opponent reply?",
+    "arrowHint": "The red arrow is what your opponent wants to play. Your move has to take it into account.",
+    "checkHint": "Before moving, check each candidate: how does your opponent reply? Distrust anything that looks free.",
+    "blueHint": " The piece to move is marked in blue.",
+    "hintThreat": "Hint: what’s the threat?",
+    "hintDanger": "Hint: where’s the danger?",
+    "hintPiece": "Hint: which piece to move",
+    "noMoreHints": "No more hints",
+    "wasTrap": "{san}? That was the trap: your opponent plays too.",
+    "rivalPlays": "{san}? Your opponent plays too.",
+    "notGrave": "{san} doesn’t lose anything serious, but there’s something better.",
+    "after": "After {san} comes <b>{reply}</b>: {line}",
+    "youLose": "You lose {loss} compared with the best move.",
+    "tryAgain": "Try again",
+    "askMissed": "I played {san} and my opponent replied {reply}. What did I miss? Don’t tell me the right move.",
+    "whatMissed": "What did I miss?",
+    "levelUp": "Level {level} passed! Level {next} is now open.",
+    "best": "The best move!",
+    "good": "Good move: it holds the position.",
+    "clean": "Solved on the first try with no hints.",
+    "solvedWith": {
+      "one": "Solved with {count} mistake{help}: try again later so it counts as clean.",
+      "other": "Solved with {count} mistakes{help}: try again later so it counts as clean."
+    },
+    "andHelp": " and help",
+    "alsoWorked": " These also worked: {moves}.",
+    "temptation": "The temptation was <b>{san}</b>: {line}",
+    "goLevel": "Go to level {level}",
+    "nextExercise": "Next exercise",
+    "showTrap": "See the trap on the board",
+    "levels": "Levels",
+    "levelLabel": "Level",
+    "unlocksAfter": "Unlocks after passing level {level}",
+    "levelMeta": "<b>Level {level}: {name}.</b> To pass it, solve {need} of {total} exercises on the first try with no hints ({clean} so far).",
+    "unguided": " From this level on you aren’t asked for the threat: you have to spot it yourself.",
+    "dots": "Exercises in this level",
+    "dot": "Exercise {n}",
+    "dotClean": "Exercise {n}, solved clean",
+    "dotHelped": "Exercise {n}, solved with help",
+    "board": "Exercise board",
+    "exercise": "Exercise",
+    "restart": "Restart the exercise",
+    "step": "Level {level} · {n}/{total}",
+    "pickLevel": "Choose a level",
+    "panel": "Prophylaxis exercise",
+    "title": "Your opponent plays too",
+    "intro1": "Prophylaxis means thinking about your opponent’s plan before your own. Each position has a tempting move (a capture, a check) that loses to a reply that isn’t obvious at first sight.",
+    "intro2": "Before moving: 1) what does your opponent want to play? 2) For each candidate, how do they reply? 3) Pick the one that leaves them nothing. Tolerance for this level: up to {loss} worse than the best.",
+    "intro3": "Moves are checked against Stockfish’s evaluation of every possible move.",
+    "chatEmpty": "Ask the coach what your opponent wants in this position or why a move doesn’t work. It won’t tell you the solution.",
+    "chatPlaceholder": "What’s the threat? Why can’t I capture?"
+  },
+  "online": {
+    "result": {
+      "won": "You won!",
+      "lost": "You lost.",
+      "sideWins": "{side} win.",
+      "mate": "{head} Checkmate.",
+      "timeout": "{head} {loser} ran out of time.",
+      "abandon": "{head} {loser} disconnected and didn’t come back in time.",
+      "resign": "{head} {loser} resigned."
+    },
+    "draw": {
+      "stalemate": "Draw by stalemate.",
+      "repetition": "Draw by threefold repetition.",
+      "insufficient": "Draw by insufficient material.",
+      "fifty-moves": "Draw by the 50-move rule.",
+      "agreement": "Draw by agreement.",
+      "timeout": "Draw on time: the opponent didn’t have enough material to mate.",
+      "other": "Draw."
+    },
+    "defaultName": "Player",
+    "createError": "Couldn’t create the game.",
+    "offline": "No connection to the server. Check that the backend is running.",
+    "joinLabel": "Join the game",
+    "newLabel": "New online game",
+    "invited": "You’ve been invited to a game",
+    "playFriend": "Play with a friend",
+    "nameHint": "Enter your name so your opponent knows who you are.",
+    "createHint": "Create a game and send the link to your friend: when they open it, they play the other color.",
+    "yourName": "Your name",
+    "graceHint": "If someone disconnects mid-game, they have one minute to come back; otherwise they lose.",
+    "create": "Create game",
+    "notFound": "That game doesn’t exist.",
+    "yourClock": "Your clock",
+    "rivalClock": "Opponent’s clock",
+    "yourRival": "Your opponent",
+    "back": "{name} reconnected.",
+    "gone": "{name} disconnected. They have one minute to come back.",
+    "reconnecting": "Connection lost. Reconnecting…",
+    "recovered": "Connection restored.",
+    "offersDraw": "{name} offers you a draw.",
+    "shareText": "Fancy a game?",
+    "copyFailed": "I couldn’t copy the link: select it and copy it by hand.",
+    "notFoundLabel": "Game not found",
+    "notFoundText": "Games are kept while the server is running. If it restarted, create a new one.",
+    "createAnother": "Create another game",
+    "status": {
+      "connecting": "Connecting…",
+      "watching": "You’re watching the game. {side} to move.",
+      "waiting": "Waiting for your opponent. Send them the link.",
+      "sending": "Sending move…",
+      "check": "Check! Your move.",
+      "yourTurn": "Your move.",
+      "theirTurn": "{name} to move."
+    },
+    "invite": {
+      "title": "Invite your friend",
+      "text": "Send them this link: when they open it, they play the other color.",
+      "link": "Game link",
+      "copy": "Copy link",
+      "share": "Share",
+      "copiedSr": "Link copied",
+      "label": "Invite",
+      "more": "Send this link to your friend. If there are already two players, whoever joins watches the game.",
+      "copied": "Copied"
+    },
+    "board": "Online game board",
+    "actions": "Game actions",
+    "resignQ": "Resign?",
+    "resignYes": "Yes, I resign",
+    "no": "No",
+    "resign": "Resign",
+    "offerDraw": "Offer a draw",
+    "leave": "Leave the game",
+    "leaveShort": "Leave",
+    "panel": "Online game",
+    "connServer": "Connecting to the server…",
+    "clock": "Clock {tc}",
+    "clockStarts": ": it starts after each player’s first move.",
+    "grace": {
+      "one": "{name} disconnected. If they’re not back in {count} s, you win.",
+      "other": "{name} disconnected. If they’re not back in {count} s, you win."
+    },
+    "waitingName": "waiting…",
+    "you": " (you)",
+    "connected": "Connected",
+    "disconnected": "Disconnected",
+    "accept": "Accept",
+    "decline": "Decline",
+    "offered": "You offered a draw. Waiting for a reply…",
+    "wantsRematch": "{name} wants a rematch.",
+    "waitingRival": "Waiting for your opponent…",
+    "acceptRematch": "Accept rematch",
+    "rematch": "Rematch",
+    "newGame": "New game",
+    "moves": "Moves",
+    "movesCount": "Moves ({count})",
+    "movesLabel": "Moves of the game",
+    "noMoves": "No moves yet.",
+    "chatTitle": "Game chat",
+    "chatInput": "Message to your opponent",
+    "chatEmpty": "Say hi to your opponent 👋",
+    "chatPlaceholder": "Write a message…"
+  },
+  "voice": {
+    "listen": "Listen to {name}",
+    "listenMessage": "Listen to this message",
+    "stop": "Stop the voice"
+  }
+}

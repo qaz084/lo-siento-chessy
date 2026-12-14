@@ -1,6 +1,7 @@
 // ─── Partidas con reloj: controles de tiempo, reloj y consejos rápidos ──────
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Color } from './api';
+import { t as tr, tList } from './i18n';
 
 export interface TimeControl { base: number; inc: number; } // segundos
 
@@ -131,40 +132,9 @@ export interface TipInput {
   evalDrop: number | null; // peones perdidos con la jugada (según Stockfish)
 }
 
-const DEFAULT_TIPS: Record<string, string[]> = {
-  estratega: [
-    'Jugá la primera jugada que te parezca sana y usá el reloj solo para verificar que no cuelga nada.',
-    'En partidas rápidas gana el que comete menos errores, no el que juega las mejores jugadas: mantené la posición simple.',
-    'Si no hay nada urgente, mejorá tu peor pieza y seguí. No hace falta encontrar la jugada perfecta.',
-  ],
-  tactico: [
-    'Primero jaques, capturas y amenazas, de los dos lados. Si no hay nada forzado, jugá rápido algo útil.',
-    'En blitz los patrones valen más que el cálculo: si la jugada se ve natural, probablemente sea buena. Jugala.',
-    'Poné problemas: una amenaza obliga al rival a gastar tiempo pensando la respuesta.',
-  ],
-  tormenta: [
-    'Gastá el tiempo en los momentos críticos, cuando la posición se abre. En las jugadas de desarrollo, jugá rápido.',
-    'Con iniciativa, el reloj del rival corre más: cada amenaza lo obliga a pensar a él.',
-    'Prepará tus aperturas: el tiempo que no gastás al principio es el que tenés para el ataque.',
-  ],
-  boa: [
-    'Antes de cada jugada, una pregunta rápida: ¿qué quiere hacer el rival? Impedirlo suele ser la jugada.',
-    'No hace falta calcular variantes largas en posiciones tranquilas: mejorá una pieza y pasale el turno.',
-    'Con ventaja, jugá simple y seguro. Sin riesgos, el reloj no te puede traicionar.',
-  ],
-  purista: [
-    'Jugá la jugada natural: casi siempre es la correcta y no cuesta tiempo encontrarla.',
-    'Si vas mejor, simplificá: un final claro se juega rápido y sin sustos.',
-    'No busques complicaciones con poco reloj. La claridad ahorra tiempo.',
-  ],
-  clasico: [
-    'Desarrollá, enrocá y ocupá el centro sin pensar de más: los principios te ahorran tiempo.',
-    'No juegues "por las dudas": cada jugada tiene que tener un propósito claro, y eso se decide rápido.',
-    'Conocé bien tus aperturas: cada jugada que sale de memoria es tiempo que te queda para el medio juego.',
-  ],
-};
+// Consejos por coach: clock.tips.<coach> en i18n/*.json (tres por coach)
 
-const secs = (ms: number) => `${Math.round(ms / 1000)} s`;
+const secs = (ms: number) => tr('clock.seconds', { count: Math.round(ms / 1000) });
 
 /** Consejo de manejo del tiempo tras una jugada del jugador. */
 export function quickTip(t: TipInput): string {
@@ -175,27 +145,27 @@ export function quickTip(t: TipInput): string {
   const label = tcLabel(t.tc);
 
   if (t.evalDrop !== null && t.evalDrop >= 2 && t.spentMs < Math.max(2000, budget * 0.5)) {
-    return `Esa salió apurada y costó caro. Antes de soltar la pieza: ¿qué jaques, capturas o amenazas tiene el rival? Ese chequeo lleva dos segundos y vale la partida.`;
+    return tr('clock.tip.rushedBlunder');
   }
   if (t.myLeftMs < low) {
     return incMs
-      ? `Apuro de tiempo: jugadas simples y seguras, cambiá piezas y no calcules variantes largas. Cada jugada te suma ${t.tc.inc} s: jugando rápido, recuperás reloj.`
-      : `Apuro de tiempo y sin incremento: jugadas simples y seguras, cambiá piezas, nada de cálculos largos. Ahora el reloj importa más que la posición.`;
+      ? tr('clock.tip.lowInc', { inc: t.tc.inc })
+      : tr('clock.tip.lowNoInc');
   }
   if (t.forced && t.spentMs > 3000) {
-    return `Era prácticamente la única jugada y te llevó ${secs(t.spentMs)}. Las forzadas se juegan al instante: guardá ese tiempo para las posiciones críticas.`;
+    return tr('clock.tip.forced', { time: secs(t.spentMs) });
   }
   if (t.spentMs > Math.max(budget * 3, 8000)) {
     return t.moveNumber <= 8
-      ? `${secs(t.spentMs)} en la apertura es mucho para un ${label}. Jugá rápido lo que conocés: el tiempo que ganás ahora lo vas a necesitar después.`
-      : `Pensaste ${secs(t.spentMs)}; en un ${label} tu ritmo sano ronda los ${secs(budget)} por jugada. Gastá así solo en momentos críticos (cambios, ataques al rey, finales).`;
+      ? tr('clock.tip.slowOpening', { time: secs(t.spentMs), tc: label })
+      : tr('clock.tip.slow', { time: secs(t.spentMs), tc: label, budget: secs(budget) });
   }
   if (t.oppLeftMs < t.myLeftMs * 0.5 && t.oppLeftMs < baseMs * 0.3) {
-    return `Tu rival está apurado: mantené piezas en el tablero, jugá rápido y ponele problemas. Que cada jugada lo obligue a pensar.`;
+    return tr('clock.tip.rivalLow');
   }
   if (t.evalDrop !== null && t.evalDrop >= 2) {
-    return `Pensaste y aun así se escapó algo. Ordená la búsqueda: primero las amenazas del rival, después tus jugadas forzadas, recién ahí las tranquilas.`;
+    return tr('clock.tip.thoughtButMissed');
   }
-  const tips = DEFAULT_TIPS[t.coachId] ?? DEFAULT_TIPS.estratega;
+  const tips = tList(`clock.tips.${t.coachId}`).length ? tList(`clock.tips.${t.coachId}`) : tList('clock.tips.estratega');
   return tips[t.moveNumber % tips.length];
 }

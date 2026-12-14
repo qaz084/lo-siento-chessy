@@ -10,11 +10,14 @@ import React, {
 } from 'react';
 import { Chess, type Square, type PieceSymbol } from 'chess.js';
 import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
-import { Collapsible, ChatPanel } from './ui';
+import { Collapsible, ChatPanel, Announcer } from './ui';
+import MoveInput from './MoveInput';
+import KeyboardShortcuts from './KeyboardShortcuts';
+import A11yPanel, { A11yButton, LanguageSelect } from './A11yPanel';
+import { a11yPanelOpen } from './a11yPrefs';
 import Board, { type BoardArrow, type PromotionPiece } from './Board';
 import { roomFromUrl } from './onlineUrl';
 import { useSoundEnabled } from './sounds';
-import { BOARD_THEMES, useBoardTheme } from './boardThemes';
 import { APP_NAME } from './brand';
 import MoveList from './MoveList';
 import { TWO_COLUMNS_QUERY, WIDE_QUERY, useMediaQuery } from './layout';
@@ -26,6 +29,10 @@ import { COACH_LIST, DEFAULT_COACH, coachInfo, isCoachId } from './coaches';
 import { BOTS, botById, botByLevel, unlockedBots, type Bot as BotInfo } from './bots';
 import Home, { type PlaySetup } from './Home';
 import CoachPresence from './CoachPresence';
+import { actorsFor } from './speakMove';
+import { announce } from './announce';
+import { lang, t as tNow, useT } from './i18n';
+import { stopSpeech } from './speech';
 import { classifyMove, lostPiece, type EngineLine } from './moveClassify';
 import { MOOD_OF, reactionFor, idleLine, resultLine, type LiveClass, type CoachMood } from './coachReactions';
 import {
@@ -72,6 +79,7 @@ import {
   Handshake,
   Trophy,
   Dumbbell,
+  Palette,
 } from 'lucide-react';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
@@ -115,18 +123,6 @@ function restoreGame() {
   };
 }
 
-const ARROW_COLORS_OWN = [
-  'rgba(100, 220, 100, 0.85)',
-  'rgba(100, 200, 100, 0.50)',
-  'rgba(100, 180, 100, 0.28)',
-];
-
-const ARROW_COLORS_THREAT = [
-  'rgba(255, 80, 80, 0.75)',
-  'rgba(255, 80, 80, 0.42)',
-  'rgba(255, 80, 80, 0.22)',
-];
-
 // ─── UTILIDAD: exportar PGN ───────────────────────────────────────────────────
 function buildPGN(sanMoves: string[]): string {
   const game = new Chess();
@@ -165,8 +161,6 @@ function useCoachRequests() {
   return { begin, invalidate };
 }
 
-const COACH_UNAVAILABLE_TEXT =
-  'El coach no está disponible en este momento. Las jugadas de Stockfish siguen disponibles en "Mejores jugadas".';
 
 // ─── COMPONENTE: SuggestionRow ────────────────────────────────────────────────
 const SuggestionRow: React.FC<{ suggestion: Suggestion; rank: number; isThreat?: boolean }> = ({ suggestion, rank, isThreat }) => (
@@ -178,7 +172,9 @@ const SuggestionRow: React.FC<{ suggestion: Suggestion; rank: number; isThreat?:
 );
 
 // ─── COMPONENTE: ArrowToggle ──────────────────────────────────────────────────
-const ArrowToggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void; label?: string }> = ({ checked, onChange, label = 'Ayudas visuales' }) => {
+const ArrowToggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void; label?: string }> = ({ checked, onChange, label: labelProp }) => {
+  const { t } = useT();
+  const label = labelProp ?? t('play.toggle.default');
   const id = useId();
   return (
     <div className="arrow-toggle">
@@ -190,7 +186,7 @@ const ArrowToggle: React.FC<{ checked: boolean; onChange: (v: boolean) => void; 
         onClick={() => onChange(!checked)}
         className={`arrow-toggle__switch${checked ? ' arrow-toggle__switch--on' : ''}`}>
         <span className="arrow-toggle__thumb" />
-        <span className="sr-only">{checked ? 'Desactivar' : 'Activar'} {label}</span>
+        <span className="sr-only">{t(checked ? 'play.toggle.off' : 'play.toggle.on', { label })}</span>
       </button>
     </div>
   );
@@ -219,6 +215,7 @@ const VsComputerPanel: React.FC<{
   playerColor, onColorChange, timeControlId, onTimeControlChange, locked, lastRecord, inProgress,
   hintsLeft, canHint, onHint, canUndo, onUndo, canOfferDraw, onOfferDraw, drawNote, onResign,
 }) => {
+  const { t } = useT();
   const progress = useProgress();
   const clockId = useId();
   const botId = useId();
@@ -227,11 +224,11 @@ const VsComputerPanel: React.FC<{
     <div className="vs-computer-panel__header">
       <div className="vs-computer-panel__title-row">
         <Bot size={14} aria-hidden="true" className="vs-computer-panel__icon" />
-        <span className="vs-computer-panel__title">vs Computadora</span>
+        <span className="vs-computer-panel__title">{t('play.vs.title')}</span>
       </div>
       <button role="switch" aria-checked={enabled} onClick={onToggle}
         className={`arrow-toggle__switch${enabled ? ' arrow-toggle__switch--on' : ''}`}
-        aria-label={enabled ? 'Pasar a análisis libre' : 'Jugar contra la computadora'} title={enabled ? 'Pasar a análisis libre' : 'Jugar contra la computadora'}>
+        aria-label={t(enabled ? 'play.vs.toAnalysis' : 'play.vs.toComputer')} title={t(enabled ? 'play.vs.toAnalysis' : 'play.vs.toComputer')}>
         <span className="arrow-toggle__thumb" />
       </button>
     </div>
@@ -246,62 +243,62 @@ const VsComputerPanel: React.FC<{
         </div>
         {!locked && (
           <div className="time-control">
-            <label htmlFor={botId} className="color-picker__label"><Swords size={12} aria-hidden="true" /> Rival</label>
+            <label htmlFor={botId} className="color-picker__label"><Swords size={12} aria-hidden="true" /> {t('play.vs.rival')}</label>
             <select id={botId} className="time-control__select" value={bot.id} onChange={e => onBotChange(e.target.value)}>
               {BOTS.map(b => (
                 <option key={b.id} value={b.id} disabled={!unlocked.has(b.id)}>
-                  {b.name} (~{b.elo}){unlocked.has(b.id) ? '' : ' · bloqueado'}
+                  {b.name} (~{b.elo}){unlocked.has(b.id) ? '' : t('play.vs.locked')}
                 </option>
               ))}
             </select>
           </div>
         )}
-        <div className="mode-switch mode-switch--game" role="radiogroup" aria-label="Modo de juego">
+        <div className="mode-switch mode-switch--game" role="radiogroup" aria-label={t('play.modeLabel')}>
           {(['partida', 'entrenamiento'] as const).map(m => (
             <button key={m} role="radio" aria-checked={mode === m} disabled={locked}
               className={`mode-switch__option${mode === m ? ' mode-switch__option--active' : ''}`}
               onClick={() => onModeChange(m)}>
-              {m === 'partida' ? <><Trophy size={13} aria-hidden="true" /> Partida</> : <><Dumbbell size={13} aria-hidden="true" /> Entrenamiento</>}
+              {m === 'partida' ? <Trophy size={13} aria-hidden="true" /> : <Dumbbell size={13} aria-hidden="true" />} {t(`play.mode.${m}`)}
             </button>
           ))}
         </div>
         <p className={`rated-badge${mode === 'partida' ? ' rated-badge--on' : ''}`}>
           {mode === 'partida'
-            ? <>Sin ayudas, {HINTS_PER_GAME} pistas, revisión al final. Suma a tu ELO (<strong>{progress.rating}</strong>).</>
-            : 'Con flechas, pistas y deshacer libres. No suma al ELO.'}
+            ? <>{t('play.vs.ratedOn', { hints: HINTS_PER_GAME })} <strong>{progress.rating}</strong></>
+            : t('play.vs.ratedOff')}
         </p>
-        <div className="color-picker" role="radiogroup" aria-label="Color con el que jugás">
-          <span className="color-picker__label"><User size={12} aria-hidden="true" /> Jugás con</span>
+        <div className="color-picker" role="radiogroup" aria-label={t('play.colorLabel')}>
+          <span className="color-picker__label"><User size={12} aria-hidden="true" /> {t('play.vs.youPlay')}</span>
           {(['w', 'b'] as const).map(c => (
             <button key={c} role="radio" aria-checked={playerColor === c} disabled={locked}
               className={`color-picker__option${playerColor === c ? ' color-picker__option--active' : ''}`}
               onClick={() => onColorChange(c)}>
               <span className={`color-picker__swatch color-picker__swatch--${c}`} aria-hidden="true" />
-              {c === 'w' ? 'Blancas' : 'Negras'}
+              {t(`play.color.${c}`)}
             </button>
           ))}
         </div>
         <div className="time-control">
-          <label htmlFor={clockId} className="color-picker__label"><Timer size={12} aria-hidden="true" /> Reloj</label>
+          <label htmlFor={clockId} className="color-picker__label"><Timer size={12} aria-hidden="true" /> {t('play.vs.clock')}</label>
           <select id={clockId} className="time-control__select" value={timeControlId} disabled={locked}
             onChange={e => onTimeControlChange(e.target.value)}>
-            <option value="none">Sin reloj</option>
+            <option value="none">{t('play.vs.noClock')}</option>
             {TIME_CONTROLS.map(g => (
-              <optgroup key={g.group} label={g.group}>
-                {g.items.map(i => <option key={i.id} value={i.id}>{i.id} · {g.group}</option>)}
+              <optgroup key={g.group} label={t(`clock.group.${g.group}`)}>
+                {g.items.map(i => <option key={i.id} value={i.id}>{i.id} · {t(`clock.group.${g.group}`)}</option>)}
               </optgroup>
             ))}
           </select>
         </div>
         <p className="time-control__hint">
           {locked
-            ? 'Partida en curso: rival, modo, color y reloj quedan fijos hasta que termine.'
-            : 'Al hacer tu primera jugada, rival, modo, color y reloj quedan fijos.'}
+            ? t('play.vs.lockedHint')
+            : t('play.vs.lockHint')}
         </p>
         {isComputerTurn && !gameOver && (
           <div className="vs-computer-panel__thinking" role="status">
             <Loader2 size={12} className="spin" aria-hidden="true" />
-            {bot.name} está pensando…
+            {t('play.vs.thinking', { name: bot.name })}
           </div>
         )}
         {gameOver && (
@@ -309,7 +306,7 @@ const VsComputerPanel: React.FC<{
             {gameOver}
             {lastRecord?.rated && (
               <span className="vs-computer-panel__elo">
-                ELO estimado: {progress.rating} ({lastRecord.ratingDelta >= 0 ? '+' : ''}{lastRecord.ratingDelta})
+                {t('play.vs.elo', { rating: String(progress.rating), delta: `${lastRecord.ratingDelta >= 0 ? '+' : ''}${lastRecord.ratingDelta}` })}
               </span>
             )}
           </div>
@@ -318,19 +315,19 @@ const VsComputerPanel: React.FC<{
         {inProgress && (
           <div className="game-actions">
             <button className="btn-secondary" onClick={onHint} disabled={!canHint}
-              title={hintsLeft === null ? 'Pista' : `Te quedan ${hintsLeft} pistas`}>
-              <Lightbulb size={13} aria-hidden="true" /> Pista{hintsLeft !== null && ` (${hintsLeft})`}
+              title={hintsLeft === null ? t('play.vs.hint') : t('play.vs.hintsLeft', { count: hintsLeft })}>
+              <Lightbulb size={13} aria-hidden="true" /> {t('play.vs.hint')}{hintsLeft !== null && ` (${hintsLeft})`}
             </button>
             {mode === 'entrenamiento' && (
               <button className="btn-secondary" onClick={onUndo} disabled={!canUndo}>
-                <Undo2 size={13} aria-hidden="true" /> Deshacer
+                <Undo2 size={13} aria-hidden="true" /> {t('play.vs.undo')}
               </button>
             )}
             <button className="btn-secondary" onClick={onOfferDraw} disabled={!canOfferDraw}>
-              <Handshake size={13} aria-hidden="true" /> Tablas
+              <Handshake size={13} aria-hidden="true" /> {t('play.vs.draw')}
             </button>
             <button className="btn-secondary btn-secondary--danger" onClick={onResign}>
-              <Flag size={13} aria-hidden="true" /> Abandonar
+              <Flag size={13} aria-hidden="true" /> {t('play.vs.resign')}
             </button>
           </div>
         )}
@@ -364,6 +361,7 @@ interface LiveMove { ply: number; cls: LiveClass; drop: number; text: string; ke
 
 // ─── COMPONENTE: ExportModal ──────────────────────────────────────────────────
 const ExportModal: React.FC<{ pgn: string; fen: string; onClose: () => void }> = ({ pgn, fen, onClose }) => {
+  const { t } = useT();
   const [copied, setCopied] = useState<'pgn' | 'fen' | null>(null);
   const copy = (text: string, type: 'pgn' | 'fen') => {
     navigator.clipboard.writeText(text).then(() => { setCopied(type); setTimeout(() => setCopied(null), 1800); });
@@ -372,7 +370,7 @@ const ExportModal: React.FC<{ pgn: string; fen: string; onClose: () => void }> =
     const blob = new Blob([pgn], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url; a.download = `partida-${Date.now()}.pgn`; a.click();
+    a.href = url; a.download = `${t('play.export.fileName')}-${Date.now()}.pgn`; a.click();
     URL.revokeObjectURL(url);
   };
   useEffect(() => {
@@ -382,24 +380,24 @@ const ExportModal: React.FC<{ pgn: string; fen: string; onClose: () => void }> =
   }, [onClose]);
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Exportar partida"
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={t('play.export.title')}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal">
         <div className="modal__header">
-          <span className="modal__title">Exportar partida</span>
-          <button className="modal__close" onClick={onClose} aria-label="Cerrar modal" title="Cerrar modal"><X size={16} aria-hidden="true" /></button>
+          <span className="modal__title">{t('play.export.title')}</span>
+          <button className="modal__close" onClick={onClose} aria-label={t('play.export.close')} title={t('play.export.close')}><X size={16} aria-hidden="true" /></button>
         </div>
         <div className="modal__body">
           <p className="modal__label">PGN</p>
-          <pre className="modal__pre">{pgn || '(partida vacía)'}</pre>
+          <pre className="modal__pre">{pgn || t('play.export.empty')}</pre>
           <div className="modal__actions">
-            <button className="btn-secondary" onClick={() => copy(pgn, 'pgn')}><Copy size={13} aria-hidden="true" />{copied === 'pgn' ? '¡Copiado!' : 'Copiar'}</button>
-            <button className="btn-secondary" onClick={downloadPGN}><Download size={13} aria-hidden="true" />Descargar .pgn</button>
+            <button className="btn-secondary" onClick={() => copy(pgn, 'pgn')}><Copy size={13} aria-hidden="true" />{copied === 'pgn' ? t('play.export.copied') : t('play.export.copy')}</button>
+            <button className="btn-secondary" onClick={downloadPGN}><Download size={13} aria-hidden="true" />{t('play.export.download')}</button>
           </div>
-          <p className="modal__label" style={{ marginTop: '1rem' }}>FEN actual</p>
+          <p className="modal__label" style={{ marginTop: '1rem' }}>{t('play.export.fen')}</p>
           <pre className="modal__pre modal__pre--fen">{fen}</pre>
           <div className="modal__actions">
-            <button className="btn-secondary" onClick={() => copy(fen, 'fen')}><Copy size={13} aria-hidden="true" />{copied === 'fen' ? '¡Copiado!' : 'Copiar FEN'}</button>
+            <button className="btn-secondary" onClick={() => copy(fen, 'fen')}><Copy size={13} aria-hidden="true" />{copied === 'fen' ? t('play.export.copied') : t('play.export.copyFen')}</button>
           </div>
         </div>
       </div>
@@ -434,22 +432,27 @@ const BoardSettings: React.FC<{
   /** Partida sin ayudas en curso: las flechas no se pueden prender. */
   locked?: boolean;
 }> = ({ showArrows, onArrowsChange, showThreats, onThreatsChange, locked }) => {
+  const { t } = useT();
   const { open, setOpen, ref } = usePopover();
   return (
     <div ref={ref} className="board-settings">
       <button onClick={() => setOpen(v => !v)} className={`btn-icon${open ? ' btn-icon--active' : ''}`}
-        aria-label="Configuración del tablero" title="Configuración" aria-haspopup="true" aria-expanded={open}>
+        aria-label={t('play.settings.label')} title={t('play.settings.short')} aria-haspopup="true" aria-expanded={open}>
         <Settings size={18} aria-hidden="true" />
       </button>
       {open && (
-        <div className="board-settings__menu" role="group" aria-label="Ayudas sobre el tablero">
-          <p className="header-settings__section-label board-settings__title">Visualización</p>
-          <BoardThemePicker />
+        <div className="board-settings__menu" role="group" aria-label={t('play.settings.group')}>
+          <p className="header-settings__section-label board-settings__title">{t('play.settings.title')}</p>
+          {/* El tema del tablero vive en el panel de accesibilidad: acá, un acceso directo */}
+          <button type="button" className="btn-secondary board-settings__theme"
+            onClick={() => { setOpen(false); a11yPanelOpen.set(true); }}>
+            <Palette size={14} aria-hidden="true" /> {t('play.settings.theme')}
+          </button>
           {locked ? (
-            <p className="board-settings__locked">En modo Partida no hay flechas de ayuda. Usá una pista, o jugá en Entrenamiento.</p>
+            <p className="board-settings__locked">{t('play.settings.locked')}</p>
           ) : (<>
-            <ArrowToggle checked={showArrows} onChange={onArrowsChange} label="Mis mejores jugadas" />
-            <ArrowToggle checked={showThreats} onChange={onThreatsChange} label="Amenazas del rival" />
+            <ArrowToggle checked={showArrows} onChange={onArrowsChange} label={t('play.settings.own')} />
+            <ArrowToggle checked={showThreats} onChange={onThreatsChange} label={t('play.settings.threats')} />
           </>)}
         </div>
       )}
@@ -457,33 +460,11 @@ const BoardSettings: React.FC<{
   );
 };
 
-// ─── COMPONENTE: BoardThemePicker (colores del tablero) ─────────────────────
-const BoardThemePicker: React.FC = () => {
-  const [theme, setTheme] = useBoardTheme();
-  return (
-    <fieldset className="theme-picker">
-      <legend className="theme-picker__legend">Tablero</legend>
-      <div className="theme-picker__grid">
-        {BOARD_THEMES.map(t => (
-          <label key={t.id} className={`theme-picker__option${t.id === theme.id ? ' theme-picker__option--active' : ''}`}>
-            <input type="radio" name="board-theme" className="sr-only" value={t.id}
-              checked={t.id === theme.id} onChange={() => setTheme(t.id)} />
-            <span className="theme-picker__swatch" aria-hidden="true">
-              <span style={{ background: t.light }} /><span style={{ background: t.dark }} />
-              <span style={{ background: t.dark }} /><span style={{ background: t.light }} />
-            </span>
-            <span className="theme-picker__name">{t.name}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-};
-
 // ─── COMPONENTE: SoundToggle (sonido de las piezas) ──────────────────────────
 const SoundToggle: React.FC = () => {
   const [on, setOn] = useSoundEnabled();
-  const label = on ? 'Silenciar el sonido de las piezas' : 'Activar el sonido de las piezas';
+  const { t } = useT();
+  const label = t(on ? 'play.sound.mute' : 'play.sound.unmute');
   return (
     <button onClick={() => setOn(!on)} className="btn-icon btn-icon--header"
       aria-label={label} title={label} aria-pressed={on}>
@@ -498,19 +479,20 @@ const HeaderSettings: React.FC<{
 }> = ({ coachId, onCoachChange }) => {
   const { open, setOpen, ref } = usePopover();
 
+  const { t } = useT();
   const current = coachInfo(coachId);
 
   return (
     <div ref={ref} className="header-settings">
       <button className="header-settings__trigger" aria-haspopup="true" aria-expanded={open}
-        aria-label={`Elegir entrenador — actual: ${current.label}`} onClick={() => setOpen(v => !v)}>
+        aria-label={t('play.coachPicker.label', { name: current.label })} onClick={() => setOpen(v => !v)}>
         <img className="coach-avatar" src={current.avatar} alt="" aria-hidden="true" />
         <span className="header-settings__name">{current.label}</span>
         <ChevronDown size={14} aria-hidden="true" className="header-settings__gear" />
       </button>
       {open && (
-        <div className="header-settings__dropdown" role="menu" aria-label="Elegir entrenador">
-          <p className="header-settings__section-label">Entrenador</p>
+        <div className="header-settings__dropdown" role="menu" aria-label={t('play.coachPicker.menu')}>
+          <p className="header-settings__section-label">{t('play.coachPicker.title')}</p>
           {COACH_LIST.map(({ id, label, avatar, blurb }) => (
             <button key={id} role="menuitem"
               className={`header-settings__option${coachId === id ? ' header-settings__option--active' : ''}`}
@@ -523,7 +505,7 @@ const HeaderSettings: React.FC<{
             </button>
           ))}
           <p className="header-settings__note">
-            Personajes de IA, cada uno con su estilo de juego. Contra la computadora, la PC juega con el estilo del entrenador elegido.
+            {t('play.coachPicker.note')}
           </p>
         </div>
       )}
@@ -533,6 +515,7 @@ const HeaderSettings: React.FC<{
 
 // ─── APP PRINCIPAL ────────────────────────────────────────────────────────────
 const App: React.FC = () => {
+  const { t: tr } = useT();
   // Partida guardada (se retoma al recargar la página)
   const [restored] = useState(restoreGame);
   const saved = restored.saved;
@@ -643,15 +626,16 @@ const App: React.FC = () => {
         body: JSON.stringify({
           coachId: coachIdRef.current, playerColor: playerColorRef.current, timeControl: tc,
           moves, times: moveTimesRef.current.map(Math.round), evals: evalsRef.current, result, flagged,
+          lang: lang.get(),
         }),
       });
       const data = await res.json().catch(() => null);
       if (gameId !== gameIdRef.current) return;
       setReview(res.ok && typeof data?.review === 'string'
         ? { status: 'done', text: data.review }
-        : { status: 'error', text: typeof data?.error === 'string' ? data.error : 'No pude armar el repaso de la partida.' });
+        : { status: 'error', text: typeof data?.error === 'string' ? data.error : tNow('play.review.error') });
     } catch {
-      if (gameId === gameIdRef.current) setReview({ status: 'error', text: 'No pude armar el repaso. Revisá la conexión con el servidor.' });
+      if (gameId === gameIdRef.current) setReview({ status: 'error', text: tNow('play.review.offline') });
     }
   }, []);
 
@@ -683,12 +667,13 @@ const App: React.FC = () => {
     boardVersionRef.current += 1; // descarta un /move en vuelo
     computerMovingRef.current = false;
     const winner: Color = c === 'w' ? 'b' : 'w';
-    const who = c === playerColorRef.current ? 'Se te acabó el tiempo' : 'A la computadora se le acabó el tiempo';
+    const who = tNow(c === playerColorRef.current ? 'play.over.flagYou' : 'play.over.flagPc');
     const canWin = canStillWin(gameRef.current, winner);
     const text = canWin
-      ? `${who}. Ganan ${winner === 'w' ? 'Blancas' : 'Negras'}.`
-      : `${who}, pero ${winner === 'w' ? 'Blancas' : 'Negras'} no tienen material para dar mate: tablas.`;
+      ? tNow('play.over.flagWin', { who, side: tNow(`play.color.${winner}`) })
+      : tNow('play.over.flagDraw', { who, side: tNow(`play.color.${winner}`) });
     setGameOver(text);
+    announce(text, { assertive: true });
     recordFinish(text, canWin ? winner : null);
     requestReview(text, c);
   }, [requestReview, recordFinish]);
@@ -706,6 +691,8 @@ const App: React.FC = () => {
   // Sección visible. La partida sigue en memoria mientras estudiás aperturas.
   // Si abriste un link de partida (?sala=...), arranca en la pestaña En línea
   const [view, setView]               = useState<'home' | 'play' | 'study' | 'prophylaxis' | 'puzzles' | 'online' | 'review'>(() => (roomFromUrl() ? 'online' : 'home'));
+  // Cambiar de sección corta la voz del coach
+  useEffect(() => stopSpeech(), [view]);
   // Revisión abierta: la partida y a qué vista se vuelve al cerrarla
   const [reviewing, setReviewing]     = useState<{ req: ReviewRequest; from: 'home' | 'play' | 'online'; key: number } | null>(null);
   const openReview = useCallback((req: ReviewRequest, from: 'home' | 'play' | 'online') => {
@@ -817,7 +804,7 @@ const App: React.FC = () => {
       // No dejar flechas/jugadas de otra posición en pantalla
       setAnalysis(null);
       analysisRef.current = null;
-      setAnalysisError(serverMessage ?? 'No se pudo analizar la posición. Revisá la conexión con el servidor.');
+      setAnalysisError(serverMessage ?? tNow('play.analysisError'));
       setLoadingAnalysis(false);
       setLoadingCoach(false);
       return;
@@ -837,9 +824,10 @@ const App: React.FC = () => {
         ? await post('/explain', {
             fen, coachId: coach, moves,
             playerColor: vsComputerRef.current ? playerColorRef.current : null,
+            lang: lang.get(),
           })
         : await post('/move-comment', {
-            fenAfter: fen, moveSAN: mode.moveSAN, coachId: coach, moves,
+            fenAfter: fen, moveSAN: mode.moveSAN, coachId: coach, moves, lang: lang.get(),
           });
       const data = await res.json().catch(() => null);
       if (!isCurrent()) return;
@@ -878,9 +866,9 @@ const App: React.FC = () => {
 
   // ─── checkGameOver ─────────────────────────────────────────────────────────
   const checkGameOver = useCallback((g: Chess): string | null => {
-    const text = g.isCheckmate() ? `¡Jaque mate! Ganaron ${g.turn() === 'w' ? 'Negras' : 'Blancas'}.`
-      : g.isStalemate() ? 'Tablas por ahogado.'
-      : g.isDraw() ? '¡Tablas!'
+    const text = g.isCheckmate() ? tNow('play.over.mate', { side: tNow(`play.color.${g.turn() === 'w' ? 'b' : 'w'}`) })
+      : g.isStalemate() ? tNow('play.over.stalemate')
+      : g.isDraw() ? tNow('play.over.draw')
       : null;
     setGameOver(text);
     return text;
@@ -989,17 +977,16 @@ const App: React.FC = () => {
   // ─── Flechas ───────────────────────────────────────────────────────────────
   const ownArrows = useMemo<BoardArrow[]>(() => {
     if (!showArrows || !analysis?.suggestions) return [];
-    return analysis.suggestions.slice(0, 3).map((s, i) => [
-      s.uci.slice(0, 2) as Square, s.uci.slice(2, 4) as Square,
-      ARROW_COLORS_OWN[i] ?? ARROW_COLORS_OWN[2],
+    // El color sale de --c-arrow-own-1..3 según el orden (ver BoardArrows.tsx)
+    return analysis.suggestions.slice(0, 3).map(s => [
+      s.uci.slice(0, 2) as Square, s.uci.slice(2, 4) as Square, undefined, 'own',
     ]);
   }, [analysis, showArrows]);
 
   const threatArrows = useMemo<BoardArrow[]>(() => {
     if (!showThreats || !analysis?.threatSuggestions) return [];
-    return analysis.threatSuggestions.slice(0, 3).map((s, i) => [
-      s.uci.slice(0, 2) as Square, s.uci.slice(2, 4) as Square,
-      ARROW_COLORS_THREAT[i] ?? ARROW_COLORS_THREAT[2],
+    return analysis.threatSuggestions.slice(0, 3).map(s => [
+      s.uci.slice(0, 2) as Square, s.uci.slice(2, 4) as Square, undefined, 'threat',
     ]);
   }, [analysis, showThreats]);
 
@@ -1114,7 +1101,8 @@ const App: React.FC = () => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       // No robar las flechas al escribir en el chat ni a un slider/radio enfocado
       const t = e.target as HTMLElement | null;
-      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="radiogroup"], [role="dialog"]')) return;
+      // Dentro de la grilla del tablero, las flechas mueven el foco entre casillas
+      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="radiogroup"], [role="dialog"], [role="grid"]')) return;
       const last = historyRef.current.length - 1;
       const target =
         e.key === 'ArrowLeft'  ? currentStepRef.current - 1 :
@@ -1154,7 +1142,7 @@ const App: React.FC = () => {
   const toggleVsComputer = useCallback(() => {
     // Pasar a análisis libre a mitad de una partida puntuable: avisar antes
     if (vsComputerRef.current && modeRef.current === 'partida' && !assistedRef.current && sanHistoryRef.current.length > 0 && !gameOver
-      && !window.confirm('Si pasás a análisis libre, esta partida deja de ser puntuable (no suma al ELO). ¿Seguro?')) return;
+      && !window.confirm(tNow('play.confirm.toAnalysis'))) return;
     boardVersionRef.current += 1; // descarta un /move en vuelo
     computerMovingRef.current = false;
     // En análisis libre movés los dos bandos: esta partida ya no es puntuable
@@ -1209,6 +1197,7 @@ const App: React.FC = () => {
     computerMovingRef.current = false;
     clockStop();
     setGameOver(text);
+    announce(text, { assertive: true });
     setHint(null);
     recordFinish(text, winner);
     if (timeControlRef.current) requestReview(text);
@@ -1217,8 +1206,8 @@ const App: React.FC = () => {
   // ─── Abandonar (con confirmación: cuenta como derrota) ────────────────────
   const resign = () => {
     if (!gameInProgress) return;
-    if (!window.confirm(`¿Abandonar la partida? Cuenta como derrota${mode === 'partida' ? ' y baja tu ELO' : ''}.`)) return;
-    finishNow(`Abandonaste. Ganó ${bot.name}.`, playerColor === 'w' ? 'b' : 'w');
+    if (!window.confirm(tNow(mode === 'partida' ? 'play.confirm.resignRated' : 'play.confirm.resign'))) return;
+    finishNow(tNow('play.over.resigned', { name: bot.name }), playerColor === 'w' ? 'b' : 'w');
   };
 
   // ─── Ofrecer tablas: el rival decide según la posición ────────────────────
@@ -1230,22 +1219,22 @@ const App: React.FC = () => {
     if (!canOfferDraw) return;
     const plies = sanHistory.length;
     if (plies - lastDrawOfferRef.current < 6) {
-      setDrawNote(`Ya le ofreciste tablas hace poco a ${bot.name}. Probá de nuevo en unas jugadas.`);
+      setDrawNote(tNow('play.drawNote.tooSoon', { name: bot.name }));
       return;
     }
     lastDrawOfferRef.current = plies;
     const score = analysis?.suggestions[0]?.score;
-    if (!score) { setDrawNote(`${bot.name} prefiere seguir jugando.`); return; }
+    if (!score) { setDrawNote(tNow('play.drawNote.keepPlaying', { name: bot.name })); return; }
     const pc: Color = playerColor === 'w' ? 'b' : 'w';
     const pcAdv = pawnsFor(score, pc);
     const accept = game.isInsufficientMaterial() || pcAdv <= -1 || (Math.abs(pcAdv) <= 0.3 && plies >= 40);
     if (accept) {
       setDrawNote(null);
-      finishNow(`Tablas por acuerdo: ${bot.name} aceptó.`, null);
+      finishNow(tNow('play.over.agreed', { name: bot.name }), null);
     } else {
       setDrawNote(pcAdv > 0.3
-        ? `${bot.name} rechazó las tablas: cree que va mejor.`
-        : `${bot.name} rechazó las tablas: todavía queda partida por jugar.`);
+        ? tNow('play.drawNote.better', { name: bot.name })
+        : tNow('play.drawNote.early', { name: bot.name }));
     }
   };
 
@@ -1300,8 +1289,8 @@ const App: React.FC = () => {
   // el usuario prefiere seguir jugando.
   const resetGame = (): boolean => {
     if (gameInProgress && myMoveCount >= 2) {
-      if (!window.confirm('¿Abandonar la partida en curso? Cuenta como derrota.')) return false;
-      recordFinish(`Abandonaste. Ganó ${bot.name}.`, playerColorRef.current === 'w' ? 'b' : 'w');
+      if (!window.confirm(tNow('play.confirm.resignOngoing'))) return false;
+      recordFinish(tNow('play.over.resigned', { name: bot.name }), playerColorRef.current === 'w' ? 'b' : 'w');
     }
     const fresh = new Chess();
     boardVersionRef.current += 1; // descarta un /move en vuelo
@@ -1428,7 +1417,7 @@ const App: React.FC = () => {
     if (!canReview) return;
     const other: Color = playerColor === 'w' ? 'b' : 'w';
     const players = vsComputer
-      ? { [playerColor]: 'Vos', [other]: `${bot.name} (~${bot.elo})` } as Record<Color, string>
+      ? { [playerColor]: tr('play.you'), [other]: `${bot.name} (~${bot.elo})` } as Record<Color, string>
       : { w: 'Blancas', b: 'Negras' };
     openReview({
       moves: sanHistory, players, orientation,
@@ -1443,7 +1432,7 @@ const App: React.FC = () => {
     const other: Color = g.playerColor === 'w' ? 'b' : 'w';
     openReview({
       moves: g.moves,
-      players: { [g.playerColor]: 'Vos', [other]: (b => `${b.name} (~${b.elo})`)(g.botId ? botById(g.botId) : botByLevel(g.level)) } as Record<Color, string>,
+      players: { [g.playerColor]: tr('play.you'), [other]: (b => `${b.name} (~${b.elo})`)(g.botId ? botById(g.botId) : botByLevel(g.level)) } as Record<Color, string>,
       orientation: g.playerColor, playerColor: g.playerColor, result: g.endText,
       outcome: g.result, takebacks: g.takebacks,
     }, 'home');
@@ -1455,10 +1444,10 @@ const App: React.FC = () => {
   // Pista en el tablero: la pieza (nivel 1) y la jugada (nivel 2)
   const hintMove = hintHere ? analysis?.suggestions[0] ?? null : null;
   const hintStyles = useMemo<Record<string, React.CSSProperties> | undefined>(() => (hintMove
-    ? { [hintMove.uci.slice(0, 2)]: { background: 'rgba(96, 165, 250, 0.45)', boxShadow: 'inset 0 0 0 3px rgba(96, 165, 250, 0.9)' } }
+    ? { [hintMove.uci.slice(0, 2)]: { background: 'color-mix(in srgb, var(--c-info) 45%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-info)' } }
     : undefined), [hintMove]);
   const hintArrows = useMemo<BoardArrow[]>(() => (hintMove && hintHere?.level === 2
-    ? [...arrows, [hintMove.uci.slice(0, 2) as Square, hintMove.uci.slice(2, 4) as Square, 'rgba(96, 165, 250, 0.85)']]
+    ? [...arrows, [hintMove.uci.slice(0, 2) as Square, hintMove.uci.slice(2, 4) as Square, undefined, 'hint']]
     : arrows), [arrows, hintMove, hintHere]);
 
   // Mismo corte que el CSS de dos columnas (ver .app-main en index.css)
@@ -1484,16 +1473,17 @@ const App: React.FC = () => {
   // Panel del coach en partidas con reloj: consejos rápidos y, al final, el repaso
   const timedPanelText = !timeControl ? null
     : gameOver
-      ? (review ? (review.status === 'loading' ? 'Estoy repasando cómo usaste el reloj…' : review.text) : null)
-      : quickTipText ?? `Reloj en marcha (${tcLabel(timeControl)}). Mientras jugás te doy consejos para manejar el tiempo; al terminar, repasamos la partida.`;
-  const coachPanelTitle = !timeControl ? 'Consejo del entrenador'
-    : gameOver ? 'Repaso de la partida' : 'Consejo rápido';
+      ? (review ? (review.status === 'loading' ? tr('play.panel.reviewingClock') : review.text) : null)
+      : quickTipText ?? tr('play.panel.clockRunning', { tc: tcLabel(timeControl) });
+  const coachPanelTitle = tr(!timeControl ? 'play.panel.coachTip'
+    : gameOver ? 'play.panel.gameReview' : 'play.panel.quickTip');
   const lowMs = timeControl ? Math.max(10_000, timeControl.base * 100) : 0;
   const clockFor = (c: Color) => (
     <ChessClock
       remainingMs={clockState.remaining[c]} since={clockState.since}
       running={clockState.active === c} lowMs={lowMs}
-      label={c === playerColor ? 'Tu reloj' : 'Reloj de la computadora'}
+      label={tr(c === playerColor ? 'play.panel.yourClock' : 'play.panel.pcClock')}
+      announceLow={c === playerColor}
     />
   );
 
@@ -1501,21 +1491,24 @@ const App: React.FC = () => {
   const coachPanelText = analysisError
     || analysis?.explanation
     || analysis?.coachNotice
-    || (analysis?.coachAvailable === false ? COACH_UNAVAILABLE_TEXT : null)
-    || (vsComputer ? `Partida contra ${bot.name}. Hacé tu jugada.` : 'Mové una pieza para que el coach analice la posición.');
+    || (analysis?.coachAvailable === false ? tr('play.coachUnavailable') : null)
+    || (vsComputer ? tr('play.panel.vsStart', { name: bot.name }) : tr('play.panel.freeStart'));
   // Partida sin ayudas en curso: el coach no da consejos hasta el final
   const quietCoach = vsComputer && mode === 'partida' && !gameOver;
   // El coach pegado al tablero: expresión y frase corta (la explicación larga, en el panel)
   const presenceCoach = coachInfo(coachId);
   const resultSeed = sanHistory.length;
   const presence: { mood: CoachMood; cls: LiveClass | null; text: string; key: number } =
-    quietCoach ? { mood: 'neutral', cls: null, text: 'Te miro en silencio. Hablamos en la revisión.', key: 0 }
+    quietCoach ? { mood: 'neutral', cls: null, text: tr('play.panel.silent'), key: 0 }
     : vsComputer && gameOver && lastRecord
       ? { mood: lastRecord.result === 'win' ? 'contento' : lastRecord.result === 'loss' ? 'preocupado' : 'neutral',
           cls: null, text: resultLine(presenceCoach.id, lastRecord.result, resultSeed), key: -1 }
     : liveMove ? { mood: MOOD_OF[liveMove.cls], cls: liveMove.cls, text: liveMove.text, key: liveMove.key }
     : { mood: 'neutral', cls: null, text: idleLine(presenceCoach.id, resultSeed), key: 0 };
   const hasFullText = !quietCoach && !loadingCoach && !!analysis?.explanation;
+  // Si la PC ya respondió cuando llega la reacción, se aclara de qué jugada habla
+  const reactionPrefix = liveMove && presence.key === liveMove.key && sanHistory.length - 1 > liveMove.ply
+    ? tr('play.panel.aboutMove', { san: sanHistory[liveMove.ply] }) : '';
   const showFullExplanation = () => {
     if (!twoColumns && sideTab !== 'coach') { setSideTab('coach'); setTimeout(showFullExplanation, 0); return; }
     const el = document.getElementById('coach-full');
@@ -1526,21 +1519,21 @@ const App: React.FC = () => {
   const coachPresence = (
     <CoachPresence coach={presenceCoach} mood={presence.mood} cls={presence.cls} text={presence.text}
       reactionKey={presence.key} hasFullText={hasFullText} onShowFull={showFullExplanation}
-      busy={!quietCoach && loadingCoach} />
+      busy={!quietCoach && loadingCoach} announcePrefix={reactionPrefix} />
   );
-  const quietText = `Partida en curso: ${coachInfo(coachId).label} mira en silencio. Al terminar, revisamos juntos cada jugada.`;
+  const quietText = tr('play.panel.quiet', { name: coachInfo(coachId).label });
 
   // Secciones: pestañas en el header (escritorio) o barra fija abajo (celular)
   const NAV: { id: typeof view; label: string; icon: React.ReactNode }[] = [
-    { id: 'home', label: 'Inicio', icon: <HomeIcon size={twoColumns ? 14 : 20} aria-hidden="true" /> },
-    { id: 'play', label: 'Jugar', icon: <Swords size={twoColumns ? 14 : 20} aria-hidden="true" /> },
-    { id: 'study', label: 'Aperturas', icon: <BookOpen size={twoColumns ? 14 : 20} aria-hidden="true" /> },
-    { id: 'prophylaxis', label: 'Profilaxis', icon: <ShieldAlert size={twoColumns ? 14 : 20} aria-hidden="true" /> },
-    { id: 'puzzles', label: 'Puzzles', icon: <Puzzle size={twoColumns ? 14 : 20} aria-hidden="true" /> },
-    { id: 'online', label: 'En línea', icon: <Users size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'home', label: tr('nav.home'), icon: <HomeIcon size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'play', label: tr('nav.play'), icon: <Swords size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'study', label: tr('nav.study'), icon: <BookOpen size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'prophylaxis', label: tr('nav.prophylaxis'), icon: <ShieldAlert size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'puzzles', label: tr('nav.puzzles'), icon: <Puzzle size={twoColumns ? 14 : 20} aria-hidden="true" /> },
+    { id: 'online', label: tr('nav.online'), icon: <Users size={twoColumns ? 14 : 20} aria-hidden="true" /> },
   ];
   const mainNav = (
-    <nav className={twoColumns ? 'view-tabs' : 'bottom-nav'} aria-label="Secciones">
+    <nav className={twoColumns ? 'view-tabs' : 'bottom-nav'} aria-label={tr('nav.label')}>
       {NAV.map(n => (
         <button key={n.id} className={`${twoColumns ? 'view-tabs__tab' : 'bottom-nav__item'}${view === n.id ? (twoColumns ? ' view-tabs__tab--active' : ' bottom-nav__item--active') : ''}`}
           aria-current={view === n.id ? 'page' : undefined} onClick={() => setView(n.id)}>
@@ -1552,9 +1545,9 @@ const App: React.FC = () => {
 
   // Pestañas del celular: con Chat oculto (Partida sin ayudas) se vuelve a Coach
   const playTabs = [
-    { id: 'coach' as const, label: 'Coach' },
-    { id: 'moves' as const, label: 'Jugadas' },
-    ...(quietCoach ? [] : [{ id: 'chat' as const, label: 'Chat' }]),
+    { id: 'coach' as const, label: tr('play.tabs.coach') },
+    { id: 'moves' as const, label: tr('play.tabs.moves') },
+    ...(quietCoach ? [] : [{ id: 'chat' as const, label: tr('play.tabs.chat') }]),
   ];
   const activeTab = playTabs.some(t => t.id === sideTab) ? sideTab : 'coach';
   // Jugadas y Chat: la barra de pestañas sube arriba, para que el panel entre en pantalla
@@ -1581,15 +1574,17 @@ const App: React.FC = () => {
 
   return (
     <>
-      <a href="#main-content" className="skip-link">Saltar al contenido principal</a>
+      <a href="#main-content" className="skip-link">{tr('nav.skip')}</a>
       <div className="app-shell">
         <header className="app-header" role="banner">
-          <button className="app-header__brand" onClick={() => setView('home')} aria-label="Ir al inicio">
+          <button className="app-header__brand" onClick={() => setView('home')} aria-label={tr('nav.goHome', { name: APP_NAME })}>
             <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden="true" width={24} height={24} className="app-header__logo" />
             <h1 className="app-header__title">{APP_NAME}</h1>
           </button>
           {twoColumns && mainNav}
           <SoundToggle />
+          <LanguageSelect />
+          <A11yButton />
           <HeaderSettings coachId={coachId} onCoachChange={handleCoachChange} />
         </header>
 
@@ -1607,7 +1602,7 @@ const App: React.FC = () => {
               onReviewGame={reviewRecord}
             />
           ) : view !== 'play' ? (
-            <Suspense fallback={<div className="view-loading" role="status"><Loader2 size={18} className="spin" aria-hidden="true" /> Cargando…</div>}>
+            <Suspense fallback={<div className="view-loading" role="status"><Loader2 size={18} className="spin" aria-hidden="true" /> {tr('common.loading')}</div>}>
               {view === 'review' && reviewing ? (
                 <GameReview key={reviewing.key} request={reviewing.req} coachId={coachId}
                   coachName={coachInfo(coachId).label}
@@ -1622,7 +1617,7 @@ const App: React.FC = () => {
           {showMoveList && (
             <MoveList sans={sanHistory} current={currentStep} onSelect={goTo} disabled={!canNavigate} />
           )}
-          <section className="board-section" aria-label="Tablero de ajedrez">
+          <section className="board-section" aria-label={tr('play.boardLabel')}>
             <EvalBar score={evalScore} loading={loadingAnalysis} flipped={orientation === 'b'} hidden={quietCoach}
               flashKey={!quietCoach && liveMove && liveMove.drop >= 2 && currentStep > liveMove.ply && currentStep - liveMove.ply <= 2 ? liveMove.key : null} />
             <div className={`board-clocks${timeControl ? ' board-clocks--timed' : ''}`}>
@@ -1642,6 +1637,7 @@ const App: React.FC = () => {
               // Con reloj, mientras piensa la PC no se atenúa: podés dejar un premove
               dimmed={boardDisabled && !gameOver && !timed}
               premoveColor={vsComputer && timed && !gameOver && atLastPosition ? playerColor : null}
+              actors={vsComputer ? actorsFor(playerColor, 'computer') : undefined}
             />
             {timeControl && (
               <>
@@ -1654,16 +1650,16 @@ const App: React.FC = () => {
 
           {!twoColumns && <div className="play-presence">{coachPresence}</div>}
 
-          <nav className="board-controls" aria-label="Controles del tablero">
+          <nav className="board-controls" aria-label={tr('play.controls.label')}>
             <button onClick={() => navigate(-1)} disabled={currentStep === 0 || !canNavigate}
-              className="btn-icon" aria-label="Jugada anterior" title="Jugada anterior">
+              className="btn-icon" aria-label={tr('play.controls.prev')} title={tr('play.controls.prev')}>
               <ChevronLeft size={20} aria-hidden="true" />
             </button>
             <span className="board-controls__step" aria-live="polite" aria-atomic="true">
-              {currentStep > 0 ? <><span className="board-controls__step-word">Jugada </span>{currentStep}</> : 'Inicio'}
+              {currentStep > 0 ? <><span className="board-controls__step-word">{tr('play.controls.move')} </span>{currentStep}</> : tr('play.controls.start')}
             </span>
             <button onClick={() => navigate(1)} disabled={currentStep === history.length - 1 || !canNavigate}
-              className="btn-icon" aria-label="Jugada siguiente" title="Jugada siguiente">
+              className="btn-icon" aria-label={tr('play.controls.next')} title={tr('play.controls.next')}>
               <ChevronRight size={20} aria-hidden="true" />
             </button>
             <BoardSettings
@@ -1673,21 +1669,22 @@ const App: React.FC = () => {
             />
             {/* Acciones con nombre visible: al lado del ícono en escritorio, debajo en celular */}
             <button onClick={reviewPlay} disabled={!canReview} className="btn-icon btn-labeled"
-              title={canReview ? 'Revisar la partida jugada por jugada' : 'Jugá algunas jugadas para poder revisar'}>
-              <ClipboardCheck size={18} aria-hidden="true" /><span className="btn-labeled__text">Revisar</span>
+              title={tr(canReview ? 'play.controls.reviewTitle' : 'play.controls.reviewDisabled')}>
+              <ClipboardCheck size={18} aria-hidden="true" /><span className="btn-labeled__text">{tr('play.controls.review')}</span>
             </button>
-            <button onClick={() => setShowExport(true)} className="btn-icon btn-labeled" title="Exportar la partida (PGN o FEN)">
-              <Download size={18} aria-hidden="true" /><span className="btn-labeled__text">Exportar</span>
+            <button onClick={() => setShowExport(true)} className="btn-icon btn-labeled" title={tr('play.controls.exportTitle')}>
+              <Download size={18} aria-hidden="true" /><span className="btn-labeled__text">{tr('play.controls.export')}</span>
             </button>
-            <button onClick={resetGame} className="btn-icon btn-icon--danger btn-labeled" title="Empezar una partida nueva">
-              <RotateCcw size={18} aria-hidden="true" /><span className="btn-labeled__text">Reiniciar</span>
+            <button onClick={resetGame} className="btn-icon btn-icon--danger btn-labeled" title={tr('play.controls.resetTitle')}>
+              <RotateCcw size={18} aria-hidden="true" /><span className="btn-labeled__text">{tr('play.controls.reset')}</span>
             </button>
+            <MoveInput />
           </nav>
 
-          <aside className="side-panel side-panel--play" aria-label="Panel del entrenador">
+          <aside className="side-panel side-panel--play" aria-label={tr('play.panel.label')}>
             {twoColumns && coachPresence}
             {tabbed && (
-              <div className="play-tabs" role="tablist" aria-label="Panel del entrenador" onKeyDown={onTabKey}>
+              <div className="play-tabs" role="tablist" aria-label={tr('play.panel.label')} onKeyDown={onTabKey}>
                 {playTabs.map(t => (
                   <button key={t.id} id={`play-tab-${t.id}`} role="tab" type="button"
                     aria-selected={activeTab === t.id} aria-controls={`play-panel-${t.id}`}
@@ -1704,7 +1701,7 @@ const App: React.FC = () => {
 
             {gameOver && canReview && (
               <button className="btn-primary review-cta" onClick={reviewPlay}>
-                <ClipboardCheck size={16} aria-hidden="true" /> Revisar partida
+                <ClipboardCheck size={16} aria-hidden="true" /> {tr('play.panel.reviewGame')}
               </button>
             )}
 
@@ -1712,23 +1709,23 @@ const App: React.FC = () => {
               defaultOpen={false}
               title={
                 loadingAnalysis
-                  ? <><Loader2 size={12} className="spin" aria-hidden="true" /><span style={{ marginLeft: 6 }}>Analizando…</span></>
-                  : 'Mejores jugadas'
+                  ? <><Loader2 size={12} className="spin" aria-hidden="true" /><span style={{ marginLeft: 6 }}>{tr('play.panel.analyzing')}</span></>
+                  : tr('play.panel.bestMoves')
               }
             >
-              <div role="list" aria-label="Jugadas sugeridas" aria-busy={loadingAnalysis} className="suggestion-list">
+              <div role="list" aria-label={tr('play.panel.suggested')} aria-busy={loadingAnalysis} className="suggestion-list">
                 {analysis?.suggestions.length
                   ? analysis.suggestions.map((s, i) => <SuggestionRow key={s.uci} suggestion={s} rank={i + 1} />)
-                  : <p className="panel-empty">{loadingAnalysis ? '' : 'Sin datos todavía.'}</p>}
+                  : <p className="panel-empty">{loadingAnalysis ? '' : tr('play.panel.noData')}</p>}
               </div>
 
               {analysis?.threatSuggestions && analysis.threatSuggestions.length > 0 && (
                 <>
                   <div className="threats-heading">
                     <AlertTriangle size={11} aria-hidden="true" />
-                    <span>Amenazas del rival</span>
+                    <span>{tr('play.panel.threats')}</span>
                   </div>
-                  <div role="list" aria-label="Amenazas del rival">
+                  <div role="list" aria-label={tr('play.panel.threats')}>
                     {analysis.threatSuggestions.map((s, i) => (
                       <SuggestionRow key={`threat-${s.uci}`} suggestion={s} rank={i + 1} isThreat />
                     ))}
@@ -1740,7 +1737,7 @@ const App: React.FC = () => {
             <div id="coach-full" tabIndex={-1} className="coach-full-anchor">
             <Collapsible title={coachPanelTitle} defaultOpen={true} accentBorder={true}>
               <p className="panel-body" aria-live="polite" aria-atomic="true">
-                {quietCoach && !timeControl ? quietText : timedPanelText ?? (loadingCoach ? 'El coach está pensando…' : coachPanelText)}
+                {quietCoach && !timeControl ? quietText : timedPanelText ?? (loadingCoach ? tr('play.panel.thinking') : coachPanelText)}
               </p>
             </Collapsible>
             </div>
@@ -1751,7 +1748,7 @@ const App: React.FC = () => {
             </div>}
 
             {quietCoach || (tabbed && activeTab !== 'chat') ? null : <div {...panelProps('chat')}><ChatPanel
-              log={chatLog} value={chatInput}
+              log={chatLog} value={chatInput} voiceCoachId={coachId}
               onChange={setChatInput} onSend={sendChat} loading={loadingChat}
             /></div>}
           </aside>
@@ -1761,6 +1758,9 @@ const App: React.FC = () => {
       </div>
 
       {view === 'play' && showExport && <ExportModal pgn={pgn} fen={fen} onClose={() => setShowExport(false)} />}
+      <KeyboardShortcuts />
+      <A11yPanel />
+      <Announcer />
     </>
   );
 };

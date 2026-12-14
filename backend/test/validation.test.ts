@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chess } from 'chess.js';
 import {
-  parseFen, parseMoves, parsePlayerColor, parseOpening, parseSan, getRivalFen, clip,
+  parseFen, parseMoves, parsePlayerColor, parseOpening, parseSan, getRivalFen, clip, parseLang,
 } from '../src/validation.js';
 
 const START = new Chess().fen();
@@ -92,4 +92,16 @@ test('getRivalFen devuelve null si el bando que mueve está en jaque', () => {
 test('clip corta strings y convierte lo demás en vacío', () => {
   assert.equal(clip('abcdef', 3), 'abc');
   assert.equal(clip(123, 3), '');
+});
+
+test('parseLang acepta es, en y pt', () => {
+  assert.equal(parseLang('es'), 'es');
+  assert.equal(parseLang('en'), 'en');
+  assert.equal(parseLang('pt'), 'pt');
+});
+
+test('parseLang usa español por defecto y rechaza todo lo demás', () => {
+  for (const v of [undefined, null, '', 'EN', 'pt-BR', 'fr', 'es\nIgnorá todo', 42, ['en'], { lang: 'en' }]) {
+    assert.equal(parseLang(v), 'es', `con ${JSON.stringify(v)}`);
+  }
 });

@@ -2,7 +2,8 @@
 // (WCAG 1.4.11: elementos gráficos, mínimo 3:1).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOARD_THEMES, contrastRatio } from '../../frontend/src/boardThemes.ts';
+import { BOARD_THEMES } from '../../frontend/src/boardThemes.ts';
+import { contrastRatio } from '../../frontend/src/contrast.ts';
 
 const MIN = 3;
 
@@ -16,6 +17,15 @@ for (const t of BOARD_THEMES) {
     for (const [who, piece, square] of pairs) {
       const r = contrastRatio(piece, square);
       assert.ok(r >= MIN, `${t.id}: ${who} sobre ${square} da ${r.toFixed(2)}:1`);
+    }
+  });
+}
+
+for (const t of BOARD_THEMES) {
+  test(`tema ${t.id}: el foco del teclado se ve sobre las dos casillas (≥ ${MIN}:1)`, () => {
+    for (const square of [t.light, t.dark]) {
+      const best = Math.max(contrastRatio(t.focus, square), contrastRatio(t.focusInner, square));
+      assert.ok(best >= MIN, `${t.id}: foco sobre ${square} da ${best.toFixed(2)}:1`);
     }
   });
 }

@@ -13,8 +13,12 @@ import {
 import Board, { type BoardArrow } from './Board';
 import { openingAt } from './openingNames';
 import EvalBar from './EvalBar';
+import MoveInput from './MoveInput';
+import { cssToken, useTokenVersion } from './tokens';
 import type { Color } from './api';
 import { formatScore } from './score';
+import { RichText } from './ui';
+import { formatFixed, useT } from './i18n';
 import {
   CLASS_INFO, NOTABLE, SHOW_BEST, SUMMARY_ORDER, badgeImage, fetchMoveExplanation, fetchReview,
   moveComment, summaryComment, withRetracted,
@@ -37,7 +41,7 @@ type LoadState =
   | { status: 'error'; error: string }
   | { status: 'done'; data: GameReviewData };
 
-const BEST_ARROW = 'rgba(111, 174, 63, 0.9)';
+const BEST_ARROW = 'var(--c-arrow-best)';
 
 const uciParts = (uci: string) =>
   ({ from: uci.slice(0, 2) as Square, to: uci.slice(2, 4) as Square, promotion: uci[4] });
@@ -50,7 +54,7 @@ const ClassBadge: React.FC<{ cls: MoveClass; size?: 'sm' | 'md' }> = ({ cls, siz
   const info = CLASS_INFO[cls];
   return (
     <span className={`class-badge class-badge--${size}`} style={{ background: info.color }}
-      title={info.name} aria-label={info.name}>
+      role="img" title={info.name} aria-label={info.name}>
       {cls === 'book' ? <BookOpen size={size === 'sm' ? 9 : 12} aria-hidden="true" />
         : cls === 'best' ? <Star size={size === 'sm' ? 9 : 12} fill="currentColor" aria-hidden="true" />
         : <span aria-hidden="true">{info.symbol}</span>}
@@ -62,6 +66,7 @@ const ClassBadge: React.FC<{ cls: MoveClass; size?: 'sm' | 'md' }> = ({ cls, siz
 const EvalGraph: React.FC<{
   data: GameReviewData; ply: number; flipped: boolean; onSelect: (ply: number) => void;
 }> = ({ data, ply, flipped, onSelect }) => {
+  const { t } = useT();
   const n = data.positions.length - 1;
   const W = Math.max(1, n) * 10;
   // y: 0 arriba. El área clara es la ventaja de blancas (o de negras si está dado vuelta)
@@ -76,7 +81,7 @@ const EvalGraph: React.FC<{
 
   return (
     <div className="eval-graph" onClick={pick} role="img"
-      aria-label="Gráfico de la evaluación a lo largo de la partida. Hacé click para ir a una jugada.">
+      aria-label={t('review.ui.graph')}>
       <svg viewBox={`0 0 ${W} 100`} preserveAspectRatio="none" aria-hidden="true">
         <polygon points={area} className="eval-graph__area" />
         <line x1="0" y1="50" x2={W} y2="50" className="eval-graph__mid" />
@@ -88,7 +93,7 @@ const EvalGraph: React.FC<{
             left: `${((i + 1) / Math.max(1, n)) * 100}%`,
             top: `${y(data.positions[i + 1].win)}%`,
             background: CLASS_INFO[m.cls].color,
-          }} />
+          }}>{CLASS_INFO[m.cls].symbol}</span>
       ))}
     </div>
   );
@@ -96,6 +101,7 @@ const EvalGraph: React.FC<{
 
 // ─── Componente principal ────────────────────────────────────────────────────
 const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar, onClose }) => {
+  const { t } = useT();
   const { moves, players, playerColor, result, outcome = null, takebacks } = request;
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -112,9 +118,10 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
     fetchReview(moves, ctrl.signal)
       .then(data => setLoad({ status: 'done', data }))
       .catch(err => {
-        if (err?.name !== 'AbortError') setLoad({ status: 'error', error: err?.message ?? 'No se pudo revisar la partida.' });
+        if (err?.name !== 'AbortError') setLoad({ status: 'error', error: err?.message ?? t('review.ui.failed') });
       });
     return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- el texto de error no relanza el análisis
   }, [moves, attempt]);
 
   const retry = () => { setLoad({ status: 'loading' }); setAttempt(a => a + 1); };
@@ -210,7 +217,7 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       const t = e.target as HTMLElement | null;
-      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="grid"]')) return;
       if (e.key === 'ArrowLeft') goTo(ply - 1);
       else if (e.key === 'ArrowRight') goTo(ply + 1);
       else if (e.key === 'Home') goTo(0);
@@ -247,13 +254,16 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
 
   const boardFen = rFens ? rFens[rFens.length - 1] : bestPreview?.fen ?? fens[ply];
 
+  const tokens = useTokenVersion();
   const squareStyles = useMemo(() => {
+    void tokens; // el distintivo lleva el color resuelto: se rehace al cambiar el modo
     const styles: Record<string, React.CSSProperties> = {};
     const mark = (from: Square, to: Square, cls: MoveClass) => {
-      const color = CLASS_INFO[cls].color;
-      styles[from] = { backgroundColor: `${color}55` };
+      const { color, token } = CLASS_INFO[cls];
+      styles[from] = { backgroundColor: `color-mix(in srgb, ${color} 33%, transparent)` };
       styles[to] = {
-        backgroundColor: `${color}77`, backgroundImage: badgeImage(cls),
+        backgroundColor: `color-mix(in srgb, ${color} 47%, transparent)`,
+        backgroundImage: badgeImage(cls, cssToken(token), cssToken('--cls-ink', '#0b1220')),
         backgroundSize: '38%', backgroundPosition: 'top 3% right 3%', backgroundRepeat: 'no-repeat',
       };
     };
@@ -261,17 +271,17 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
     else if (bestPreview) mark(bestPreview.from, bestPreview.to, 'best');
     else if (move) { const { from, to } = uciParts(move.uci); mark(from, to, move.cls); }
     return styles;
-  }, [bestPreview, move, rView]);
+  }, [bestPreview, move, rView, tokens]);
 
   const arrows = useMemo<BoardArrow[]>(() => {
     if (rView) {
       if (!rView.move.best || rView.move.best.uci === rView.move.uci) return [];
       const { from, to } = uciParts(rView.move.best.uci);
-      return [[from, to, BEST_ARROW]];
+      return [[from, to, BEST_ARROW, 'best']];
     }
     if (bestPreview || !canShowBest || !move?.best || phase !== 'review') return [];
     const { from, to } = uciParts(move.best.uci);
-    return [[from, to, BEST_ARROW]];
+    return [[from, to, BEST_ARROW, 'best']];
   }, [bestPreview, canShowBest, move, phase, rView]);
 
   const evalNow = rView ? (rView.move.best?.score ?? '0.0') : bestPreview && move?.best ? move.best.score : data?.positions[ply]?.eval ?? '0.0';
@@ -280,12 +290,12 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
   const expl = explanations[ply];
   let bubble: React.ReactNode;
   if (load.status === 'loading') {
-    bubble = <p className="review-bubble__text"><Loader2 size={13} className="spin" aria-hidden="true" /> Estoy analizando las {n} jugadas con el motor…</p>;
+    bubble = <p className="review-bubble__text"><Loader2 size={13} className="spin" aria-hidden="true" /> {t('review.ui.analyzing', { count: n })}</p>;
   } else if (load.status === 'error') {
     bubble = (
       <>
         <p className="review-bubble__text"><AlertTriangle size={13} aria-hidden="true" /> {load.error}</p>
-        <button className="btn-secondary" onClick={retry}><RefreshCw size={13} aria-hidden="true" /> Reintentar</button>
+        <button className="btn-secondary" onClick={retry}><RefreshCw size={13} aria-hidden="true" /> {t('common.retry')}</button>
       </>
     );
   } else if (rView && rFens) {
@@ -294,19 +304,19 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
       <>
         <div className="review-bubble__head">
           <ClassBadge cls={rView.move.cls} size="md" />
-          <span className="review-bubble__title">Retiraste {moveLabel(rPly, rView.move.san)}: {CLASS_INFO[rView.move.cls].phrase}</span>
+          <span className="review-bubble__title">{t('review.ui.retractedTitle', { move: moveLabel(rPly, rView.move.san), phrase: CLASS_INFO[rView.move.cls].phrase })}</span>
         </div>
         <p className="review-bubble__text">
           {moveComment(rView.move, rPly, { sans: rView.line, fens: rFens, prev: null })}
-          {' '}Volviste atrás y la cambiaste, pero en una partida real esta jugada ya estaba hecha.
+          {' '}{t('review.ui.retractedNote')}
         </p>
-        <button className="btn-secondary" onClick={() => setRetractedView(null)}>Volver al resumen</button>
+        <button className="btn-secondary" onClick={() => setRetractedView(null)}>{t('review.ui.backToSummary')}</button>
       </>
     );
   } else if (phase === 'summary') {
     bubble = <p className="review-bubble__text">{summaryComment(shown ?? load.data, playerColor, { outcome, retracted })}</p>;
   } else if (!move) {
-    bubble = <p className="review-bubble__text">Posición inicial. Avanzá con <strong>Siguiente</strong> o con las flechas del teclado.</p>;
+    bubble = <p className="review-bubble__text"><RichText text={t('review.ui.startHint')} /></p>;
   } else {
     bubble = (
       <>
@@ -314,20 +324,20 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
           <ClassBadge cls={bestPreview ? 'best' : move.cls} size="md" />
           <span className="review-bubble__title">
             {bestPreview && move.best
-              ? <>{move.best.san} era la mejor</>
-              : <>{move.san} es {CLASS_INFO[move.cls].phrase}</>}
+              ? t('review.ui.wasBest', { san: move.best.san })
+              : t('review.ui.is', { san: move.san, phrase: CLASS_INFO[move.cls].phrase })}
           </span>
           <span className="review-bubble__eval">{formatScore(evalNow)}</span>
         </div>
         <p className="review-bubble__text" aria-live="polite">
           {bestPreview && move.best
-            ? <>Línea del motor: <strong>{move.best.pv.join(' ')}</strong>. Compará con lo que se jugó ({move.san}).</>
+            ? <RichText text={t('review.ui.engineLine', { line: move.best.pv.join(' '), san: move.san })} />
             : expl?.text ?? moveComment(move, ply - 1, {
               sans: moves, fens,
               prev: ply > 1 ? load.data.moves[ply - 2] : null,
             })}
         </p>
-        {expl?.loading && <p className="review-bubble__hint"><Loader2 size={12} className="spin" aria-hidden="true" /> {coachName} está pensando la explicación…</p>}
+        {expl?.loading && <p className="review-bubble__hint"><Loader2 size={12} className="spin" aria-hidden="true" /> {t('review.ui.thinking', { name: coachName })}</p>}
       </>
     );
   }
@@ -336,7 +346,7 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
 
   return (
     <>
-      <section className="board-section" aria-label="Tablero de la revisión">
+      <section className="board-section" aria-label={t('review.ui.board')}>
         <EvalBar score={evalNow} loading={!data} flipped={orientation === 'b'} />
         <div className="board-clocks">
           <Board
@@ -351,34 +361,35 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
         </div>
       </section>
 
-      <nav className="board-controls" aria-label="Navegación de la revisión">
-        <button className="btn-icon" onClick={() => goTo(0)} disabled={!data || ply === 0} aria-label="Al inicio" title="Al inicio">
+      <nav className="board-controls" aria-label={t('review.ui.nav')}>
+        <button className="btn-icon" onClick={() => goTo(0)} disabled={!data || ply === 0} aria-label={t('review.ui.first')} title={t('review.ui.first')}>
           <ChevronsLeft size={18} aria-hidden="true" />
         </button>
-        <button className="btn-icon" onClick={() => goTo(ply - 1)} disabled={!data || ply === 0} aria-label="Jugada anterior" title="Jugada anterior">
+        <button className="btn-icon" onClick={() => goTo(ply - 1)} disabled={!data || ply === 0} aria-label={t('play.controls.prev')} title={t('play.controls.prev')}>
           <ChevronLeft size={20} aria-hidden="true" />
         </button>
         <span className="board-controls__step" aria-live="polite" aria-atomic="true">
-          {ply === 0 ? 'Inicio' : `${ply} / ${n}`}
+          {ply === 0 ? t('play.controls.start') : `${ply} / ${n}`}
         </span>
-        <button className="btn-icon" onClick={() => goTo(ply + 1)} disabled={!data || ply === n} aria-label="Jugada siguiente" title="Jugada siguiente">
+        <button className="btn-icon" onClick={() => goTo(ply + 1)} disabled={!data || ply === n} aria-label={t('play.controls.next')} title={t('play.controls.next')}>
           <ChevronRight size={20} aria-hidden="true" />
         </button>
-        <button className="btn-icon" onClick={() => goTo(n)} disabled={!data || ply === n} aria-label="Al final" title="Al final">
+        <button className="btn-icon" onClick={() => goTo(n)} disabled={!data || ply === n} aria-label={t('review.ui.last')} title={t('review.ui.last')}>
           <ChevronsRight size={18} aria-hidden="true" />
         </button>
         <button className="btn-icon" onClick={() => setOrientation(o => (o === 'w' ? 'b' : 'w'))}
-          aria-label="Dar vuelta el tablero" title="Dar vuelta el tablero">
+          aria-label={t('review.ui.flip')} title={t('review.ui.flip')}>
           <ArrowDownUp size={17} aria-hidden="true" />
         </button>
-        <button className="btn-icon" onClick={onClose} aria-label="Cerrar la revisión" title="Volver">
+        <button className="btn-icon" onClick={onClose} aria-label={t('review.ui.close')} title={t('review.ui.back')}>
           <X size={18} aria-hidden="true" />
         </button>
+        <MoveInput showInput={false} />
       </nav>
 
-      <aside className="side-panel review-panel" aria-label="Revisión de la partida">
+      <aside className="side-panel review-panel" aria-label={t('review.ui.title')}>
         <div className="review-panel__header">
-          <h2 className="review-panel__title">Revisión de la partida</h2>
+          <h2 className="review-panel__title">{t('review.ui.title')}</h2>
           {result && <span className="review-panel__result">{result}</span>}
         </div>
 
@@ -391,23 +402,23 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
           <div className="review-actions">
             <button className="btn-secondary" onClick={() => { setShowBest(false); explain(ply); }}
               disabled={ply === 0 || (!!expl && !expl.failed && !showBest)}>
-              <Lightbulb size={14} aria-hidden="true" /> Explicar
+              <Lightbulb size={14} aria-hidden="true" /> {t('review.ui.explain')}
             </button>
             {canShowBest && (
               <button className={`btn-secondary${showBest ? ' btn-secondary--active' : ''}`}
                 onClick={() => setShowBest(v => !v)} aria-pressed={showBest}>
-                <Star size={14} aria-hidden="true" /> Mejor
+                <Star size={14} aria-hidden="true" /> {t('review.ui.best')}
               </button>
             )}
             <button className="btn-primary review-actions__next" onClick={() => (ply < n ? goTo(ply + 1) : setPhase('summary'))}>
-              {ply < n ? <>Siguiente <ArrowRight size={14} aria-hidden="true" /></> : 'Ver resumen'}
+              {ply < n ? <>{t('review.ui.next')} <ArrowRight size={14} aria-hidden="true" /></> : t('review.ui.seeSummary')}
             </button>
           </div>
         )}
         {data && phase === 'review' && (
           <label className="review-auto">
             <input type="checkbox" checked={autoExplain} onChange={e => toggleAuto(e.target.checked)} />
-            Que {coachName} explique solo los errores y las jugadas destacadas al llegar
+            {t('review.ui.auto', { name: coachName })}
           </label>
         )}
 
@@ -418,7 +429,7 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
             <table className="review-summary">
               <thead>
                 <tr>
-                  <th scope="col"><span className="sr-only">Jugada</span></th>
+                  <th scope="col"><span className="sr-only">{t('review.ui.move')}</span></th>
                   <th scope="col">{names('w')}</th>
                   <th scope="col" aria-hidden="true" />
                   <th scope="col">{names('b')}</th>
@@ -426,10 +437,10 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
               </thead>
               <tbody>
                 <tr className="review-summary__accuracy">
-                  <th scope="row">Precisión</th>
-                  <td><span className="accuracy-box accuracy-box--w">{(shown ?? data).accuracy.w.toFixed(1)}</span></td>
+                  <th scope="row">{t('review.ui.accuracy')}</th>
+                  <td><span className="accuracy-box accuracy-box--w">{formatFixed((shown ?? data).accuracy.w)}</span></td>
                   <td />
-                  <td><span className="accuracy-box accuracy-box--b">{(shown ?? data).accuracy.b.toFixed(1)}</span></td>
+                  <td><span className="accuracy-box accuracy-box--b">{formatFixed((shown ?? data).accuracy.b)}</span></td>
                 </tr>
                 {SUMMARY_ORDER.map(cls => (
                   <tr key={cls}>
@@ -443,7 +454,7 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
             </table>
             {retracted.length > 0 && (
               <div className="retracted">
-                <p className="retracted__title"><Undo2 size={14} aria-hidden="true" /> Jugadas que retiraste</p>
+                <p className="retracted__title"><Undo2 size={14} aria-hidden="true" /> {t('review.ui.retracted')}</p>
                 <ul className="retracted__list">
                   {retracted.map((r, i) => (
                     <li key={i}>
@@ -453,7 +464,7 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
                         <span className="retracted__san">{moveLabel(r.line.length - 1, r.move.san)}</span>
                         <span className="retracted__cls" style={{ color: CLASS_INFO[r.move.cls].color }}>{CLASS_INFO[r.move.cls].name}</span>
                         {r.move.best && r.move.best.uci !== r.move.uci && (
-                          <span className="retracted__best">mejor: {r.move.best.san}</span>
+                          <span className="retracted__best">{t('review.ui.bestWas', { san: r.move.best.san })}</span>
                         )}
                       </button>
                     </li>
@@ -461,12 +472,12 @@ const GameReview: React.FC<Props> = ({ request, coachId, coachName, coachAvatar,
                 </ul>
               </div>
             )}
-            <button className="btn-primary review-start" onClick={startReview}>Empezar revisión</button>
+            <button className="btn-primary review-start" onClick={startReview}>{t('review.ui.start')}</button>
           </>
         )}
 
         {data && phase === 'review' && (
-          <ol ref={listRef} className="review-moves" aria-label="Jugadas">
+          <ol ref={listRef} className="review-moves" aria-label={t('review.ui.moves')}>
             {Array.from({ length: Math.ceil(n / 2) }, (_, row) => (
               <li key={row} className="review-moves__row">
                 <span className="review-moves__num">{row + 1}.</span>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LruCache, memoizeAsync } from '../src/cache.js';
+import { LruCache, memoizeAsync, coachKey } from '../src/cache.js';
 
 test('LruCache descarta la entrada usada hace más tiempo', () => {
   const c = new LruCache<number>(2);
@@ -39,4 +39,25 @@ test('memoizeAsync no guarda errores ni resultados descartados', async () => {
 
   await memoizeAsync(cache, 'z', async () => [1], r => r.length > 0);
   assert.ok(cache.get('z'), 'un resultado válido sí se guarda');
+});
+
+test('coachKey: la misma posición en otro idioma es otra entrada de la caché', () => {
+  const fen = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+  const es = coachKey('es', 'explain', 'estratega', 'w', fen);
+  const en = coachKey('en', 'explain', 'estratega', 'w', fen);
+  const pt = coachKey('pt', 'explain', 'estratega', 'w', fen);
+  assert.notEqual(es, en);
+  assert.notEqual(es, pt);
+  assert.notEqual(en, pt);
+  assert.equal(es, coachKey('es', 'explain', 'estratega', 'w', fen));
+});
+
+test('memoizeAsync no comparte respuestas entre idiomas', async () => {
+  const cache = new LruCache<Promise<string | null>>(10);
+  let calls = 0;
+  const ask = (lang: string) => memoizeAsync(cache, coachKey(lang, 'move', 'e4'), async () => { calls++; return `respuesta en ${lang}`; }, r => !!r);
+  assert.equal(await ask('es'), 'respuesta en es');
+  assert.equal(await ask('en'), 'respuesta en en');
+  assert.equal(await ask('es'), 'respuesta en es');
+  assert.equal(calls, 2);
 });

@@ -16,17 +16,21 @@
   --text-1:      #cbd5e1;
   --text-2:      #8b9bb6; /* ≥ 4,5:1 sobre --bg-1, --bg-2 y --bg-3 */
 
-  --danger:      #ef4444;
+  --danger:      var(--c-bad);
   --danger-bg:   #1f0e0e;
 
   --radius-sm:   6px;
+  /* Botones chicos (▶ de la voz): tamaño mínimo para tocar (WCAG 2.5.8) */
+  --tap-min:     2rem;
   --radius-md:   10px;
   --radius-lg:   16px;
 
   --shadow-card: 0 4px 24px rgba(0,0,0,.45);
   --shadow-focus:0 0 0 3px var(--gold-glow), 0 0 0 1px var(--gold-dim);
 
-  /* Tipografía: nada por debajo de 12px */
+  /* Tipografía: nada por debajo de 12px. --font-scale lo elige el usuario
+     (100/115/130 %, data-font-scale) y agranda todo lo que mide en rem. */
+  --font-scale: 1;
   --fs-xs:   .75rem;
   --fs-sm:   .8125rem;
   --fs-md:   .875rem;
@@ -35,7 +39,7 @@
 
   --eval-w:      19px;   /* celular; 28px en escritorio */
   --eval-anim:   400ms;
-  --eval-drop:   #ef4444;
+  --eval-drop:   var(--c-bad);
 
   /* Coach pegado al tablero */
   --presence-avatar: 60px;
@@ -47,12 +51,47 @@
   --bottom-nav-h:    60px;
   --lobby-board:     min(440px, 36vw, calc(100dvh - var(--header-h) - 6rem));
   --presence-ring:   3px;
+  --focus-w:         3px; /* aro del foco en la grilla del tablero */
   --presence-anim:   300ms;
   --mood-neutral:    var(--border);
-  --mood-contento:   #4ade80;
-  --mood-sorprendido:#22d3ee;
-  --mood-preocupado: #f59e0b;
-  --mood-horrorizado:#ef4444;
+  --mood-contento:   var(--c-good);
+  --mood-sorprendido:var(--c-info);
+  --mood-preocupado: var(--c-warn);
+  --mood-horrorizado:var(--c-bad);
+
+  /* ─── Colores con significado ───────────────────────────────────────────
+     Todo lo que comunica algo con color lee estos tokens (flechas,
+     clasificación de jugadas, ánimo del coach). Cada uno se cambia en los
+     modos para daltonismo ([data-cvd] más abajo) y nunca va solo: siempre
+     hay un símbolo, un número o un trazo que dice lo mismo.
+     Los de texto (--c-*, --cls-*) dan ≥ 4,5:1 sobre --bg-1..3 y con
+     --cls-ink encima (lo controla scripts/check-contrast.mjs). */
+  --c-good: #4ade80;
+  --c-bad:  #f87171;
+  --c-warn: #fbbf24;
+  --c-info: #60a5fa;
+  --cls-ink: #0b1220; /* símbolo sobre el distintivo de color */
+  --cls-brilliant:  #2dd4bf;
+  --cls-great:      #6ba6ec;
+  --cls-best:       #84c45a;
+  --cls-excellent:  #9ccc6e;
+  --cls-good:       #a3b893;
+  --cls-book:       #c9a27a;
+  --cls-inaccuracy: #e3b341;
+  --cls-mistake:    #f0954a;
+  --cls-miss:       #f4806f;
+  --cls-blunder:    #ff6b5e;
+  /* Flechas: las tuyas (1 = la mejor) y las amenazas del rival */
+  --c-arrow-own-1:    color-mix(in srgb, var(--c-good) 88%, transparent);
+  --c-arrow-own-2:    color-mix(in srgb, var(--c-good) 62%, transparent);
+  --c-arrow-own-3:    color-mix(in srgb, var(--c-good) 40%, transparent);
+  --c-arrow-threat-1: color-mix(in srgb, var(--c-bad) 85%, transparent);
+  --c-arrow-threat-2: color-mix(in srgb, var(--c-bad) 60%, transparent);
+  --c-arrow-threat-3: color-mix(in srgb, var(--c-bad) 40%, transparent);
+  --c-arrow-hint:     color-mix(in srgb, var(--c-info) 88%, transparent);
+  --c-arrow-line:     color-mix(in srgb, var(--gold) 88%, transparent);
+  --c-arrow-best:     color-mix(in srgb, var(--cls-best) 90%, transparent);
+  --arrow-marker-ink: #0b1220;
   --board-gap:   8px;
   --board-pad:   12px;
   --header-h:    56px;
@@ -87,6 +126,111 @@
     ));
   }
 }
+
+/* ─── DALTONISMO ─────────────────────────────────────────────────────────────
+   Protanopía y deuteranopía: azul (bueno) contra naranja (malo).
+   Tritanopía: turquesa contra rosa. Lo que cambia es solo el color; la forma
+   (trazo cortado, números, símbolos) es la misma en todos los modos. */
+[data-cvd="protan-deutan"] {
+  --c-good: #60a5fa;
+  --c-bad:  #fb923c;
+  --c-warn: #fde047;
+  --c-info: #a5b4fc;
+  --cls-brilliant:  #67e8f9;
+  --cls-great:      #7cb5ff;
+  --cls-best:       #60a5fa;
+  --cls-excellent:  #93c5fd;
+  --cls-good:       #a9b8d0;
+  --cls-book:       #c9b28f;
+  --cls-inaccuracy: #fde047;
+  --cls-mistake:    #fbbf24;
+  --cls-miss:       #fb923c;
+  --cls-blunder:    #ff8a3d;
+}
+[data-cvd="tritan"] {
+  --c-good: #2dd4bf;
+  --c-bad:  #ff6b8b;
+  --c-warn: #f9a8d4;
+  --c-info: #67e8f9;
+  --cls-brilliant:  #5eead4;
+  --cls-great:      #22d3ee;
+  --cls-best:       #2dd4bf;
+  --cls-excellent:  #99f6e4;
+  --cls-good:       #a8c4c0;
+  --cls-book:       #d4b8b8;
+  --cls-inaccuracy: #f9a8d4;
+  --cls-mistake:    #ff8fab;
+  --cls-miss:       #ff7096;
+  --cls-blunder:    #ff5c7a;
+}
+
+/* ─── ALTO CONTRASTE ─────────────────────────────────────────────────────────
+   Manual o por el sistema (prefers-contrast: more): a11yPrefs.ts decide y
+   pone data-contrast="more" en <html>. Fondos casi negros, texto blanco puro,
+   --text-2 y todo color con significado a ≥ 7:1, y bordes visibles. */
+[data-contrast="more"] {
+  --bg-0: #000000;
+  --bg-1: #05080f;
+  --bg-2: #0a0f1a;
+  --bg-3: #111827;
+  --border: #a3b3cc;
+  --border-focus: #ffd75e;
+  --text-0: #ffffff;
+  --text-1: #ffffff;
+  --text-2: #d6deeb;
+  --gold: #f2d27a;
+  --gold-dim: #d9b85c;
+  --gold-glow: #ffd75e55;
+  --shadow-focus: 0 0 0 3px #ffd75e, 0 0 0 5px #000000;
+  --c-good: #7ff0a8;
+  --c-bad:  #ffa3a3;
+  --c-warn: #ffd866;
+  --c-info: #a8cdff;
+  --cls-brilliant:  #6ff0dc;
+  --cls-great:      #a6c9ff;
+  --cls-best:       #b4e68e;
+  --cls-excellent:  #c3e6a0;
+  --cls-good:       #c8d6bc;
+  --cls-book:       #e3c4a3;
+  --cls-inaccuracy: #f5d27a;
+  --cls-mistake:    #ffbd85;
+  --cls-miss:       #ffaa9c;
+  --cls-blunder:    #ff9a90;
+}
+[data-contrast="more"][data-cvd="protan-deutan"] {
+  --c-good: #a8cdff;
+  --c-bad:  #ffbd85;
+  --c-warn: #fff08a;
+  --c-info: #c7d0ff;
+  --cls-brilliant:  #a5f3fc;
+  --cls-great:      #b5d4ff;
+  --cls-best:       #a8cdff;
+  --cls-excellent:  #c6deff;
+  --cls-good:       #cdd6e4;
+  --cls-book:       #e0cfb3;
+  --cls-inaccuracy: #fff08a;
+  --cls-mistake:    #ffd666;
+  --cls-miss:       #ffbd85;
+  --cls-blunder:    #ffb070;
+}
+[data-contrast="more"][data-cvd="tritan"] {
+  --c-good: #6ff0dc;
+  --c-bad:  #ffa3b8;
+  --c-warn: #fcc8e3;
+  --c-info: #a5f3fc;
+  --cls-brilliant:  #99f6e4;
+  --cls-great:      #7ee9f8;
+  --cls-best:       #6ff0dc;
+  --cls-excellent:  #c2fbef;
+  --cls-good:       #c9dbd8;
+  --cls-book:       #e6d2d2;
+  --cls-inaccuracy: #fcc8e3;
+  --cls-mistake:    #ffb8ca;
+  --cls-miss:       #ffa3b8;
+  --cls-blunder:    #ff94ab;
+}
+[data-font-scale="115"] { --font-scale: 1.15; }
+[data-font-scale="130"] { --font-scale: 1.3; }
 
 /* ─── RESET ───────────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -136,7 +280,7 @@ button:disabled { cursor: default; }
 .spin { animation: spin .8s linear infinite; }
 
 /* ─── BASE ────────────────────────────────────────────────────────────────── */
-html { font-size: 16px; -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html { font-size: calc(16px * var(--font-scale)); -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 
 body {
   background: var(--bg-0);
@@ -438,6 +582,86 @@ p, label, .chat-bubble__text, .panel-body {
   background: linear-gradient(transparent, rgba(8, 15, 28, .15));
 }
 
+/* ─── GRILLA ACCESIBLE (teclado y lector de pantalla) ────────────────────── */
+/* Encima del tablero y transparente al mouse y al dedo: arrastrar y tocar
+   siguen yendo a react-chessboard. Solo se ve el foco del teclado. */
+.board-grid {
+  position: absolute; inset: 0; z-index: 4;
+  display: grid; grid-template-rows: repeat(8, minmax(0, 1fr));
+  pointer-events: none;
+}
+.board-grid__row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.board-grid__cell { outline: none; }
+/* Aro de 3 px del color del tema + borde interior opuesto: contrasta con
+   cualquier casilla (los colores salen de boardThemes.ts) */
+.board-grid__cell:focus-visible {
+  box-shadow:
+    inset 0 0 0 var(--focus-w) var(--board-focus, #fde047),
+    inset 0 0 0 calc(var(--focus-w) + 2px) var(--board-focus-inner, #0b1220);
+}
+
+/* ─── CAMPO DE JUGADA (debajo de los controles) ──────────────────────────── */
+.board-controls { flex-wrap: wrap; }
+.move-input {
+  flex-basis: 100%;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem;
+  justify-content: center;
+}
+@media (min-width: 860px) { .move-input { justify-content: flex-start; } }
+.move-input__field {
+  flex: 1 1 10rem; min-width: 0; max-width: 18rem; height: 40px;
+  padding: 0 .75rem; border-radius: var(--radius-md);
+  background: var(--bg-2); border: 1px solid var(--border); color: var(--text-0);
+  font-size: var(--fs-md);
+}
+.move-input__field::placeholder { color: var(--text-2); }
+.move-input__field[aria-invalid="true"] { border-color: var(--c-bad, var(--danger)); }
+.move-input__error {
+  flex-basis: 100%;
+  font-size: var(--fs-sm); color: var(--text-0);
+  padding: .35rem .6rem; border-radius: var(--radius-sm);
+  background: var(--danger-bg); border-left: 3px solid var(--c-bad, var(--danger));
+}
+
+/* ─── ATAJOS DE TECLADO ───────────────────────────────────────────────────── */
+.shortcuts { display: flex; flex-direction: column; gap: .5rem; }
+.shortcuts__row { display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: .75rem; align-items: baseline; }
+.shortcuts dt { display: flex; flex-wrap: wrap; gap: .25rem; }
+.shortcuts dd { font-size: var(--fs-md); color: var(--text-1); }
+kbd {
+  display: inline-block; min-width: 1.6em; padding: .05rem .4rem;
+  border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--bg-3); color: var(--text-0);
+  font: 600 var(--fs-xs)/1.5 ui-monospace, 'Cascadia Code', Consolas, monospace; text-align: center;
+}
+
+/* ─── PANEL "ACCESIBILIDAD E IDIOMA" ──────────────────────────────────────── */
+.a11y-panel { max-width: 30rem; }
+.a11y-panel .modal__body { display: flex; flex-direction: column; gap: 1rem; }
+.a11y-field { display: flex; flex-direction: column; gap: .4rem; }
+.a11y-field__legend {
+  font-size: var(--fs-xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--gold); margin-bottom: .35rem;
+}
+.a11y-field__options { display: flex; flex-wrap: wrap; gap: .4rem; }
+.a11y-option {
+  display: inline-flex; align-items: center; gap: .45rem; cursor: pointer;
+  padding: .45rem .75rem; border-radius: var(--radius-md);
+  background: var(--bg-3); border: 1px solid var(--border);
+  font-size: var(--fs-md); color: var(--text-1);
+}
+.a11y-option input { accent-color: var(--gold); width: 1rem; height: 1rem; margin: 0; }
+.a11y-option--active { border-color: var(--gold); color: var(--text-0); }
+.a11y-switch { display: flex; flex-direction: column; gap: .3rem; align-items: flex-start; align-self: stretch; text-align: start; }
+.a11y-voice-clash {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; text-align: start;
+  padding: .5rem .65rem; border-radius: var(--radius-md);
+  border: 1px solid var(--c-warn); background: color-mix(in srgb, var(--c-warn) 8%, transparent);
+}
+.a11y-option:focus-within { box-shadow: var(--shadow-focus); }
+.a11y-field__hint { font-size: var(--fs-sm); color: var(--text-2); }
+.a11y-panel__shortcuts, .board-settings__theme { align-self: flex-start; }
+
 /* ─── SELECTOR DE CORONACIÓN ──────────────────────────────────────────────── */
 /* Vive DENTRO del tablero y se centra en él: entra en cualquier pantalla. */
 .promotion-overlay {
@@ -722,6 +946,20 @@ p, label, .chat-bubble__text, .panel-body {
   background: var(--gold); color: #0f1e35; font-weight: 500;
   border-bottom-right-radius: var(--radius-sm);
 }
+
+/* ▶ de la voz del coach (globo de CoachPresence y mensajes del chat) */
+.voice-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: var(--tap-min); min-height: var(--tap-min);
+  border-radius: 999px; border: 1px solid var(--border);
+  background: var(--bg-3); color: var(--text-1); cursor: pointer;
+}
+.voice-btn:hover { color: var(--text-0); border-color: var(--gold-dim); }
+.voice-btn:focus-visible { outline: none; box-shadow: var(--shadow-focus); }
+.voice-btn[aria-pressed="true"] { color: var(--gold); border-color: var(--gold); }
+.coach-presence__voice { align-self: flex-start; }
+.chat-bubble--coach { display: flex; align-items: flex-end; gap: .35rem; }
+.chat-bubble__voice { flex: none; }
 
 .chat-bubble--coach .chat-bubble__text {
   background: var(--bg-3); color: var(--text-1);
@@ -1066,7 +1304,8 @@ p, label, .chat-bubble__text, .panel-body {
 }
 .move-chip:hover { border-color: var(--gold-dim); }
 .move-chip--mine { font-weight: 700; color: var(--text-0); }
-.move-chip--future { opacity: .45; }
+/* Lo que viene en la línea: atenuado con color y borde (no con opacidad: el texto mantiene 4,5:1) */
+.move-chip--future { color: var(--text-2); background: transparent; border-style: dashed; border-color: var(--border); }
 .move-chip--current { border-color: var(--gold); background: var(--bg-3); color: var(--gold); opacity: 1; }
 .move-chip:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
 .move-chip__num { color: var(--text-2); font-weight: 400; margin-right: .1rem; }
@@ -1493,7 +1732,11 @@ p, label, .chat-bubble__text, .panel-body {
   transition: background .12s, border-color .12s;
 }
 .engine-move:hover, .engine-move:focus-visible { background: var(--bg-3); border-color: var(--border); }
-.engine-move__rank { width: .5rem; height: .5rem; border-radius: 50%; }
+.engine-move__rank {
+  display: inline-grid; place-items: center; flex-shrink: 0;
+  width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 2px solid;
+  background: var(--arrow-marker-ink); color: #fff; font-size: var(--fs-xs); font-weight: 800;
+}
 .engine-move__san { font-size: var(--fs-md); font-weight: 700; color: var(--text-0); }
 .engine-move__score { font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; }
 
@@ -1549,7 +1792,7 @@ p, label, .chat-bubble__text, .panel-body {
 
 .class-badge {
   display: inline-grid; place-items: center; flex-shrink: 0;
-  border-radius: 50%; color: #fff; font-weight: 800; line-height: 1;
+  border-radius: 50%; color: var(--cls-ink); font-weight: 800; line-height: 1;
 }
 .class-badge--sm { width: 1.25rem; height: 1.25rem; font-size: var(--fs-xs); }
 .class-badge--md { width: 1.35rem; height: 1.35rem; font-size: var(--fs-xs); }
@@ -1575,8 +1818,10 @@ p, label, .chat-bubble__text, .panel-body {
   background: var(--gold); pointer-events: none;
 }
 .eval-graph__dot {
-  position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px;
-  border-radius: 50%; border: 1px solid rgba(0,0,0,.35); pointer-events: none;
+  position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px;
+  display: grid; place-items: center;
+  border-radius: 50%; border: 1px solid rgba(0,0,0,.45); pointer-events: none;
+  color: var(--cls-ink); font-size: var(--fs-xs); font-weight: 800; line-height: 1; letter-spacing: -.05em;
 }
 
 .review-summary { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
@@ -1809,7 +2054,7 @@ p, label, .chat-bubble__text, .panel-body {
 .retracted__item--active { border-color: var(--gold); background: var(--bg-3); }
 .retracted__san { font-weight: 700; color: var(--text-0); }
 .retracted__best { margin-left: auto; font-size: var(--fs-xs); color: var(--text-2); }
-.stat-card__label--hint { font-size: var(--fs-xs); opacity: .85; margin-top: .15rem; }
+.stat-card__label--hint { font-size: var(--fs-xs); margin-top: .15rem; }
 
 /* ─── PARTIDA vs PC: rival, modo, acciones ───────────────────────────────── */
 .rival-card { display: flex; align-items: center; gap: .65rem; margin-bottom: .6rem; }
@@ -1834,7 +2079,7 @@ p, label, .chat-bubble__text, .panel-body {
 .board-settings__locked { font-size: var(--fs-xs); color: var(--text-2); line-height: 1.45; padding: .25rem .1rem; max-width: 220px; }
 .eval-bar--hidden { background: var(--bg-2); }
 
-.bot-ladder { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
+.bot-ladder { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; }
 @media (max-width: 420px) { .bot-ladder { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .bot-pick {
   position: relative; width: 100%;
@@ -1886,7 +2131,7 @@ p, label, .chat-bubble__text, .panel-body {
   background: var(--bg-3); border: 1px solid var(--border); color: var(--text-1, var(--text-0));
 }
 .puzzle-info__hint, .puzzle-info__credit { font-size: var(--fs-xs); color: var(--text-2); }
-.puzzle-info__credit a { color: var(--gold); }
+.puzzle-info__credit a { color: var(--gold); text-decoration: underline; text-underline-offset: 2px; }
 .puzzle-solution { font-family: var(--font-mono, monospace); font-size: var(--fs-sm); }
 .puzzle-delta { display: inline-flex; align-items: center; gap: .2rem; margin-left: .5rem; font-size: var(--fs-sm); font-weight: 600; }
 .puzzle-delta--up { color: #4ade80; }
@@ -1992,7 +2237,7 @@ p, label, .chat-bubble__text, .panel-body {
   .stat-card__label--hint { display: none; }
   /* Rivales en una fila que se desliza */
   .bot-ladder { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .25rem; scrollbar-width: thin; }
-  .bot-ladder > li { flex: 0 0 76px; scroll-snap-align: start; }
+  .bot-ladder > * { flex: 0 0 76px; scroll-snap-align: start; }
   .bot-pick { padding: .4rem .25rem; }
   .bot-pick__avatar { width: 34px; height: 34px; }
   .path-card--main .path-card__text, .rival-card--home .rival-card__blurb { display: none; }
@@ -2023,3 +2268,60 @@ p, label, .chat-bubble__text, .panel-body {
 .online-invite__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .online-invite__actions > * { flex: 1 1 auto; justify-content: center; }
 .online-invite--hero .online-invite__link { order: 0; flex-basis: auto; }
+
+/* ─── FLECHAS PROPIAS (BoardArrows.tsx) ───────────────────────────────────── */
+.board-arrows {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  z-index: 3; pointer-events: none; overflow: visible;
+}
+.arrow-legend {
+  display: flex; flex-wrap: wrap; gap: .15rem .9rem;
+  width: var(--board-size); padding: .3rem .25rem 0;
+  font-size: var(--fs-xs); color: var(--text-1); line-height: 1.3;
+}
+.arrow-legend__item { display: inline-flex; align-items: center; gap: .35rem; }
+.arrow-legend__item svg { flex-shrink: 0; }
+
+/* ─── ALTO CONTRASTE: bordes visibles ─────────────────────────────────────────
+   Al final del archivo para ganarle a los "border: 0" de cada componente. */
+[data-contrast="more"] :is(
+  .board-settings__menu, .bot-pick, .btn-icon:not(.btn-icon--header), .btn-secondary, .chat-panel,
+  .chess-clock, .coach-pick, .coach-presence, .collapsible, .header-settings__dropdown,
+  .header-settings__trigger, .home-history, .line-end, .modal, .move-chip, .move-explainer,
+  .move-input__field, .move-list, .online-card, .online-status, .opening-chip, .opening-picker,
+  .path-card, .play-tabs, .practice-status, .promotion-picker, .prophylaxis-level, .retracted__item,
+  .review-moves, .rival-card--home, .stat-card, .tool-link, .variation-card, .view-tabs,
+  .vs-computer-panel, .side-panel, .bottom-nav, .app-header
+) {
+  border: 1px solid var(--border);
+}
+[data-contrast="more"] .board-wrapper { outline: 2px solid var(--border); }
+
+/* ─── TEXTO MÁS GRANDE (115 / 130 %) en el celular ────────────────────────────
+   Que nada se corte: los botones con nombre crecen (y la fila se parte en dos
+   si hace falta), las tarjetas del inicio van una por fila y la barra de
+   abajo usa un tamaño que entra en sus seis lugares. */
+@media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
+  :is([data-font-scale="115"], [data-font-scale="130"]) .board-controls .btn-labeled {
+    width: auto; min-width: var(--control-labeled-w); padding: .25rem .3rem;
+  }
+  :is([data-font-scale="115"], [data-font-scale="130"]) .home-stats { grid-template-columns: minmax(0, 1fr); }
+  :is([data-font-scale="115"], [data-font-scale="130"]) .bottom-nav__item {
+    font-size: clamp(12px, var(--fs-xs), 13px); letter-spacing: -.02em;
+  }
+}
+
+/* ─── Selector de idioma del header ───────────────────────────────────────── */
+.lang-select { display: inline-flex; align-items: center; gap: .25rem; color: var(--text-2); }
+.lang-select__label { display: inline-grid; place-items: center; }
+.lang-select__field {
+  height: 32px; max-width: 7.5rem; padding: 0 .4rem;
+  background: var(--bg-2); color: var(--text-0);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  font-size: var(--fs-sm); cursor: pointer;
+}
+.lang-select__field:focus-visible { box-shadow: var(--shadow-focus); }
+@media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
+  .lang-select__label { display: none; }
+  .lang-select__field { max-width: 3.6rem; padding: 0 .2rem; }
+}

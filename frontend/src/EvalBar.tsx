@@ -1,5 +1,6 @@
 import React from 'react';
 import { scoreToPawns } from './score';
+import { formatFixed, t, useT } from './i18n';
 
 /** Número corto de la barra: "+1.3", "−0.8", "M3" (sin signo: el lado lo dice el lugar). */
 function barLabel(score: string, n: number): { sign: string; value: string } {
@@ -13,17 +14,18 @@ function barLabel(score: string, n: number): { sign: string; value: string } {
 
 /** Texto para lectores de pantalla: "Blancas ganan por 1,3 peones". */
 function spokenEval(score: string, n: number): string {
-  if (score === '1-0') return 'Ganan las blancas';
-  if (score === '0-1') return 'Ganan las negras';
-  if (score === '½-½') return 'Tablas';
+  if (score === '1-0') return t('evaluation.whiteWon');
+  if (score === '0-1') return t('evaluation.blackWon');
+  if (score === '½-½') return t('evaluation.draw');
   if (score.startsWith('#')) {
     const m = parseInt(score.slice(1), 10);
-    return `${m > 0 ? 'Blancas' : 'Negras'} dan mate en ${Math.abs(m)}`;
+    return t(m > 0 ? 'evaluation.mateW' : 'evaluation.mateB', { count: Math.abs(m) });
   }
   const a = Math.abs(n);
-  if (a < 0.05) return 'Igualdad';
-  const pawns = a.toFixed(1).replace('.', ',');
-  return `${n > 0 ? 'Blancas' : 'Negras'} ganan por ${pawns} ${pawns === '1,0' ? 'peón' : 'peones'}`;
+  if (a < 0.05) return t('evaluation.equal');
+  const rounded = Math.round(a * 10) / 10;
+  // "1,3 peones" / "1.3 pawns": el número con el separador de cada idioma
+  return t(n > 0 ? 'evaluation.upW' : 'evaluation.upB', { count: rounded === 1 ? 1 : 2, pawns: formatFixed(rounded, 1) });
 }
 
 /**
@@ -34,8 +36,9 @@ function spokenEval(score: string, n: number): string {
 const EvalBar: React.FC<{
   score: string; loading: boolean; flipped?: boolean; hidden?: boolean; flashKey?: number | null;
 }> = ({ score, loading, flipped, hidden, flashKey = null }) => {
+  const { t } = useT();
   // Oculta (partida en curso sin ayudas): la barra queda en su lugar, vacía
-  if (hidden) return <div className="eval-bar eval-bar--hidden" role="img" aria-label="Evaluación oculta durante la partida" />;
+  if (hidden) return <div className="eval-bar eval-bar--hidden" role="img" aria-label={t('evaluation.hidden')} />;
   // El relleno blanco crece desde el lado de las blancas (abajo, o arriba si el
   // tablero está dado vuelta): ventaja blanca (n > 0) → más blanco.
   const n = scoreToPawns(score);
@@ -45,9 +48,9 @@ const EvalBar: React.FC<{
   const whiteWins = n >= 0;
   const atBottom = whiteWins !== !!flipped;
   return (
-    <div role="meter" aria-label="Evaluación"
+    <div role="meter" aria-label={t('evaluation.label')}
       aria-valuenow={Math.max(-10, Math.min(10, n))} aria-valuemin={-10} aria-valuemax={10}
-      aria-valuetext={loading ? 'Evaluando…' : spokenEval(score, n)}
+      aria-valuetext={loading ? t('evaluation.loading') : spokenEval(score, n)}
       aria-busy={loading}
       className={`eval-bar${flashKey !== null ? ' eval-bar--drop' : ''}`}>
       <div className="eval-bar__fill"
