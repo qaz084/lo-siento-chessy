@@ -22,6 +22,7 @@
   --radius-sm:   6px;
   /* Botones chicos (▶ de la voz): tamaño mínimo para tocar (WCAG 2.5.8) */
   --tap-min:     2rem;
+  --step-btn:    46px; /* celular: botones para pasar las jugadas de una apertura */
   --radius-md:   10px;
   --radius-lg:   16px;
 
@@ -784,6 +785,13 @@ kbd {
 }
 
 @media (min-width: 860px) { .board-controls { justify-content: flex-start; } }
+
+/* Celular: los botones para pasar jugadas (aperturas) más grandes y separados */
+@media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
+  .board-controls--steps { gap: .6rem; }
+  .board-controls--steps .btn-icon { width: var(--step-btn); height: var(--step-btn); }
+  .board-controls--steps .board-controls__step { min-width: 3.75rem; }
+}
 
 .board-controls__step {
   font-size: var(--fs-xs); color: var(--text-2);
