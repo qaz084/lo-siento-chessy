@@ -22,8 +22,6 @@
   --radius-sm:   6px;
   /* Botones chicos (▶ de la voz): tamaño mínimo para tocar (WCAG 2.5.8) */
   --tap-min:     2rem;
-  --study-task-reserve: 10rem; /* celular: lugar mínimo para la consigna abajo del tablero */
-  --study-context-share: 5rem; /* celular: cuánto achica el tablero la barra de arriba (aperturas) */
   --radius-md:   10px;
   --radius-lg:   16px;
 
@@ -1645,15 +1643,6 @@ kbd {
 @media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
   .app-main--study { grid-template-areas: none; }
   .app-main--study > * { grid-area: auto; }
-  .app-main--study:has(> .study-context) { --study-context-h: var(--study-context-share); }
-  /* El tablero cede un poco de alto en pantallas bajas: la consigna se ve sin scrollear */
-  .app-main--study {
-    --board-size: max(220px, min(
-      calc(100vw - var(--eval-w) - var(--board-gap) - var(--board-pad) * 2 - var(--safe-l) - var(--safe-r)),
-      calc(100dvh - var(--header-h) - var(--bottom-nav-h) - var(--captured-h) * 2 - var(--study-task-reserve) - var(--study-context-h, 0px)),
-      640px
-    ));
-  }
 }
 
 /* Barra de la apertura elegida (celular): se toca para cambiarla */
@@ -1662,10 +1651,11 @@ kbd {
   border-radius: var(--radius-lg); box-shadow: var(--shadow-card); overflow: hidden;
 }
 .opening-bar__toggle {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "name change" "side change";
+  /* Una sola línea: el tablero en celular usa todo el ancho y conviene no robarle alto */
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "name side change";
   align-items: center; column-gap: .75rem;
-  width: 100%; min-height: calc(var(--tap-min) * 1.5); padding: .45rem .875rem;
+  width: 100%; min-height: calc(var(--tap-min) * 1.25); padding: .35rem .875rem;
   background: none; color: var(--text-0); text-align: left; cursor: pointer;
   border-radius: inherit;
 }
@@ -1675,7 +1665,7 @@ kbd {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .opening-bar__line { font-weight: 400; color: var(--text-1); }
-.opening-bar__side { grid-area: side; font-size: var(--fs-xs); color: var(--text-2); }
+.opening-bar__side { grid-area: side; font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
 .opening-bar__change {
   grid-area: change; display: inline-flex; align-items: center; gap: .25rem;
   color: var(--gold); font-size: var(--fs-sm); font-weight: 600;
