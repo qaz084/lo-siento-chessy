@@ -727,8 +727,11 @@ const Board: React.FC<BoardProps> = ({
     <div className="board-column">
       <CapturedRow fen={fen} by={orientation === 'w' ? 'b' : 'w'} />
       {board}
-      <CapturedRow fen={fen} by={orientation} />
-      {legend}
+      {/* Abajo, en la misma fila: lo comido a la izquierda y la leyenda de flechas a la derecha */}
+      <div className="board-foot">
+        <CapturedRow fen={fen} by={orientation} />
+        {legend}
+      </div>
     </div>
   );
 };
