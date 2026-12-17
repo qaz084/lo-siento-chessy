@@ -22,6 +22,8 @@
   --radius-sm:   6px;
   /* Botones chicos (▶ de la voz): tamaño mínimo para tocar (WCAG 2.5.8) */
   --tap-min:     2rem;
+  --study-task-reserve: 10rem; /* celular: lugar mínimo para la consigna abajo del tablero */
+  --study-context-share: 5rem; /* celular: cuánto achica el tablero la barra de arriba (aperturas) */
   --radius-md:   10px;
   --radius-lg:   16px;
 
@@ -1625,17 +1627,70 @@ kbd {
 .board-clocks--timed .captured { padding-right: 5.2rem; }
 
 /* ─── APERTURAS: DISTRIBUCIÓN ─────────────────────────────────────────────── */
-/* Celular: tablero, controles, selector de apertura y después el estudio */
-.app-main--study { grid-template-areas: "board" "controls" "picker" "side"; }
+/* Celular: una sola columna en el orden del DOM, que cada pantalla arma para
+   celular (ver `stacked`): arriba qué estudiás, la consigna con sus botones
+   pegada al tablero, después el chat y al final lo que se consulta poco
+   (niveles, info del puzzle). Así lo que se ve y lo que lee un lector de
+   pantalla van en el mismo orden. */
 .study-picker {
   grid-area: picker;
   display: flex; flex-direction: column; gap: .75rem;
-  margin-bottom: .75rem;
+  margin-top: .75rem;
 }
+.study-context { display: flex; flex-direction: column; gap: .5rem; margin-bottom: .625rem; }
+.study-task { display: flex; flex-direction: column; gap: .625rem; margin-top: .625rem; }
+.study-task .practice-status { margin: 0; }
+.study-input { display: flex; justify-content: center; }
+
+@media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
+  .app-main--study { grid-template-areas: none; }
+  .app-main--study > * { grid-area: auto; }
+  .app-main--study:has(> .study-context) { --study-context-h: var(--study-context-share); }
+  /* El tablero cede un poco de alto en pantallas bajas: la consigna se ve sin scrollear */
+  .app-main--study {
+    --board-size: max(220px, min(
+      calc(100vw - var(--eval-w) - var(--board-gap) - var(--board-pad) * 2 - var(--safe-l) - var(--safe-r)),
+      calc(100dvh - var(--header-h) - var(--bottom-nav-h) - var(--captured-h) * 2 - var(--study-task-reserve) - var(--study-context-h, 0px)),
+      640px
+    ));
+  }
+}
+
+/* Barra de la apertura elegida (celular): se toca para cambiarla */
+.opening-bar {
+  background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); box-shadow: var(--shadow-card); overflow: hidden;
+}
+.opening-bar__toggle {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name change" "side change";
+  align-items: center; column-gap: .75rem;
+  width: 100%; min-height: calc(var(--tap-min) * 1.5); padding: .45rem .875rem;
+  background: none; color: var(--text-0); text-align: left; cursor: pointer;
+  border-radius: inherit;
+}
+.opening-bar__toggle:focus-visible { box-shadow: inset 0 0 0 2px var(--gold); }
+.opening-bar__name {
+  grid-area: name; font-weight: 600; font-size: var(--fs-md);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.opening-bar__line { font-weight: 400; color: var(--text-1); }
+.opening-bar__side { grid-area: side; font-size: var(--fs-xs); color: var(--text-2); }
+.opening-bar__change {
+  grid-area: change; display: inline-flex; align-items: center; gap: .25rem;
+  color: var(--gold); font-size: var(--fs-sm); font-weight: 600;
+}
+.opening-bar__change .collapsible__chevron { color: inherit; }
+.opening-bar__list {
+  border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none;
+  background: var(--bg-1);
+}
+.study-context > .mode-switch { margin-top: 0; }
 
 @media (min-width: 860px), (min-width: 640px) and (orientation: landscape) {
   /* Dos columnas: el selector baja debajo del tablero; el estudio, a la derecha */
   .app-main--study { grid-template-areas: "board side" "controls side" "picker side"; }
+  .study-picker { margin-top: 0; margin-bottom: .75rem; }
 
   /* El panel del estudio ocupa justo el alto de la pantalla y se desplaza por
      dentro: el tablero nunca sale de vista para leer la explicación o el chat */
@@ -1674,6 +1729,8 @@ kbd {
     scrollbar-width: thin; scrollbar-color: var(--border) transparent;
   }
   .study-picker .collapsible__body--open { max-height: none; }
+  /* Columna angosta: en el selector de modo, el ícono arriba del texto para que entren los tres */
+  .study-picker .mode-switch__option { flex-direction: column; gap: .15rem; padding: .4rem .25rem; min-width: 0; }
 }
 
 /* ─── APERTURAS: JUGADAS DE LA LÍNEA EN COLUMNAS ──────────────────────────── */
@@ -2322,6 +2379,6 @@ kbd {
 }
 .lang-select__field:focus-visible { box-shadow: var(--shadow-focus); }
 @media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
-  .lang-select__label { display: none; }
+  .lang-select__label > svg { display: none; } /* el texto oculto sigue nombrando al select */
   .lang-select__field { max-width: 3.6rem; padding: 0 .2rem; }
 }

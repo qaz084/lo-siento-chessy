@@ -1364,7 +1364,8 @@
     "howContinue": "Como sigo daqui?",
     "lineMoves": "Lances da linha",
     "chatEmpty": "Pergunte ao coach sobre esta abertura: por que se joga cada lance, o que acontece se o adversário se desviar, que planos vêm depois…",
-    "chatPlaceholder": "Por que este lance? E se o adversário jogar…?"
+    "chatPlaceholder": "Por que este lance? E se o adversário jogar…?",
+    "change": "Trocar"
   },
   "side": {
     "lower": {

@@ -19,6 +19,7 @@ import {
 import { askCoach, sanitizeQuestion, type ChatMessage } from './api';
 import { ChatPanel } from './ui';
 import { formatDate, useT } from './i18n';
+import { TWO_COLUMNS_QUERY, useMediaQuery } from './layout';
 
 const HINT_STYLE = { background: 'color-mix(in srgb, var(--c-info) 45%, transparent)', boxShadow: 'inset 0 0 0 3px var(--c-info)' };
 /** Una tanda corta: mejor varias por día que una eterna. */
@@ -42,6 +43,8 @@ const keyOf = (c: ReviewCard) => `${c.openingId}|${c.lineId}|${c.ply}`;
 
 const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> = ({ coachId, modeSwitch }) => {
   const { t } = useT();
+  // Celular (una columna): modo arriba del tablero, consigna pegada abajo
+  const stacked = !useMediaQuery(TWO_COLUMNS_QUERY);
   const progress = useProgress();
   // La tanda se arma al entrar: no cambia mientras la hacés
   const [queue, setQueue] = useState<ReviewCard[]>(() =>
@@ -172,7 +175,7 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
   // Cuándo vuelve la próxima, para el estado vacío
   const upcoming = Object.values(progress.reviews).map(c => c.due).sort()[0];
 
-  const sidePanel = !cur ? (
+  const statusCard = !cur ? (
     <div className={`practice-status${done ? ' practice-status--done' : ''}`} role="status">
       {done ? (
         <>
@@ -200,61 +203,62 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
       )}
     </div>
   ) : (
-    <>
-      <div className={`practice-status${solved ? ' practice-status--done' : wrongSan ? ' practice-status--wrong' : ''}`}
-        role="status" aria-live="polite">
-        <p className="review-card__where">
-          {cur.opening.name}{cur.line.id !== MAIN_LINE && <> · {cur.line.name}</>}
-          <span className="review-card__count">{Math.min(idx + 1, queue.length)} / {queue.length}</span>
-        </p>
-        {solved ? (
-          <>
-            <p className="practice-status__title">
-              <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {cur.expected.label}</span>
-              {t(failed ? 'openingReview.thereItIs' : 'openingReview.firstGo')}
+    <div className={`practice-status${solved ? ' practice-status--done' : wrongSan ? ' practice-status--wrong' : ''}`}
+      role="status" aria-live="polite">
+      <p className="review-card__where">
+        {cur.opening.name}{cur.line.id !== MAIN_LINE && <> · {cur.line.name}</>}
+        <span className="review-card__count">{Math.min(idx + 1, queue.length)} / {queue.length}</span>
+      </p>
+      {solved ? (
+        <>
+          <p className="practice-status__title">
+            <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {cur.expected.label}</span>
+            {t(failed ? 'openingReview.thereItIs' : 'openingReview.firstGo')}
+          </p>
+          <p className="practice-status__text">{cur.expected.explanation}</p>
+          <div className="practice-status__actions">
+            <button className="btn-primary" onClick={next}>
+              {t(idx + 1 < queue.length || failed ? 'openingReview.nextBtn' : 'openingReview.finish')} <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="practice-status__title">
+            {wrongSan
+              ? <><X size={16} aria-hidden="true" /> {t('openings.wrong', { san: wrongSan })}</>
+              : t('openingReview.question', { side: t(`side.lower.${cur.opening.side}`) })}
+          </p>
+          {cur.card.ply > 0 && (
+            <p className="practice-status__text review-card__moves">
+              {cur.steps.slice(0, cur.card.ply).map(s => s.label).join(' ')}
             </p>
-            <p className="practice-status__text">{cur.expected.explanation}</p>
-            <div className="practice-status__actions">
-              <button className="btn-primary" onClick={next}>
-                {t(idx + 1 < queue.length || failed ? 'openingReview.nextBtn' : 'openingReview.finish')} <ChevronRight size={14} aria-hidden="true" />
-              </button>
-            </div>
-          </>
-        ) : (
-          <>
-            <p className="practice-status__title">
-              {wrongSan
-                ? <><X size={16} aria-hidden="true" /> {t('openings.wrong', { san: wrongSan })}</>
-                : t('openingReview.question', { side: t(`side.lower.${cur.opening.side}`) })}
-            </p>
-            {cur.card.ply > 0 && (
-              <p className="practice-status__text review-card__moves">
-                {cur.steps.slice(0, cur.card.ply).map(s => s.label).join(' ')}
-              </p>
-            )}
-            <div className="practice-status__actions">
-              <button className="btn-secondary" onClick={giveHint} disabled={hint >= 2}>
-                {hint === 0 ? <><Lightbulb size={13} aria-hidden="true" /> {t('puzzles.hintPiece')}</> : <><Eye size={13} aria-hidden="true" /> {t('openings.hint1')}</>}
-              </button>
-              <button className="btn-secondary" disabled={loadingChat}
-                onClick={() => ask(t('openingReview.askIdea'))}>
-                <HelpCircle size={13} aria-hidden="true" /> {t('openingReview.askIdeaBtn')}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-      <ChatPanel
-        log={chatLog} value={chatInput} voiceCoachId={coachId}
-        onChange={setChatInput} onSend={() => ask(chatInput)} loading={loadingChat}
-        emptyText={t('openingReview.chatEmpty')}
-        placeholder={t('openingReview.chatPlaceholder')}
-      />
-    </>
+          )}
+          <div className="practice-status__actions">
+            <button className="btn-secondary" onClick={giveHint} disabled={hint >= 2}>
+              {hint === 0 ? <><Lightbulb size={13} aria-hidden="true" /> {t('puzzles.hintPiece')}</> : <><Eye size={13} aria-hidden="true" /> {t('openings.hint1')}</>}
+            </button>
+            <button className="btn-secondary" disabled={loadingChat}
+              onClick={() => ask(t('openingReview.askIdea'))}>
+              <HelpCircle size={13} aria-hidden="true" /> {t('openingReview.askIdeaBtn')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+  const chat = cur && (
+    <ChatPanel
+      log={chatLog} value={chatInput} voiceCoachId={coachId}
+      onChange={setChatInput} onSend={() => ask(chatInput)} loading={loadingChat}
+      emptyText={t('openingReview.chatEmpty')}
+      placeholder={t('openingReview.chatPlaceholder')}
+    />
   );
 
   return (
     <>
+      {stacked && <div className="study-context">{modeSwitch}</div>}
       <section className="board-section" aria-label={t('openingReview.board')}>
         <Board
           fen={cur ? (solved ? cur.expected.fen : cur.fen) : START_FEN}
@@ -268,18 +272,24 @@ const OpeningReview: React.FC<{ coachId: string; modeSwitch: React.ReactNode }> 
           actors={actorsFor(cur?.opening.side ?? null, 'rival')}
         />
       </section>
+      {stacked && <div className="study-task">{statusCard}</div>}
       <nav className="board-controls" aria-label={t('openingReview.label')}>
         <span className="board-controls__step">
           {cur ? t('openingReview.step', { cur: Math.min(idx + 1, queue.length), total: queue.length }) : t('openingReview.label')}
         </span>
         <MoveInput />
       </nav>
-      <aside className="study-picker" aria-label={t('openings.mode.label')}>
-        <div className="opening-picker">{modeSwitch}</div>
-      </aside>
-      <aside className="side-panel study-panel" aria-label={t('openingReview.panel')}>
-        {sidePanel}
-      </aside>
+      {!stacked && (
+        <aside className="study-picker" aria-label={t('openings.mode.label')}>
+          <div className="opening-picker">{modeSwitch}</div>
+        </aside>
+      )}
+      {(!stacked || chat) && (
+        <aside className="side-panel study-panel" aria-label={t('openingReview.panel')}>
+          {!stacked && statusCard}
+          {chat}
+        </aside>
+      )}
     </>
   );
 };

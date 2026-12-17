@@ -18,7 +18,7 @@ import {
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
   Eye, EyeOff, HelpCircle, AlertTriangle, RotateCcw, Lightbulb,
   BookOpen, Dumbbell, Check, X, Trophy, GitBranch, CornerUpLeft, Cpu, Loader2, Flag,
-  Shuffle, Repeat,
+  Shuffle, Repeat, ChevronDown,
 } from 'lucide-react';
 import { OPENINGS } from './openings';
 import { linesOf, lineOf, masteryKey, myPliesByKey, buildSteps, START_FEN, MAIN_LINE } from './openingLines';
@@ -29,7 +29,7 @@ import OpeningReview from './OpeningReview';
 import { API_URL, askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api';
 import { Collapsible, ChatPanel, RichText } from './ui';
 import { useT } from './i18n';
-import { WIDE_QUERY, useMediaQuery } from './layout';
+import { TWO_COLUMNS_QUERY, WIDE_QUERY, useMediaQuery } from './layout';
 import { formatScoreForSide } from './score';
 
 
@@ -89,6 +89,10 @@ const RIVAL_DELAY_MS   = 700;
 
 const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
   const { t } = useT();
+  // Celular (una columna): qué estudiás va arriba del tablero, en una barra que
+  // se despliega; la consigna de la práctica, pegada abajo del tablero
+  const stacked = !useMediaQuery(TWO_COLUMNS_QUERY);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [openingId, setOpeningId] = useState(OPENINGS[0].id);
   const [mode, setMode]           = useState<Mode>('study');
   const [step, setStep]           = useState(0);   // jugadas ya hechas (0 = posición inicial)
@@ -446,11 +450,171 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           ...(practicing ? [{ id: RANDOM_LINE, label: t('openings.random') }] : [])].map(l => (
           <button key={l.id} role="radio" aria-checked={lineSel === l.id}
             className={`opening-chip opening-chip--line${lineSel === l.id ? ' opening-chip--active' : ''}`}
-            onClick={() => selectLine(l.id)}>
+            onClick={() => { selectLine(l.id); setPickerOpen(false); }}>
             {l.id === RANDOM_LINE && <Shuffle size={11} aria-hidden="true" />} {l.label}
           </button>
         ))}
       </div>
+    </div>
+  );
+
+  const shortName = (name: string) => name.replace(/^(Apertura|Defensa) /, '');
+  const openingGroups = (
+    <>
+      {([['w', whiteOpenings], ['b', blackOpenings]] as const).map(([side, list]) => (
+        <div key={side} className="opening-picker__group">
+          <p className="opening-picker__title">{t(side === 'w' ? 'openings.withWhite' : 'openings.withBlack')}</p>
+          <div className="opening-picker__list" role="radiogroup" aria-label={t(side === 'w' ? 'openings.groupWhite' : 'openings.groupBlack')}>
+            {list.map(o => (
+              <button key={o.id} role="radio" aria-checked={o.id === opening.id}
+                className={`opening-chip${o.id === opening.id ? ' opening-chip--active' : ''}`}
+                onClick={() => { selectOpening(o.id); setPickerOpen(false); }}>
+                {shortName(o.name)}
+                {o.against && <span className="opening-chip__against">{t('openings.vs', { name: o.against })}</span>}
+                {(() => {
+                  const m = Object.entries(myPliesByKey(o))
+                    .map(([k, plies]) => openingMastery(progress, k, plies))
+                    .reduce((a, b) => ({ done: a.done + b.done, total: a.total + b.total }), { done: 0, total: 0 });
+                  return m.done > 0 && (
+                    <span className="opening-chip__mastery" title={t('openings.mastered')}>{m.done}/{m.total}</span>
+                  );
+                })()}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+  // Celular: barra con la apertura elegida; al tocarla, despliega la lista
+  const studyContext = (
+    <div className="study-context">
+      <div className="opening-bar">
+        <button className="opening-bar__toggle" aria-expanded={pickerOpen} aria-controls="opening-bar-list"
+          onClick={() => setPickerOpen(o => !o)}>
+          <span className="opening-bar__name">
+            {shortName(opening.name)}
+            {lines.length > 1 && <span className="opening-bar__line"> · {line.id === MAIN_LINE ? t('openings.mainLine') : line.name}</span>}
+          </span>
+          <span className="opening-bar__side">{t(opening.side === 'w' ? 'openings.withWhite' : 'openings.withBlack')}</span>
+          <span className="opening-bar__change">
+            {t('openings.change')} <ChevronDown size={14} aria-hidden="true" className={`collapsible__chevron${pickerOpen ? ' collapsible__chevron--open' : ''}`} />
+          </span>
+        </button>
+        {pickerOpen && (
+          <div id="opening-bar-list" className="opening-picker opening-bar__list">
+            {openingGroups}
+            {linePicker}
+          </div>
+        )}
+      </div>
+      {modeSwitch}
+    </div>
+  );
+  // Explicación de la jugada actual (y el fin de la línea): en celular es la consigna
+  const explainer = (
+    <>
+      <div className={`move-explainer${current && current.color === opening.side ? ' move-explainer--mine' : ''}`}
+        aria-live="polite">
+        <p className="move-explainer__label">
+          {current
+            ? <>{current.label} <span className="move-explainer__who">{t(current.color === opening.side ? 'openings.yourMove' : 'openings.rival')}</span></>
+            : t('openings.startPos')}
+        </p>
+        <p className="move-explainer__text">
+          {current ? current.explanation : opening.summary}
+        </p>
+        {!current && !practicing && (
+          <p className="move-explainer__hint">{t('openings.advanceHint')}</p>
+        )}
+        {!practicing && !inVar && !atLineEnd && (
+          <p className="move-explainer__hint">
+            <GitBranch size={12} aria-hidden="true" /> {t('openings.otherMoveHint')}
+          </p>
+        )}
+        {!current && practicing && opening.side === 'w' && (
+          <p className="move-explainer__hint">{t('openings.youStart')}</p>
+        )}
+        {current && (
+          <button className="btn-secondary move-explainer__ask" disabled={loadingChat}
+            onClick={() => ask(t('openings.askWhy', { move: current.label }))}>
+            <HelpCircle size={13} aria-hidden="true" /> {t('openings.askCoach')}
+          </button>
+        )}
+      </div>
+
+      {/* Fin de la línea: termina la teoría y empieza el medio juego */}
+      {atLineEnd && (
+        <section className="line-end" aria-label={t('openings.lineEndLabel')}>
+          <p className="line-end__title"><Flag size={14} aria-hidden="true" /> {t('openings.lineEndTitle')}</p>
+          <p className="line-end__text">
+            {t('openings.lineEndText')}
+          </p>
+          <ul className="line-end__plans">
+            {line.plans.map((plan, i) => <li key={i}>{plan}</li>)}
+          </ul>
+          {!practicing && (
+            <>
+              <p className="move-explainer__hint">
+                <GitBranch size={12} aria-hidden="true" /> {t('openings.keepPlaying')}
+              </p>
+              <button className="btn-secondary move-explainer__ask" disabled={loadingChat}
+                onClick={() => ask(t('openings.askLineEnd', { name: opening.name, side: sideName }))}>
+                <HelpCircle size={13} aria-hidden="true" /> {t('openings.howContinue')}
+              </button>
+            </>
+          )}
+        </section>
+      )}
+    </>
+  );
+  const practiceCard = practicing && (
+    <div className={`practice-status${finished ? ' practice-status--done' : feedback.kind === 'wrong' && myTurn ? ' practice-status--wrong' : ''}`}
+      role="status" aria-live="polite">
+      {finished ? (
+        <>
+          <p className="practice-status__title"><Trophy size={16} aria-hidden="true" /> {t('openings.done')}</p>
+          <p className="practice-status__text">
+            {mistakes === 0 && hintsUsed === 0
+              ? t('openings.perfect')
+              : t('openings.result', { mistakes, hints: hintsUsed })}
+          </p>
+          <div className="practice-status__actions">
+            <button className="btn-secondary" onClick={() => restart()}><RotateCcw size={13} aria-hidden="true" /> {t('openings.repeat')}</button>
+            <button className="btn-secondary" onClick={() => selectMode('study')}><BookOpen size={13} aria-hidden="true" /> {t('openings.backToStudy')}</button>
+          </div>
+        </>
+      ) : myTurn ? (
+        <>
+          {feedback.kind === 'wrong' ? (
+            <p className="practice-status__title">
+              <X size={16} aria-hidden="true" /> {t('openings.wrong', { san: feedback.san })}
+            </p>
+          ) : (
+            <p className="practice-status__title">
+              {feedback.kind === 'correct' && <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {feedback.label}</span>}
+              {t('openings.yourTurn')}
+            </p>
+          )}
+          <div className="practice-status__actions">
+            <button className="btn-secondary" onClick={giveHint} disabled={hintLevel >= 2}>
+              <Lightbulb size={13} aria-hidden="true" />
+              {t(`openings.hint${Math.min(2, hintLevel)}`)}
+            </button>
+            {feedback.kind === 'wrong' && (
+              <button className="btn-secondary" disabled={loadingChat}
+                onClick={() => ask(t('openings.askWrong', { san: feedback.san }))}>
+                <HelpCircle size={13} aria-hidden="true" /> {t('openings.whyNot', { san: feedback.san })}
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="practice-status__title">
+          {feedback.kind === 'correct' && <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {feedback.label}</span>}
+          {t('openings.rivalToMove')}
+        </p>
+      )}
     </div>
   );
 
@@ -459,6 +623,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
 
   return (
     <>
+      {stacked && studyContext}
       <section className="board-section" aria-label={t('openings.board')}>
         <Board
           fen={viewFen}
@@ -473,6 +638,8 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           actors={practicing ? actorsFor(opening.side, 'rival') : undefined}
         />
       </section>
+      {/* Celular, practicando: la consigna antes que los controles (como en puzzles) */}
+      {stacked && practiceCard && <div className="study-task">{practiceCard}</div>}
 
       {practicing ? (
         <nav className="board-controls" aria-label={t('openings.practiceControls')}>
@@ -502,7 +669,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           <button onClick={() => varGoTo(variation.cursor + 1)} disabled={variation.cursor === variation.moves.length} className="btn-icon" aria-label={t('openings.varNext')} title={t('openings.varNext')}>
             <ChevronRight size={20} aria-hidden="true" />
           </button>
-          <MoveInput />
+          {!stacked && <MoveInput />}
         </nav>
       ) : (
         <nav className="board-controls" aria-label={t('openings.nav')}>
@@ -526,94 +693,27 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             title={t(showNext ? 'openings.hideNext' : 'openings.showNext')}>
             {showNext ? <Eye size={17} aria-hidden="true" /> : <EyeOff size={17} aria-hidden="true" />}
           </button>
-          <MoveInput />
+          {!stacked && <MoveInput />}
         </nav>
       )}
 
-      <aside className="study-picker" aria-label={t('openings.pick')}>
+      {stacked && <div className="study-task">{explainer}</div>}
+      {/* Celular, estudiando: el campo de jugada va después de la explicación */}
+      {stacked && !practicing && <div className="study-input"><MoveInput /></div>}
+
+      {!stacked && <aside className="study-picker" aria-label={t('openings.pick')}>
         {/* Selector de apertura + modo */}
         <div className="opening-picker">
-          {([['w', whiteOpenings], ['b', blackOpenings]] as const).map(([side, list]) => (
-            <div key={side} className="opening-picker__group">
-              <p className="opening-picker__title">{t(side === 'w' ? 'openings.withWhite' : 'openings.withBlack')}</p>
-              <div className="opening-picker__list" role="radiogroup" aria-label={t(side === 'w' ? 'openings.groupWhite' : 'openings.groupBlack')}>
-                {list.map(o => (
-                  <button key={o.id} role="radio" aria-checked={o.id === opening.id}
-                    className={`opening-chip${o.id === opening.id ? ' opening-chip--active' : ''}`}
-                    onClick={() => selectOpening(o.id)}>
-                    {o.name.replace(/^(Apertura|Defensa) /, '')}
-                    {o.against && <span className="opening-chip__against">{t('openings.vs', { name: o.against })}</span>}
-                    {(() => {
-                      const m = Object.entries(myPliesByKey(o))
-                        .map(([k, plies]) => openingMastery(progress, k, plies))
-                        .reduce((a, b) => ({ done: a.done + b.done, total: a.total + b.total }), { done: 0, total: 0 });
-                      return m.done > 0 && (
-                        <span className="opening-chip__mastery" title={t('openings.mastered')}>{m.done}/{m.total}</span>
-                      );
-                    })()}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-
+          {openingGroups}
           {modeSwitch}
           {linePicker}
         </div>
         {wide && ideasPanel}
-      </aside>
+      </aside>}
 
       <aside className="side-panel study-panel" aria-label={t('openings.panel')}>
-        {/* Estado de la práctica */}
-        {practicing && (
-          <div className={`practice-status${finished ? ' practice-status--done' : feedback.kind === 'wrong' && myTurn ? ' practice-status--wrong' : ''}`}
-            role="status" aria-live="polite">
-            {finished ? (
-              <>
-                <p className="practice-status__title"><Trophy size={16} aria-hidden="true" /> {t('openings.done')}</p>
-                <p className="practice-status__text">
-                  {mistakes === 0 && hintsUsed === 0
-                    ? t('openings.perfect')
-                    : t('openings.result', { mistakes, hints: hintsUsed })}
-                </p>
-                <div className="practice-status__actions">
-                  <button className="btn-secondary" onClick={() => restart()}><RotateCcw size={13} aria-hidden="true" /> {t('openings.repeat')}</button>
-                  <button className="btn-secondary" onClick={() => selectMode('study')}><BookOpen size={13} aria-hidden="true" /> {t('openings.backToStudy')}</button>
-                </div>
-              </>
-            ) : myTurn ? (
-              <>
-                {feedback.kind === 'wrong' ? (
-                  <p className="practice-status__title">
-                    <X size={16} aria-hidden="true" /> {t('openings.wrong', { san: feedback.san })}
-                  </p>
-                ) : (
-                  <p className="practice-status__title">
-                    {feedback.kind === 'correct' && <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {feedback.label}</span>}
-                    {t('openings.yourTurn')}
-                  </p>
-                )}
-                <div className="practice-status__actions">
-                  <button className="btn-secondary" onClick={giveHint} disabled={hintLevel >= 2}>
-                    <Lightbulb size={13} aria-hidden="true" />
-                    {t(`openings.hint${Math.min(2, hintLevel)}`)}
-                  </button>
-                  {feedback.kind === 'wrong' && (
-                    <button className="btn-secondary" disabled={loadingChat}
-                      onClick={() => ask(t('openings.askWrong', { san: feedback.san }))}>
-                      <HelpCircle size={13} aria-hidden="true" /> {t('openings.whyNot', { san: feedback.san })}
-                    </button>
-                  )}
-                </div>
-              </>
-            ) : (
-              <p className="practice-status__title">
-                {feedback.kind === 'correct' && <span className="practice-status__ok"><Check size={15} aria-hidden="true" /> {feedback.label}</span>}
-                {t('openings.rivalToMove')}
-              </p>
-            )}
-          </div>
-        )}
+        {/* Estado de la práctica (en celular va abajo del tablero) */}
+        {!stacked && practiceCard}
 
         {/* Variante abierta */}
         {inVar && variation && (
@@ -705,58 +805,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
             </p>
           )}
 
-          <div className={`move-explainer${current && current.color === opening.side ? ' move-explainer--mine' : ''}`}
-            aria-live="polite">
-            <p className="move-explainer__label">
-              {current
-                ? <>{current.label} <span className="move-explainer__who">{t(current.color === opening.side ? 'openings.yourMove' : 'openings.rival')}</span></>
-                : t('openings.startPos')}
-            </p>
-            <p className="move-explainer__text">
-              {current ? current.explanation : opening.summary}
-            </p>
-            {!current && !practicing && (
-              <p className="move-explainer__hint">{t('openings.advanceHint')}</p>
-            )}
-            {!practicing && !inVar && !atLineEnd && (
-              <p className="move-explainer__hint">
-                <GitBranch size={12} aria-hidden="true" /> {t('openings.otherMoveHint')}
-              </p>
-            )}
-            {!current && practicing && opening.side === 'w' && (
-              <p className="move-explainer__hint">{t('openings.youStart')}</p>
-            )}
-            {current && (
-              <button className="btn-secondary move-explainer__ask" disabled={loadingChat}
-                onClick={() => ask(t('openings.askWhy', { move: current.label }))}>
-                <HelpCircle size={13} aria-hidden="true" /> {t('openings.askCoach')}
-              </button>
-            )}
-          </div>
-
-          {/* Fin de la línea: termina la teoría y empieza el medio juego */}
-          {atLineEnd && (
-            <section className="line-end" aria-label={t('openings.lineEndLabel')}>
-              <p className="line-end__title"><Flag size={14} aria-hidden="true" /> {t('openings.lineEndTitle')}</p>
-              <p className="line-end__text">
-                {t('openings.lineEndText')}
-              </p>
-              <ul className="line-end__plans">
-                {line.plans.map((plan, i) => <li key={i}>{plan}</li>)}
-              </ul>
-              {!practicing && (
-                <>
-                  <p className="move-explainer__hint">
-                    <GitBranch size={12} aria-hidden="true" /> {t('openings.keepPlaying')}
-                  </p>
-                  <button className="btn-secondary move-explainer__ask" disabled={loadingChat}
-                    onClick={() => ask(t('openings.askLineEnd', { name: opening.name, side: sideName }))}>
-                    <HelpCircle size={13} aria-hidden="true" /> {t('openings.howContinue')}
-                  </button>
-                </>
-              )}
-            </section>
-          )}
+          {!stacked && explainer}
 
           {/* Lista de jugadas en columnas (en práctica, solo las ya jugadas) */}
           {pairs.length > 0 && (

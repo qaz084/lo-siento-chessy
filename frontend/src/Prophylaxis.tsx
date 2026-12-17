@@ -23,6 +23,7 @@ import { askCoach, sanitizeQuestion, type ChatMessage, type Color } from './api'
 import { Collapsible, ChatPanel, RichText } from './ui';
 import { t as tNow, useT } from './i18n';
 import { recordProphylaxisSolved } from './progress';
+import { TWO_COLUMNS_QUERY, useMediaQuery } from './layout';
 import {
   LEVELS, EXERCISES, exercisesOf, sideToMove, judge, solutions, lossText, rivalFen, playLine,
   numbered, refutationOutcome, loadProgress, saveProgress, record, toPass, cleanCount, isPassed,
@@ -55,6 +56,8 @@ const uciOf = (fen: string, san: string): { from: Square; to: Square } | null =>
 
 const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
   const { t } = useT();
+  // Celular (una columna): la consigna va pegada abajo del tablero
+  const stacked = !useMediaQuery(TWO_COLUMNS_QUERY);
   const levelName = (lv: number) => t(`prophylaxis.level.${lv}`);
   const [progress, setProgress] = useState<Progress>(loadProgress);
   const [level, setLevel]       = useState(() => currentLevel(loadProgress()));
@@ -420,6 +423,12 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
     </div>
   );
 
+  const levelAside = (
+    <aside className="study-picker" aria-label={t('prophylaxis.pickLevel')}>
+      {levelPicker}
+    </aside>
+  );
+
   return (
     <>
       <section className="board-section" aria-label={t('prophylaxis.board')}>
@@ -434,6 +443,7 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
           animationDuration={220}
         />
       </section>
+      {stacked && <div className="study-task">{statusCard}</div>}
 
       <nav className="board-controls" aria-label={t('prophylaxis.exercise')}>
         <button onClick={() => openExercise(ex)} className="btn-icon" aria-label={t('prophylaxis.restart')} title={t('openings.restart')}>
@@ -449,12 +459,10 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
         <MoveInput />
       </nav>
 
-      <aside className="study-picker" aria-label={t('prophylaxis.pickLevel')}>
-        {levelPicker}
-      </aside>
+      {!stacked && levelAside}
 
       <aside className="side-panel study-panel" aria-label={t('prophylaxis.panel')}>
-        {statusCard}
+        {!stacked && statusCard}
 
         <Collapsible accentBorder className="collapsible--tall" title={
           <span className="opening-title"><Target size={14} aria-hidden="true" /> {t('prophylaxis.title')}</span>
@@ -473,6 +481,7 @@ const Prophylaxis: React.FC<{ coachId: string }> = ({ coachId }) => {
           placeholder={t('prophylaxis.chatPlaceholder')}
         />
       </aside>
+      {stacked && levelAside}
     </>
   );
 };
