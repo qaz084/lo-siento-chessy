@@ -22,7 +22,10 @@
   --radius-sm:   6px;
   /* Botones chicos (▶ de la voz): tamaño mínimo para tocar (WCAG 2.5.8) */
   --tap-min:     2rem;
-  --step-btn:    46px; /* celular: botones para pasar las jugadas de una apertura */
+  --step-btn:    44px; /* celular: botones para pasar las jugadas de una apertura */
+  --step-btn-narrow: 40px; /* ídem, en pantallas de menos de 360px */
+  --step-gap-min: 6px;
+  --step-row-max: 22rem; /* la fila se reparte en este ancho, como mucho */
   --radius-md:   10px;
   --radius-lg:   16px;
 
@@ -786,11 +789,19 @@ kbd {
 
 @media (min-width: 860px) { .board-controls { justify-content: flex-start; } }
 
-/* Celular: los botones para pasar jugadas (aperturas) más grandes y separados */
+/* Celular: los botones para pasar jugadas (aperturas), más grandes y repartidos
+   en el ancho disponible. Doble clase para ganarle a ".board-controls .btn-icon"
+   de la sección de celular, que está más abajo. */
 @media (max-width: 859px) and (orientation: portrait), (max-width: 639px) {
-  .board-controls--steps { gap: .6rem; }
-  .board-controls--steps .btn-icon { width: var(--step-btn); height: var(--step-btn); }
-  .board-controls--steps .board-controls__step { min-width: 3.75rem; }
+  .board-controls.board-controls--steps {
+    width: 100%; max-width: var(--step-row-max); margin-inline: auto;
+    justify-content: space-between; gap: var(--step-gap-min);
+  }
+  .board-controls.board-controls--steps .btn-icon { width: var(--step-btn); height: var(--step-btn); }
+  .board-controls.board-controls--steps .board-controls__step { min-width: 3.25rem; }
+}
+@media (max-width: 359px) {
+  .board-controls.board-controls--steps .btn-icon { width: var(--step-btn-narrow); }
 }
 
 .board-controls__step {
@@ -2336,6 +2347,17 @@ kbd {
 }
 .arrow-legend__item { display: inline-flex; align-items: center; gap: .35rem; }
 .arrow-legend__item svg { flex-shrink: 0; }
+/* Fila de abajo del tablero: piezas comidas a la izquierda, leyenda a la derecha
+   (si no entran juntas, la leyenda baja sola) */
+.board-foot {
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: .75rem;
+  width: var(--board-size); min-height: var(--captured-h);
+}
+.board-foot > .captured { width: auto; flex: 1 1 auto; min-width: 0; }
+.board-foot > .arrow-legend { width: auto; padding: 0 .25rem; margin-left: auto; }
+/* Con reloj, el reloj de abajo ocupa la derecha de esta fila */
+.board-clocks--timed .board-foot { padding-right: 5.2rem; }
+.board-clocks--timed .board-foot > .captured { padding-right: .15rem; }
 
 /* ─── ALTO CONTRASTE: bordes visibles ─────────────────────────────────────────
    Al final del archivo para ganarle a los "border: 0" de cada componente. */
