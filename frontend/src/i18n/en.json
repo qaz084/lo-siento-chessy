@@ -1364,7 +1364,8 @@
     "howContinue": "How do I continue from here?",
     "lineMoves": "Moves in the line",
     "chatEmpty": "Ask the coach about this opening: why each move is played, what happens if your opponent deviates, what plans come next…",
-    "chatPlaceholder": "Why this move? What if they play…?"
+    "chatPlaceholder": "Why this move? What if they play…?",
+    "change": "Change"
   },
   "side": {
     "lower": {

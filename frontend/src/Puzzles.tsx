@@ -19,6 +19,7 @@ import { hasKey, useT } from './i18n';
 import { useProgress, getProgress, recordPuzzle } from './progress';
 import PUZZLES from './puzzles.json';
 import { actorsFor } from './speakMove';
+import { TWO_COLUMNS_QUERY, useMediaQuery } from './layout';
 
 interface PuzzleData { id: string; fen: string; moves: string[]; rating: number; themes: string[]; }
 
@@ -60,6 +61,8 @@ type Status = 'intro' | 'solving' | 'solved' | 'failed';
 
 const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
   const { t } = useT();
+  // Celular (una columna): la consigna va pegada abajo del tablero
+  const stacked = !useMediaQuery(TWO_COLUMNS_QUERY);
   const progress = useProgress();
   const [puzzle, setPuzzle] = useState<PuzzleData>(() => pickPuzzle(getProgress().puzzleRating, getProgress().puzzleSeen));
   const [ply, setPly]       = useState(0);            // jugadas del puzzle ya hechas
@@ -206,6 +209,85 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
     return (mine && me === 'w') || (!mine && me === 'b') ? `${n}.${san}` : (i === 0 ? `${n}...${san}` : san);
   }).join(' ');
 
+  const statusCard = (
+    <div className={`practice-status${status === 'solved' ? ' practice-status--done' : wrong || status === 'failed' ? ' practice-status--wrong' : ''}`}
+      role="status" aria-live="polite">
+      {status === 'intro' ? (
+        <p className="practice-status__title">{t('puzzles.watchRival')}</p>
+      ) : finished ? (
+        <>
+          <p className="practice-status__title">
+            {status === 'solved' && !assisted
+              ? <><Check size={16} aria-hidden="true" /> {t('puzzles.solved')}</>
+              : status === 'solved'
+              ? <><Check size={16} aria-hidden="true" /> {t('puzzles.solvedHelped')}</>
+              : <><X size={16} aria-hidden="true" /> {t('puzzles.wasSolution')}</>}
+            {delta !== null && (
+              <span className={`puzzle-delta${delta >= 0 ? ' puzzle-delta--up' : ' puzzle-delta--down'}`}>
+                {delta >= 0 ? <TrendingUp size={13} aria-hidden="true" /> : <TrendingDown size={13} aria-hidden="true" />}
+                {delta >= 0 ? `+${delta}` : delta}
+              </span>
+            )}
+          </p>
+          <p className="practice-status__text puzzle-solution">{numbered}</p>
+          <div className="practice-status__actions">
+            <button className="btn-primary" onClick={nextPuzzle}>
+              {t('puzzles.next')} <ChevronRight size={14} aria-hidden="true" />
+            </button>
+            <button className="btn-secondary" disabled={loadingChat}
+              onClick={() => ask(t('puzzles.askExplain'))}>
+              <Sparkles size={13} aria-hidden="true" /> {t('puzzles.explainBtn')}
+            </button>
+          </div>
+        </>
+      ) : revealing ? (
+        <p className="practice-status__title"><Eye size={16} aria-hidden="true" /> {t('puzzles.watchSolution')}</p>
+      ) : (
+        <>
+          <p className="practice-status__title">
+            {wrong
+              ? <><X size={16} aria-hidden="true" /> {t('puzzles.wrong', { san: wrong })}</>
+              : ply > 1
+              ? <><Check size={16} aria-hidden="true" /> {t('puzzles.goOn')}</>
+              : t('puzzles.toMove', { side: t(`side.lower.${me}`) })}
+          </p>
+          <div className="practice-status__actions">
+            <button className="btn-secondary" onClick={giveHint} disabled={hint}>
+              <Lightbulb size={13} aria-hidden="true" /> {t('puzzles.hintPiece')}
+            </button>
+            <button className="btn-secondary" disabled={loadingChat}
+              onClick={() => ask(t('puzzles.askIdea'), true)}>
+              <HelpCircle size={13} aria-hidden="true" /> {t('openingReview.askIdeaBtn')}
+            </button>
+            <button className="btn-secondary" onClick={reveal}>
+              <Eye size={13} aria-hidden="true" /> {t('puzzles.reveal')}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+  const infoPanel = (
+  <aside className="study-picker" aria-label={t('puzzles.about')}>
+    <div className="opening-picker puzzle-info">
+      <p className="opening-picker__title">Puzzle</p>
+      <p className="puzzle-info__rating">{t('puzzles.difficulty', { rating: finished ? String(puzzle.rating) : '?' })}</p>
+      {finished && themes.length > 0 && (
+        <div className="puzzle-info__themes">
+          {themes.map(th => <span key={th} className="puzzle-theme">{th}</span>)}
+        </div>
+      )}
+      <p className="puzzle-info__hint">
+        {t('puzzles.rules')}
+        {progress.puzzleAttempts > 0 && t('puzzles.attempts', { count: progress.puzzleAttempts })}
+      </p>
+      <p className="puzzle-info__credit">
+        {t('puzzles.creditBefore')} <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noreferrer">Lichess</a> (CC0).
+      </p>
+    </div>
+  </aside>
+  );
+
   return (
     <>
       <section className="board-section" aria-label={t('puzzles.board')}>
@@ -220,6 +302,7 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
           actors={actorsFor(me, 'rival')}
         />
       </section>
+      {stacked && <div className="study-task">{statusCard}</div>}
       <nav className="board-controls" aria-label="Puzzle">
         <span className="board-controls__step">
           <PuzzleIcon size={14} aria-hidden="true" /> <RichText text={t('puzzles.rating', { rating: String(progress.puzzleRating) })} />
@@ -227,82 +310,10 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
         <MoveInput />
       </nav>
 
-      <aside className="study-picker" aria-label={t('puzzles.about')}>
-        <div className="opening-picker puzzle-info">
-          <p className="opening-picker__title">Puzzle</p>
-          <p className="puzzle-info__rating">{t('puzzles.difficulty', { rating: finished ? String(puzzle.rating) : '?' })}</p>
-          {finished && themes.length > 0 && (
-            <div className="puzzle-info__themes">
-              {themes.map(th => <span key={th} className="puzzle-theme">{th}</span>)}
-            </div>
-          )}
-          <p className="puzzle-info__hint">
-            {t('puzzles.rules')}
-            {progress.puzzleAttempts > 0 && t('puzzles.attempts', { count: progress.puzzleAttempts })}
-          </p>
-          <p className="puzzle-info__credit">
-            {t('puzzles.creditBefore')} <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noreferrer">Lichess</a> (CC0).
-          </p>
-        </div>
-      </aside>
+      {!stacked && infoPanel}
 
       <aside className="side-panel study-panel" aria-label={t('puzzles.solve')}>
-        <div className={`practice-status${status === 'solved' ? ' practice-status--done' : wrong || status === 'failed' ? ' practice-status--wrong' : ''}`}
-          role="status" aria-live="polite">
-          {status === 'intro' ? (
-            <p className="practice-status__title">{t('puzzles.watchRival')}</p>
-          ) : finished ? (
-            <>
-              <p className="practice-status__title">
-                {status === 'solved' && !assisted
-                  ? <><Check size={16} aria-hidden="true" /> {t('puzzles.solved')}</>
-                  : status === 'solved'
-                  ? <><Check size={16} aria-hidden="true" /> {t('puzzles.solvedHelped')}</>
-                  : <><X size={16} aria-hidden="true" /> {t('puzzles.wasSolution')}</>}
-                {delta !== null && (
-                  <span className={`puzzle-delta${delta >= 0 ? ' puzzle-delta--up' : ' puzzle-delta--down'}`}>
-                    {delta >= 0 ? <TrendingUp size={13} aria-hidden="true" /> : <TrendingDown size={13} aria-hidden="true" />}
-                    {delta >= 0 ? `+${delta}` : delta}
-                  </span>
-                )}
-              </p>
-              <p className="practice-status__text puzzle-solution">{numbered}</p>
-              <div className="practice-status__actions">
-                <button className="btn-primary" onClick={nextPuzzle}>
-                  {t('puzzles.next')} <ChevronRight size={14} aria-hidden="true" />
-                </button>
-                <button className="btn-secondary" disabled={loadingChat}
-                  onClick={() => ask(t('puzzles.askExplain'))}>
-                  <Sparkles size={13} aria-hidden="true" /> {t('puzzles.explainBtn')}
-                </button>
-              </div>
-            </>
-          ) : revealing ? (
-            <p className="practice-status__title"><Eye size={16} aria-hidden="true" /> {t('puzzles.watchSolution')}</p>
-          ) : (
-            <>
-              <p className="practice-status__title">
-                {wrong
-                  ? <><X size={16} aria-hidden="true" /> {t('puzzles.wrong', { san: wrong })}</>
-                  : ply > 1
-                  ? <><Check size={16} aria-hidden="true" /> {t('puzzles.goOn')}</>
-                  : t('puzzles.toMove', { side: t(`side.lower.${me}`) })}
-              </p>
-              <div className="practice-status__actions">
-                <button className="btn-secondary" onClick={giveHint} disabled={hint}>
-                  <Lightbulb size={13} aria-hidden="true" /> {t('puzzles.hintPiece')}
-                </button>
-                <button className="btn-secondary" disabled={loadingChat}
-                  onClick={() => ask(t('puzzles.askIdea'), true)}>
-                  <HelpCircle size={13} aria-hidden="true" /> {t('openingReview.askIdeaBtn')}
-                </button>
-                <button className="btn-secondary" onClick={reveal}>
-                  <Eye size={13} aria-hidden="true" /> {t('puzzles.reveal')}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+        {!stacked && statusCard}
 
         <ChatPanel
           log={chatLog} value={chatInput} voiceCoachId={coachId}
@@ -313,6 +324,7 @@ const Puzzles: React.FC<{ coachId: string }> = ({ coachId }) => {
           placeholder={t(finished ? 'puzzles.placeholderAfter' : 'puzzles.placeholderBefore')}
         />
       </aside>
+      {stacked && infoPanel}
     </>
   );
 };

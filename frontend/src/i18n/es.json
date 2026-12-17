@@ -1364,7 +1364,8 @@
     "howContinue": "¿Cómo sigo desde acá?",
     "lineMoves": "Jugadas de la línea",
     "chatEmpty": "Preguntale al coach sobre esta apertura: por qué se juega cada jugada, qué pasa si el rival se desvía, qué planes vienen después…",
-    "chatPlaceholder": "¿Por qué esta jugada? ¿Y si el rival juega…?"
+    "chatPlaceholder": "¿Por qué esta jugada? ¿Y si el rival juega…?",
+    "change": "Cambiar"
   },
   "side": {
     "lower": {
