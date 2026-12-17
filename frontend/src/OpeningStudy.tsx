@@ -656,7 +656,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           <MoveInput />
         </nav>
       ) : inVar && variation ? (
-        <nav className="board-controls" aria-label={t('openings.varNav')}>
+        <nav className="board-controls board-controls--steps" aria-label={t('openings.varNav')}>
           <button onClick={backToLine} className="btn-icon btn-icon--active" aria-label={t('openings.backToMain')} title={t('openings.backToLine')}>
             <CornerUpLeft size={18} aria-hidden="true" />
           </button>
@@ -672,7 +672,7 @@ const OpeningStudy: React.FC<{ coachId: string }> = ({ coachId }) => {
           {!stacked && <MoveInput />}
         </nav>
       ) : (
-        <nav className="board-controls" aria-label={t('openings.nav')}>
+        <nav className="board-controls board-controls--steps" aria-label={t('openings.nav')}>
           <button onClick={() => goTo(0)} disabled={step === 0} className="btn-icon" aria-label={t('openings.toStart')} title={t('openings.toStart')}>
             <ChevronsLeft size={18} aria-hidden="true" />
           </button>
