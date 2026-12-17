@@ -1,9 +1,11 @@
 // ─── Sonidos del tablero ────────────────────────────────────────────────────
 //
-// Se sintetizan con Web Audio (sin archivos): un "toc" de pieza de madera
-// apoyada en el tablero, con variantes para captura, jaque, enroque y
-// coronación. El AudioContext se crea recién en el primer sonido, que siempre
-// llega después de una interacción del usuario (los navegadores lo exigen).
+// Mover y capturar usan dos grabaciones de golpes de madera (public/sounds,
+// de "Impact Sounds" de Kenney, dominio público CC0). El enroque son dos
+// golpes; el jaque y la coronación suman un tono corto sintetizado. Mientras
+// las grabaciones cargan (o si fallan) suena un golpe sintetizado parecido.
+// El AudioContext se crea recién en el primer sonido, que siempre llega
+// después de una interacción del usuario (los navegadores lo exigen).
 import { useSyncExternalStore } from 'react';
 import { Chess } from 'chess.js';
 
@@ -33,6 +35,50 @@ export function useSoundEnabled(): [boolean, (on: boolean) => void] {
 let ctx: AudioContext | null = null;
 let noise: AudioBuffer | null = null;
 
+// ─── Grabaciones ─────────────────────────────────────────────────────────────
+type Sample = 'move' | 'capture';
+const SAMPLES: Sample[] = ['move', 'capture'];
+const samples: Partial<Record<Sample, AudioBuffer>> = {};
+// Se piden y decodifican al cargar la app (pesan ~24 KB), así ya suenan en la
+// primera jugada: se decodifican con un OfflineAudioContext, que no necesita
+// interacción del usuario, y el AudioBuffer sirve después en cualquier contexto.
+// Sin OfflineAudioContext se decodifican al crear el AudioContext. Si algo
+// falla, queda el sonido sintetizado.
+const sampleBytes: Partial<Record<Sample, Promise<ArrayBuffer>>> = {};
+if (typeof fetch === 'function') {
+  for (const k of SAMPLES) {
+    const p = fetch(`${import.meta.env.BASE_URL}sounds/${k}.wav`)
+      .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))));
+    p.catch(() => { /* sin la grabación: se usa el sintetizado */ });
+    sampleBytes[k] = p;
+  }
+  if (typeof OfflineAudioContext === 'function') {
+    try { decodeSamples(new OfflineAudioContext(1, 1, 44100)); } catch { /* se reintenta con el AudioContext */ }
+  }
+}
+function decodeSamples(ac: BaseAudioContext) {
+  for (const k of SAMPLES) {
+    if (samples[k]) continue;
+    sampleBytes[k]
+      ?.then(b => ac.decodeAudioData(b.slice(0)))
+      .then(buf => { samples[k] = buf; })
+      .catch(() => { /* sin la grabación: se usa el sintetizado */ });
+  }
+}
+
+/** Reproduce una grabación; false si todavía no está lista. */
+function sample(ac: AudioContext, k: Sample, t: number, gain = 0.9): boolean {
+  const buf = samples[k];
+  if (!buf) return false;
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  const g = ac.createGain();
+  g.gain.value = gain;
+  src.connect(g).connect(ac.destination);
+  src.start(t);
+  return true;
+}
+
 function audio(): AudioContext | null {
   if (!ctx) {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -42,6 +88,7 @@ function audio(): AudioContext | null {
     noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.1), ctx.sampleRate);
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    decodeSamples(ctx);
   }
   if (ctx.state === 'suspended') void ctx.resume();
   return ctx;
@@ -99,25 +146,30 @@ export function playMoveSound(kind: MoveSound) {
   const ac = audio();
   if (!ac) return;
   const t = ac.currentTime + 0.005;
+  // Golpe de pieza: la grabación si ya cargó; si no, el sintetizado
+  const move = (at: number, gain?: number) => { if (!sample(ac, 'move', at, gain)) knock(ac, at); };
   switch (kind) {
     case 'move':
-      knock(ac, t);
+      move(t);
       break;
     case 'capture':
-      // Más seco y fuerte: dos golpes casi juntos (la pieza que sale y la que entra)
-      knock(ac, t, { freq: 2600, body: 220, gain: 0.6 });
-      knock(ac, t + 0.025, { freq: 1500, body: 150, gain: 0.45 });
+      if (!sample(ac, 'capture', t)) {
+        // Más seco y fuerte: dos golpes casi juntos (la pieza que sale y la que entra)
+        knock(ac, t, { freq: 2600, body: 220, gain: 0.6 });
+        knock(ac, t + 0.025, { freq: 1500, body: 150, gain: 0.45 });
+      }
       break;
     case 'castle':
-      knock(ac, t);
-      knock(ac, t + 0.11, { freq: 1500, body: 150 });
+      // Rey y torre: dos golpes, el segundo más suave
+      move(t);
+      move(t + 0.11, 0.7);
       break;
     case 'check':
-      knock(ac, t);
+      move(t);
       tone(ac, t + 0.02, 880, 880, 0.16);
       break;
     case 'promote':
-      knock(ac, t);
+      move(t);
       tone(ac, t + 0.03, 660, 990, 0.2);
       break;
   }

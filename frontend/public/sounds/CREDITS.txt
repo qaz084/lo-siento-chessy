@@ -1,0 +1,10 @@
+Sonidos de mover y capturar
+
+move.wav    <- impactWood_light_001.ogg
+capture.wav <- impactWood_medium_001.ogg
+
+Del pack "Impact Sounds" (1.0) de Kenney (www.kenney.nl).
+Licencia: Creative Commons Zero (CC0), dominio publico.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Convertidos a WAV mono de 16 bits, recortados y normalizados.

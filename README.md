@@ -216,6 +216,10 @@ El tablero (`frontend/src/Board.tsx`) es el mismo en las tres secciones:
 - Se resaltan la última jugada y el rey en jaque.
 - El tamaño se adapta al ancho y al alto de la pantalla: en el celular acostado, el tablero y el panel quedan lado a lado.
 
+## Sonidos
+
+Mover y capturar usan dos grabaciones de golpes de madera del pack [Impact Sounds de Kenney](https://kenney.nl/assets/impact-sounds) (dominio público, CC0), en `frontend/public/sounds` (ver `CREDITS.txt` ahí). El enroque son dos golpes, y el jaque y la coronación suman un tono corto sintetizado. Si las grabaciones no cargan, suena un golpe sintetizado parecido. El botón del parlante del encabezado los apaga.
+
 ## Partidas en línea
 
 Quien crea la partida elige color y recibe un link con `?sala=<id>`. El primero que lo abre juega con el otro color; si entra alguien más, mira la partida.
